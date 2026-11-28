@@ -111,6 +111,7 @@ TIF.RegisterFaction("insurgents", {
 		marksman = { primary = mw({ "svd", "sks" }), secondary = mw({ "m1911" }) },
 		rpg = { primary = mw({ "akm", "ak74u", "ak_ff" }), secondary = mw({ "m1911" }), launcher = mw({ "rpg7" }) },
 		breacher = { primary = mw({ "m680_wood", "db_full" }), secondary = mw({ "m1911" }) },
+		bomber = { primary = mw({ "m1911" }), secondary = mw({ "m1911" }) },
 	},
 })
 

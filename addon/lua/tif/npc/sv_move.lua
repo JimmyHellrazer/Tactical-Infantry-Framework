@@ -50,11 +50,11 @@ local function mark_failed(m, pos, now)
 end
 
 local LEASH_EXEMPT = { formation = true, hold = true, advance = true, post = true, patrol = true, cqb = true,
-	flee = true, medic = true }
+	flee = true, medic = true, bomber = true }
 
 M.SPREAD_R = 72
 M.SPREAD_EXEMPT = { formation = true, cqb = true, board = true, medic = true, cover = true, flee = true,
-	crawl = true, post = true }
+	crawl = true, post = true, bomber = true }
 local SPREAD_UP = Vector(0, 0, 40)
 
 local spreadOut = {}
@@ -149,7 +149,7 @@ function M.SetGoal(npc, pos, speed, tag, faceYaw)
 	m.goal, m.speed, m.tag, m.needCompute, m.result, m.startedAt = snapped, speed, tag, true, nil, now
 	m.want, m.fresh, m.detour, m.watch, m.stuckN, m.passN = want, true, nil, nil, 0, 0
 
-	if (speed == "run" or speed == "sprint" or speed == "aimrun") and tag ~= "flee" and tag ~= "board"
+	if (speed == "run" or speed == "sprint" or speed == "aimrun") and tag ~= "flee" and tag ~= "board" and tag ~= "bomber"
 		and TIF.Weapon.CoveringBurst then
 		TIF.Weapon.CoveringBurst(npc, now)
 	end
@@ -179,7 +179,7 @@ function M.Stop(npc)
 	end
 
 	m.goal, m.needCompute, m.tag, m.stopping, m.fresh = nil, false, nil, nil, nil
-	m.want, m.detour, m.watch, m.sprintT = nil, nil, nil, nil
+	m.want, m.detour, m.watch, m.sprintT, m.direct = nil, nil, nil, nil, nil
 
 	if npc.tifPath:IsValid() then
 		npc.tifPath:Invalidate()
@@ -252,9 +252,13 @@ local function cost_fn(npc, now)
 	local threats = npc.tifThreatAreas or {}
 	local lanes = npc.tifFireLanes or {}
 	local nThreats, nLanes = #threats, #lanes
+	local rush = npc.tifArch and npc.tifArch.bomber
+	if rush then
+		nThreats, nLanes = 0, 0
+	end
 	local climb = TIF.TraverseMW and TIF.TraverseMW.Use(npc) and TIF.TraverseMW.MAX_UP or nil
 	local av = npc.tifMove.avoid
-	local avPos = (av and now < av.untilT) and av.pos or nil
+	local avPos = (av and now < av.untilT and not rush) and av.pos or nil
 	local avR2 = M.AVOID_R * M.AVOID_R
 	return function(area, from, ladder, elevator, length)
 		if not IsValid(from) then return 0 end
@@ -338,7 +342,7 @@ M.SPRINT_SCALE = 1.0
 
 function sprint_speed(npc, m, sp, now)
 	local full = speed_of(npc, sp)
-	if sp ~= "sprint" then
+	if sp ~= "sprint" or m.tag == "bomber" then
 		m.sprintT = nil
 		return full
 	end
@@ -537,6 +541,12 @@ function M.Step(npc)
 			PB.GetUp(npc)
 		end
 
+		return
+	end
+
+	if m.goal and m.direct then
+		npc.loco:SetDesiredSpeed(sprint_speed(npc, m, m.speed, now))
+		npc.loco:Approach(m.direct, 1)
 		return
 	end
 

@@ -593,6 +593,13 @@ function ENT:OnKilled(dmg)
 		TIF.Error("Weapon drop failed: ", tostring(err))
 	end
 
+	if self.tifGibbed then
+		self:SetNoDraw(true)
+		self:SetNotSolid(true)
+		SafeRemoveEntityDelayed(self, 0)
+		return
+	end
+
 	if self.tifKnock and TIF.HitsMW and TIF.HitsMW.KnockDeath and TIF.HitsMW.KnockDeath(self) then
 		self:SetNoDraw(true)
 		self:SetNotSolid(true)

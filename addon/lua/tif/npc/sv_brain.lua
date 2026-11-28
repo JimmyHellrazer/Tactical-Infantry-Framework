@@ -1056,6 +1056,7 @@ function B.Think(npc, dt)
 	elseif TIF.HitsMW and TIF.HitsMW.Busy(npc, now) then
 		npc.tifFire.want = false
 		npc.tifFace = nil
+	elseif npc.tifArch.bomber and TIF.Bomber and TIF.Bomber.Think(npc, c, now) then
 	elseif TIF.ProneB.Update(npc, now) then
 		npc.tifFire.want = false
 	elseif TIF.ProneB.Is(npc) and not fighting then

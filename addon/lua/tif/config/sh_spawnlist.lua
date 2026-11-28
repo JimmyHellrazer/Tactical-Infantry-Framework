@@ -1,6 +1,6 @@
 local TIF = TIF
 
-TIF.SPAWN_ROLES = { "rifleman", "leader", "assault", "support", "marksman", "rpg", "breacher", "guard" }
+TIF.SPAWN_ROLES = { "rifleman", "leader", "assault", "support", "marksman", "rpg", "breacher", "guard", "bomber" }
 TIF.SPAWN_GROUPS = { { key = "fireteam", name = "Fireteam (4)", count = 4 }, { key = "squad", name = "Squad (8)", count = 8 } }
 
 local added = {}
@@ -19,7 +19,7 @@ function TIF.RefreshSpawnList()
 
 			for _, arch in ipairs(TIF.SPAWN_ROLES) do
 				local a = TIF.Archetypes and TIF.Archetypes[arch]
-				if a then
+				if a and (not a.styles or a.styles[def.style or ""]) then
 					local key = "tif_" .. id .. "_" .. arch
 					npcs[key] = { Name = a.label or arch, Class = "tif_soldier", Category = cat,
 						KeyValues = { tif_faction = id, tif_arch = arch } }

@@ -88,6 +88,11 @@ TIF.RegisterArchetype("breacher", {
 	coverUse = 0.5, suppressResist = 0.5, coverFire = 0.5,
 })
 
+TIF.RegisterArchetype("bomber", {
+	label = "Suicide Bomber", bomber = true, styles = { guerrilla = true }, health = 85, aggression = 1,
+	reaction = { 0.5, 0.9 }, coverUse = 0, proneChance = 0, crouchChance = 0, suppressResist = 0.9, loseContact = 10,
+})
+
 function TIF.Archetype(id)
 	return TIF.Archetypes[id or "rifleman"] or TIF.Archetypes.rifleman
 end

@@ -1254,7 +1254,7 @@ local function compose(ent, st, dt, now)
 			mode = 1
 		end
 	else
-		LT = leg_targets(st, legs, mode, stance, speed, relAng)
+		LT = (TIF.BomberCl and TIF.BomberCl.Legs(ent, st, speed)) or leg_targets(st, legs, mode, stance, speed, relAng)
 	end
 
 	st.loopStart = st.loopStart or {}

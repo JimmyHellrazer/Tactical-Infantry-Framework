@@ -1714,3 +1714,25 @@ def pistol_prone_switch_family():
 
 
 FAMILIES["pstlswitch"] = pistol_prone_switch_family()
+
+
+def bomber_family():
+    out = []
+    add = _adder(out)
+    one = {"loop": False}
+    for i in (1, 2, 3):
+        add(f"mwbm_charge{i}", f"bmr_com_run_arm_raised_loop0{i}", LOOP)
+    for i in (1, 2, 3, 4):
+        add(f"mwbm_arrive{i}", f"bmr_com_run_arrival_0{i}", one)
+    add("mwbm_idle", "bmr_com_casual_idle_cp", dict(LOOP, center=False))
+    pains = {"head": ("head02", "head03"), "torso": ("torso01", "torso02", "larm01", "rarm01"),
+             "legs": ("lleg01", "rleg01", "rleg02")}
+    for region, names in pains.items():
+        for n, s in enumerate(names, 1):
+            add(f"mwbm_pain_{region}_{n}", f"bmr_com_run_arm_raised_pain_{s}", {"loop": False, "motion": "pain"})
+    for i in (1, 2, 3, 4, 5):
+        add(f"mwd_bomber_any_{i}", f"bmr_com_run_death0{i}", {"loop": False, "motion": "death"})
+    return out
+
+
+FAMILIES["bomber"] = bomber_family()

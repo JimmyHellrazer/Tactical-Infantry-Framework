@@ -1551,6 +1551,50 @@ it: lost squads, dead references, odd states. Same path for the Duplicator tool 
 - Spawn menu names lose the " (ally)" / " (enemy)" suffix (sh_spawnlist.lua): the side is set in the spawn menu now.
   Backup: K:\jimmyproject\_addon_backups\2026-11-27_careful\sh_spawnlist.lua. All harness suites pass.
 
+### 0.38.88: bomber fixes from the first look (2026-11-28, NOT yet seen in game)
+User: "he should play no spot animation, and on successful det he should explode into either
+models/Gibs/Fast_Zombie_Torso.mdl or models/Zombie/Classic_legs.mdl", "he sometimes takes odd curved routes to me, it
+should be a straight huss", "put him into survival rounds. preferably not any earlier ones", "no run build up for him",
+"fix phone orientation too, so his thumb would be on the buttons" (screenshot: phone behind the fingers, keys out).
+- No spot reaction: bombers are set up at spawn (OnEntityCreated) with tifMwPassive = false, so PassiveMW's
+  startle / spot reactions, rifle activities and search looks never run on them.
+- No run build-up: the "bomber" move tag skips the 1.5 s sprint ramp (sv_move sprint_speed) and bombers get loco
+  acceleration 2600 (soldiers 700). The tag already had no start transition.
+- Straight rush: every 0.25 s TIF.Bomber.Straight checks a hull line to the target (no wall, floor every 64 u with no
+  gap or step over 36, within 2500 u); while it holds, Move.Step drives straight at the target (m.direct, no path).
+  Otherwise the navmesh path, with threat-exposure / fire-lane / avoid costs off for bombers (sv_move cost_fn).
+- Gibs: a detonation sets tifGibbed (tif_soldier OnKilled returns early: no corpse, no death clip) and throws one of
+  the two HL2 zombie ragdolls with a blood burst; it stays for tif_corpse_time. Shot dead = normal corpse, as before.
+- Phone grip: fitted from SandSWEP's own viewmodel reference pose (thumb on the keys) onto ValveBiped's right hand by
+  thumb + finger-base joints, offset scaled 1.38x for the bigger hand (K:\jimmyproject\ied_phone_src\grip_fit.py).
+  Cvar renamed tif_bomber_phone_grip, default "4.10 -1.97 -1.51 43.6 -166.6 -152.4".
+- Survival: bomber weight 1 (of 12) in the wave 7+ stage only, max one per squad, and only for factions whose style
+  the archetype allows (D.StageRoles takes the faction now).
+- Files: sv_bomber.lua, cl_bomber.lua, sv_move.lua, entities/tif_soldier.lua (6 lines), director/sv_director.lua.
+  Harness: bomber 43/43, director 102/102 (new bomber stage checks); move, trans, passive, hits, shield, launcher,
+  guerrilla, props, luasize pass.
+
+### 0.38.87: insurgent suicide bomber (2026-11-28, NOT yet seen in game)
+User: "build bmr as an insurgent suicide bomber", "get the phone from sandswep throwables to hold ... ied detonator",
+the Nokia 3310 ringtone "when they approach and get ready to det. cut the silence off at the end and make em blow up
+near the end. shooting will kill normally", plus a second ring ("ied_drone_detonate") as an alternate.
+Full write-up: BOMBER.md. Base files touched (all small, additive):
+- New: tactics/sv_bomber.lua (TIF.Bomber), npc/cl_bomber.lua (phone prop + arm-raised legs), sound/tif/bomber/
+  ringtone.wav / ringtone2.wav, models/tif_mw/props/ied_phone.mdl + materials/tif_mw/props/ied_phone*,
+  models/tif_mw/mw_male_bomber.mdl (22 clips), materials/entities/tif_insurgents_bomber.png (rifleman icon copy).
+- sh_archetypes.lua: archetype "bomber" (bomber = true, styles = guerrilla only).
+- sh_spawnlist.lua: "bomber" in SPAWN_ROLES; roles with `styles` only show for factions of that style (Insurgents).
+- sh_content.lua: Insurgents loadout bomber = M1911 (never drawn or dropped; keeps the weapon code paths fed).
+- tif_init.lua: loads the two new files.
+- sv_brain.lua: one branch after HitsMW.Busy -> TIF.Bomber.Think.
+- sv_move.lua: move tag "bomber" leash- and spread-exempt, no covering burst.
+- sv_hits_mw.lua: charging deaths use the bomber run deaths (sit "bomber", falls back to "run"); running pains use the
+  arm-raised pains.
+- cl_body.lua: leg composer asks TIF.BomberCl.Legs first.
+- Anim manifest: bomber_family (FAMILIES["bomber"]). Harness: bomber.lua 33/33 new; shield, launcher, hits, guerrilla,
+  props pass; luasize clip count 4399 -> 4421. Backup: K:\jimmyproject\_addon_backups6-11-28_pre_bomber
+  (models/tif_mw, clips, characters) and manifest_pre_bomber_2026-11-28.py.
+
 ### 0.38.58: tracers from the muzzle, guns in the new clips, cheaper feet, prone bipod clips (2026-11-26, NOT yet seen in game)
 User: "hl2 default tracers not coming out of the gun", "our new clips [don't] carry gun bone points, the guns go 90
 degrees during some of them", "i feel chuggier, how much does it affect performance?", "the bipod prone is like

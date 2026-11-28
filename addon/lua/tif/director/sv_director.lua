@@ -157,8 +157,8 @@ D.STAGES = {
 	{ from = 1, roles = { guard = 3, assault = 4 } },
 	{ from = 3, roles = { guard = 1, assault = 3, rifleman = 3, support = 2 } },
 	{ from = 5, roles = { assault = 2, rifleman = 3, support = 2, marksman = 1, rpg = 1 }, extra = 1 },
-	{ from = 7, roles = { assault = 2, rifleman = 2, support = 2, marksman = 1, rpg = 1, breacher = 2 }, extra = 1,
-		leader = true, guerrilla = 0.35, health = 1.15 },
+	{ from = 7, roles = { assault = 2, rifleman = 2, support = 2, marksman = 1, rpg = 1, breacher = 2, bomber = 1 }, extra = 1,
+		leader = true, guerrilla = 0.35, health = 1.15, max = { bomber = 1 } },
 }
 
 function D.Stage(level)
@@ -193,10 +193,38 @@ local function weighted(pool)
 	return keys[#keys]
 end
 
-function D.StageRoles(stage, size)
-	local roles = {}
+local function role_fits(role, faction)
+	local a = TIF.Archetypes and TIF.Archetypes[role]
+	if not (a and a.styles) then return true end
+
+	local def = faction and TIF.Factions and TIF.Factions[faction]
+	return def ~= nil and a.styles[def.style or ""] == true
+end
+
+function D.StageRoles(stage, size, faction)
+	local pool = {}
+	for role, w in pairs(stage.roles) do
+		if role_fits(role, faction) then
+			pool[role] = w
+		end
+	end
+
+	local roles, count = {}, {}
 	for i = 1, size do
-		roles[i] = (i == 1 and stage.leader) and "leader" or weighted(stage.roles)
+		local role = (i == 1 and stage.leader) and "leader" or weighted(pool)
+		local cap = stage.max and stage.max[role]
+
+		if cap and (count[role] or 0) >= cap then
+			local rest = {}
+			for k, w in pairs(pool) do
+				if k ~= role then rest[k] = w end
+			end
+
+			role = weighted(rest)
+		end
+
+		count[role] = (count[role] or 0) + 1
+		roles[i] = role
 	end
 
 	return roles
@@ -476,7 +504,7 @@ local function surv_spawn(ent, st, faction, size, now, players, health)
 	local ply = D.Nearest(pos, players)
 	local level = st.mode == "onslaught" and ent:GetHeat() or ent:GetWave()
 	local stage = ent:GetStages() and D.Stage(math.max(1, level)) or nil
-	local roles = stage and D.StageRoles(stage, size + (stage.extra or 0)) or nil
+	local roles = stage and D.StageRoles(stage, size + (stage.extra or 0), faction) or nil
 	local sq, out = D.SpawnSquad(faction, pos, size, IsValid(ply) and ply:GetPos() or nil, roles)
 	if not sq then return 0 end
 	if stage then

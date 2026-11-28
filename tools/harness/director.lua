@@ -357,6 +357,27 @@ check(s4r[1] == "leader", "wave 7+: a leader in every squad")
 local s4 = pool_of(D.Stage(7), 120)
 check(s4.breacher, "and breachers")
 check((D.Stage(5).extra or 0) == 1 and (D.Stage(1).extra or 0) == 0, "squads grow by one from wave 5")
+TIF.Archetypes = TIF.Archetypes or {}
+TIF.Archetypes.bomber = TIF.Archetypes.bomber or { styles = { guerrilla = true } }
+TIF.Factions = TIF.Factions or {}
+TIF.Factions.zz_ins = { style = "guerrilla" }
+TIF.Factions.zz_reg = {}
+for _, st in ipairs({ 1, 3, 5 }) do
+	local early = {}
+	for _ = 1, 150 do for _, r in ipairs(D.StageRoles(D.Stage(st), 5, "zz_ins")) do early[r] = true end end
+	check(not early.bomber, "no bombers before wave 7 (stage from " .. st .. ")")
+end
+local seenB, overcap, reg = false, false, false
+for _ = 1, 300 do
+	local n = 0
+	for _, r in ipairs(D.StageRoles(D.Stage(7), 6, "zz_ins")) do if r == "bomber" then n = n + 1 end end
+	seenB = seenB or n > 0
+	overcap = overcap or n > 1
+	for _, r in ipairs(D.StageRoles(D.Stage(7), 6, "zz_reg")) do if r == "bomber" then reg = true end end
+end
+check(seenB, "wave 7+: guerrilla factions get bombers")
+check(not overcap, "at most one bomber per squad")
+check(not reg, "non-guerrilla factions never get bombers")
 
 local hp = { mh = 100, tifGuerrilla = true }
 function hp:GetMaxHealth() return self.mh end

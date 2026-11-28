@@ -218,6 +218,9 @@ local function situation(npc, dmg)
 		return crouched and { "burn_crouch", "burn", "crouch" } or { "burn", "stand" }
 	end
 
+	local bomber = TIF.Bomber and TIF.Bomber.DeathSituation(npc)
+	if bomber then return bomber end
+
 	if npc.tifProne then return { "prone" } end
 
 	local act = npc.tifActivity
@@ -652,7 +655,7 @@ function H.Pain(npc, dmg)
 	if sit == "run" then
 		local v = npc.loco:GetVelocity():Length2D()
 		local g = v > 230 and "sprint" or (v > 160 and "run" or "jog")
-		local n = "mwh_flinch_" .. g .. "_" .. math.random(1, 2)
+		local n = (TIF.Bomber and TIF.Bomber.Pain(npc, dmg)) or ("mwh_flinch_" .. g .. "_" .. math.random(1, 2))
 
 		if TIF.GTG.Clip(n, npc.tifHostId) then
 			local d = Act.Play(npc, n, { root = true, clear = true })
