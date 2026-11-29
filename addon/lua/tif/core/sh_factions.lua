@@ -49,25 +49,93 @@ TIF.NPC_IGNORE = { npc_bullseye = true, npc_enemyfinder = true, npc_launcher = t
 	npc_satchel = true, npc_tripmine = true, npc_furniture = true, npc_cranedriver = true, npc_apcdriver = true,
 	npc_heli_avoidsphere = true, npc_puppet = true, monster_generic = true, generic_actor = true, cycler = true }
 
+TIF.VJ_SIDE = { CLASS_PLAYER_ALLY = "player", CLASS_COMBINE = "hl2_combine", CLASS_ZOMBIE = "hl2_monster",
+	CLASS_ANTLION = "hl2_monster", CLASS_XEN = "hl2_monster", CLASS_HEADCRAB = "hl2_monster" }
+TIF.NPC_SIDE_RECHECK = 3
+TIF.VJ_SIDE_RECHECK = 10
+
+local function vj_side(ent)
+	local list = ent.VJ_NPC_Class
+	if not istable(list) or #list == 0 then
+		return ent.IsVJBaseSNPC and ent.PlayerFriendly == true and "player" or nil
+	end
+
+	if ent.PlayerFriendly == true then return "player" end
+
+	for _, c in ipairs(list) do
+		local cs = string.upper(tostring(c))
+		if TIF.VJ_SIDE[cs] then return TIF.VJ_SIDE[cs] end
+
+		local own = string.match(cs, "^CLASS_TIF_(.+)$")
+		if own and TIF.Factions and TIF.Factions[string.lower(own)] then return string.lower(own) end
+	end
+
+	return "vj_" .. string.lower(tostring(list[1]))
+end
+
+TIF.VJSide = vj_side
+
+TIF.DRG_SIDE = { FACTION_HL2_REBELS = "player", FACTION_HL2_COMBINE = "hl2_combine", FACTION_HL2_ZOMBIES = "hl2_monster",
+	FACTION_HL2_ANTLIONS = "hl2_monster", FACTION_HL2_BARNACLES = "hl2_monster", FACTION_HL_XEN_ARMY = "hl2_monster",
+	FACTION_HL_XEN_WILDLIFE = "hl2_monster", FACTION_HL2_ANIMALS = false, FACTION_HL2_GMAN = false }
+
+local function drg_side(ent)
+	local ok, list = pcall(ent.GetFactions, ent)
+	if ok and istable(list) and #list > 0 then
+		local first
+		for _, f in ipairs(list) do
+			local fs = string.upper(tostring(f))
+			local own = string.match(fs, "^FACTION_TIF_(.+)$")
+			if own and TIF.Factions and TIF.Factions[string.lower(own)] then return string.lower(own), TIF.VJ_SIDE_RECHECK end
+
+			local v = TIF.DRG_SIDE[fs]
+			if v then return v, TIF.VJ_SIDE_RECHECK end
+			if v == nil and not first then first = fs end
+		end
+
+		if first then return "drg_" .. string.lower(first), TIF.VJ_SIDE_RECHECK end
+		return false, TIF.VJ_SIDE_RECHECK
+	end
+
+	local ply = player.GetAll()[1]
+	local d = IsValid(ply) and isfunction(ent.GetRelationship) and ent:GetRelationship(ply, true)
+	return (d == D_HT or d == D_FR) and "hl2_hostile" or (d == D_LI and "player") or false, TIF.NPC_SIDE_RECHECK
+end
+
+TIF.DrGSide = drg_side
+
 local function npc_faction(ent)
 	local own = ent:GetNW2String("tif_faction", "")
 	if own ~= "" then return own end
 	if CLIENT or TIF.NPC_IGNORE[ent:GetClass()] then return nil end
 
-	if ent.tifNpcSide ~= nil then
+	local now = CurTime()
+	if ent.tifNpcSide ~= nil and now < (ent.tifNpcSideT or math.huge) then
 		return ent.tifNpcSide == "player" and TIF.PlayerFaction() or (ent.tifNpcSide or nil)
 	end
 
-	local ok, cls = pcall(ent.Classify, ent)
-	local s = ok and NPC_SIDE[cls]
+	local s, recheck
+	if ent.IsDrGNextbot then
+		s, recheck = drg_side(ent)
+	else
+		s = vj_side(ent)
+		recheck = s ~= nil and TIF.VJ_SIDE_RECHECK or nil
+
+		if s == nil then
+			local ok, cls = pcall(ent.Classify, ent)
+			s = ok and NPC_SIDE[cls]
+		end
+	end
 
 	if s == nil then
 		local ply = player.GetAll()[1]
 		local d = IsValid(ply) and ent.Disposition and ent:Disposition(ply)
 		s = (d == D_HT or d == D_FR) and "hl2_hostile" or (d == D_LI and "player") or false
+		recheck = TIF.NPC_SIDE_RECHECK
 	end
 
 	ent.tifNpcSide = s
+	ent.tifNpcSideT = recheck and now + recheck or nil
 	return s == "player" and TIF.PlayerFaction() or (s or nil)
 end
 
@@ -89,7 +157,7 @@ function TIF.FactionOf(ent)
 		return own ~= "" and own or TIF.PlayerFaction()
 	end
 
-	if ent:IsNPC() or tagged_bot(ent) then return npc_faction(ent) end
+	if ent:IsNPC() or tagged_bot(ent) or ent.IsDrGNextbot then return npc_faction(ent) end
 
 	return nil
 end
@@ -225,6 +293,13 @@ function TIF.IsLiveCombatant(ent)
 		if TIF.HL2NPCsOn and not TIF.HL2NPCsOn() then return false end
 
 		return ent:Health() > 0 and not ent.hz_dead and not ent:IsFlagSet(FL_NOTARGET)
+	end
+
+	if ent.IsDrGNextbot then
+		if TIF.HL2NPCsOn and not TIF.HL2NPCsOn() then return false end
+
+		return ent:Health() > 0 and not ent:IsFlagSet(FL_NOTARGET) and not (ent.IsDown and ent:IsDown())
+			and not (ent.IsDead and ent:IsDead()) and TIF.FactionOf(ent) ~= nil
 	end
 
 	if ent:IsNPC() then

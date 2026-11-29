@@ -368,6 +368,7 @@ local function alerted(npc, c, now)
 	npc.tifMode = A.MODE_AIM
 	npc.tifFire.want = false
 
+	if TIF.RVB and TIF.RVB.Consider(npc, c, now) then return end
 	if TIF.CoverBehave.Update(npc, c, now) then return end
 
 	local goal = npc.tifRole == "maneuver" and npc.tifCoverCenter
@@ -461,6 +462,7 @@ local function engage(npc, c, now)
 
 	if TIF.Shield and TIF.Shield.Try(npc, c, now) then return end
 	if TIF.Launcher and TIF.Launcher.Consider(npc, c, now) then return end
+	if TIF.RVB and TIF.RVB.Consider(npc, c, now) then return end
 
 	local Pr = TIF.ProneB
 	local supp = npc.tifSupp or 0
@@ -1026,7 +1028,8 @@ function B.Think(npc, dt)
 
 	local V = TIF.Vehicle
 
-	if npc.tifHeli and TIF.AirRide and TIF.AirRide.Think(npc, now) then
+	if (npc.tifRVB or npc.tifRVBGo) and TIF.RVB and TIF.RVB.Think(npc, c, now) then
+	elseif npc.tifHeli and TIF.AirRide and TIF.AirRide.Think(npc, now) then
 	elseif npc.tifVeh then
 		V.RideThink(npc, now)
 	elseif npc.tifLeaving and V.LeaveThink(npc, now) then

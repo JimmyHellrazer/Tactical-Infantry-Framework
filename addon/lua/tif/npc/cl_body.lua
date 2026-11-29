@@ -1757,7 +1757,7 @@ local function update(ent, st, dt, now)
 	Prof.End()
 	local dormant = ent:IsDormant()
 
-	local knocked = ent:GetNW2Bool("tif_knocked", false)
+	local knocked = ent:GetNW2Bool("tif_knocked", false) or ent:GetNW2Bool("tif_rvb", false)
 	if IsValid(st.follower) then
 		st.follower:SetNoDraw(dormant or knocked)
 	end

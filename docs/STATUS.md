@@ -1551,6 +1551,67 @@ it: lost squads, dead references, odd states. Same path for the Duplicator tool 
 - Spawn menu names lose the " (ally)" / " (enemy)" suffix (sh_spawnlist.lua): the side is set in the spawn menu now.
   Backup: K:\jimmyproject\_addon_backups\2026-11-27_careful\sh_spawnlist.lua. All harness suites pass.
 
+### 0.38.93: VJ Base reads TIF's relations directly; DrGBase NextBots supported (2026-11-29, NOT yet seen in game)
+User pointed at the installed VJ Base (addons/vj_base_131759821) and DrGBase (addons/drgbase_nextbot_base_1560118657);
+both were checked against their code.
+- VJ's MaintainRelationships (vj_base/ai/core.lua) does add TIF soldiers (every NextBot) to each VJ NPC's list, and
+  shares VJ_NPC_Class classes as 0.38.92 assumed. Gap found: two entities that only share CLASS_PLAYER_ALLY are
+  friends only if both set AlliedWithPlayerAllies, so player-side soldiers and VJ rebels could still fight.
+- Soldiers now set VJ's official per-entity hook HandlePerceivedRelationship (TIF.VJPerceived): the VJ NPC gets
+  D_LI / D_HT / D_NU straight from TIF.Relation, so it matches TIF's faction editor whatever the classes say. A VJ NPC
+  TIF can't place on a side yet gets no override. Surrendered / downed / dead soldiers get D_NU, and a VJ NPC that
+  has one as its enemy drops him (ResetEnemy). AlliedWithPlayerAllies is set on player-side soldiers too.
+- The VJ class list cache is now rebuilt every 10 s instead of every 1 s sync (new tables made every VJ NPC redo its
+  class check on every soldier each second).
+- DrGBase was one-way like VJ was: TIF ignored every DrG NextBot (not IsNPC, no TIF tag, so no side), while DrG bots
+  used their own default (zombies / antlions hate everything) and never matched a TIF soldier to a faction.
+  Now (core/sh_factions.lua drg_side, TIF.DRG_SIDE): a DrG bot's side comes from its DrG factions (HL2 rebels -> the
+  players' faction, Combine -> hl2_combine, zombies / antlions / barnacles / Xen -> hl2_monster, FACTION_TIF_<X> ->
+  that TIF faction, animals / G-Man -> no side, anything else -> its own side "drg_<faction>", hostile to TIF
+  factions); with no faction, by how it feels about the first player (re-checked every 3 s). TIF soldiers target live
+  DrG bots (not downed / dead). The 1 s sync gives each DrG bot SetEntityRelationship(soldier, D_HT / D_LI / D_NU,
+  priority 10, above DrG's default 1), D_NU for surrendered / downed; tif_hl2_npcs 0 resets them to D_NU priority 1.
+- Removed soldiers are dropped from every HL2 / VJ / DrG NPC's tifRelTo record (and from the DrG bot's entity
+  relationship entry TIF set), so long survival / onslaught runs don't keep growing them (EntityRemoved hook).
+- Files: compat/sv_hl2npc.lua, core/sh_factions.lua. Harness hl2npc.lua 74/74 (new: removed-soldier cleanup, VJ hook, rebel / Combine
+  dispositions, surrender drop, sideless VJ NPC, DrG sides / targets / sync / reset, hooks removed with
+  tif_hl2_npcs 0); director, playersides, test, rvb, bomber, civ pass. Backups: K:\jimmyproject\_addon_backups6-11-29_pre_vjperceive\.
+
+### 0.38.92: HL2 and VJ NPCs vs TIF soldiers (2026-11-28, NOT yet seen in game)
+Workshop comment the user forwarded: "these guys are ignored by hl2 npcs but attack hl2 npcs / they ignore vj base
+npcs but are attacked by vj base npcs". User: "Yes, fix both".
+- HL2 NPCs ignored TIF soldiers although compat/sv_hl2npc.lua already gave them D_HT/D_LI every second: HL2's NPC
+  vision (CAI_Senses) only looks at players, NPCs and entities flagged FL_OBJECT, and TIF soldiers are NextBots
+  without it. Every soldier now gets FL_OBJECT at spawn (and in the 1 s sync); removed with tif_hl2_npcs 0. HL2 NPCs
+  also stop shooting surrendered / downed soldiers (D_NU).
+- TIF ignored VJ NPCs: core/sh_factions.lua npc_faction read only the HL2 Classify() class, then the NPC's feeling
+  about the first player, and cached "no side" forever (a VJ NPC that hadn't noticed the player yet stayed sideless).
+  Now: VJ_NPC_Class first (CLASS_PLAYER_ALLY or PlayerFriendly -> the players' faction, CLASS_COMBINE ->
+  hl2_combine, CLASS_ZOMBIE / ANTLION / XEN / HEADCRAB -> hl2_monster, CLASS_TIF_<FACTION> -> that TIF faction,
+  anything else -> its own side "vj_<class>", hostile to TIF factions); re-checked every 10 s. The disposition
+  fallback is re-checked every 3 s instead of being locked in. HL2 classes are cached as before.
+- VJ NPCs shot every TIF soldier, allies too (they read the target's VJ_NPC_Class): each soldier now carries one,
+  CLASS_TIF_<FACTION> plus CLASS_PLAYER_ALLY / CLASS_COMBINE / CLASS_ZOMBIE where his faction is allied to that side
+  (TIF.VJClasses). VJ Base isn't installed here: built from VJ's known faction system, untested against it.
+- Files: core/sh_factions.lua (npc_faction, TIF.VJSide), compat/sv_hl2npc.lua (TIF.VJClasses, TIF.NPCSeen). Harness
+  hl2npc.lua 54/54 (new: VJ sides, re-check, FL_OBJECT, VJ classes, surrender); director, marpat, playersides,
+  test, rvb, bomber, russians, voices, spawnform, savegame, civ pass. Backups:
+  K:\jimmyproject\_addon_backups\2026-11-28_pre_npcfix\.
+
+### 0.38.91: TIF soldiers man RVB emplacement guns (2026-11-28, NOT yet seen in game)
+User: "do we have compatibility?" (RVB vehicle base, Realistic Animated Emplacement Weapons, NPC Emplacement Gunner
+AI), then "Yes, build it". Full write-up: RVB_EMPLACEMENTS.md.
+- New: compat/sv_rvb.lua (TIF.RVB), compat/cl_rvb.lua, entities/tif_rvb_gunner.lua (stand-in gunner carrying the
+  soldier's visible model / skin / bodygroups / parts so RVB's Squad gunner animations draw him), harness rvb.lua 43/43.
+- Engaged / alerted soldiers claim a free emplacement within 900 u whose arc covers the target, run to the seat,
+  mount, aim + burst through RVB's own aim / trigger hooks, hold fire on allies in line, suppress for 4 s after losing
+  sight, and get off when flanked, out of arc, quiet 25 s, gun wrecked, broken, or a friendly player takes the gun.
+- Allied HL2 / VJ gunners from the NPC pack can't hurt TIF allies any more (EntityTakeDamage filter).
+- Base edits (small): tif_init.lua (load), sv_brain.lua (chain branch + Consider in engage / alerted), sv_move.lua
+  (tag rvb exempt from leash / spread), cl_body.lua (body hidden while tif_rvb), sv_crowd.lua (gunners never nudged).
+  Backups: K:\jimmyproject\_addon_backups\2026-11-28_pre_rvb\. All related suites pass (bomber, move, crowd, test,
+  fire, shield, launcher, director, hits, trans, passive, smart).
+
 ### 0.38.90: shotgun pellet spread, gun audit (2026-11-28, NOT yet seen in game)
 User: "review all the shotguns and pellet count", then "ok add it and make sure the rest of the guns are normal".
 - Bug: sv_weapon's shared BULLET_DATA had Spread = vector_origin and nothing set it, and the shotgun base's

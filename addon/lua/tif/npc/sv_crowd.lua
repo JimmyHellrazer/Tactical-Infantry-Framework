@@ -63,7 +63,7 @@ function Crowd.Bodies(now)
 	if soldiers then
 		for i = 1, #soldiers do
 			local soldier = soldiers[i]
-			if IsValid(soldier) and not soldier.tifDead and not soldier.tifVeh then
+			if IsValid(soldier) and not soldier.tifDead and not soldier.tifVeh and not soldier.tifRVB then
 				add_body(soldier, true)
 			end
 		end
@@ -220,7 +220,7 @@ local function in_root_clip(ent)
 end
 
 local function can_ghost(ent)
-	if ent.tifVeh or ent.tifBoarding or ent.tifLeaving or ent.tifDead then
+	if ent.tifVeh or ent.tifRVB or ent.tifBoarding or ent.tifLeaving or ent.tifDead then
 		return false
 	end
 
@@ -284,7 +284,7 @@ function Crowd.MakeWay(blocker, mover, forward, now)
 		return false
 	end
 
-	if blocker.tifMove.goal or blocker.tifAct or blocker.tifCov or blocker.tifProne or blocker.tifVeh or blocker.tifShield
+	if blocker.tifMove.goal or blocker.tifAct or blocker.tifCov or blocker.tifProne or blocker.tifVeh or blocker.tifRVB or blocker.tifShield
 		or blocker.tifMelee or blocker.tifBipod or blocker.tifDowned or blocker.tifDead or (blocker.tifCQB and blocker.tifCQB.wait) then
 			return false
 		end
@@ -319,7 +319,7 @@ end)
 local function is_idle_soldier(ent)
 	if not (ent.TIFSoldier and not ent.tifDead) then return false end
 
-	if ent.tifCov or ent.tifProne or ent.tifVeh or ent.tifDowned or ent.tifSurrendered or ent.tifAct or ent.tifMedic or ent.tifBipod
+	if ent.tifCov or ent.tifProne or ent.tifVeh or ent.tifRVB or ent.tifDowned or ent.tifSurrendered or ent.tifAct or ent.tifMedic or ent.tifBipod
 		or ent.tifCQB or ent.tifBoarding or ent.tifLeaving then
 			return false
 		end

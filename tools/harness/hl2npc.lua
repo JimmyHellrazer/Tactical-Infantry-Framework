@@ -1,3 +1,4 @@
+isfunction = isfunction or function(f) return type(f) == "function" end
 timer = timer or { Create = function() end, Simple = function() end, Remove = function() end }
 -- Offline (0.38.15): HL2 / addon NPCs get a side (core/sh_factions.lua) and NPC <-> soldier relationships (compat/sv_hl2npc.lua).
 local pass, fail = 0, 0
@@ -17,6 +18,9 @@ CLASS_MANHACK, CLASS_METROPOLICE, CLASS_MILITARY, CLASS_SCANNER, CLASS_STALKER, 
 CLASS_PROTOSNIPER, CLASS_MISSILE, CLASS_FLARE, CLASS_EARTH_FAUNA, CLASS_HACKED_ROLLERMINE, CLASS_COMBINE_HUNTER = 20, 21, 22, 23, 24, 25
 D_ER, D_HT, D_FR, D_LI, D_NU = 0, 1, 2, 3, 4
 FL_NOTARGET, MOVETYPE_NOCLIP, NPC_STATE_DEAD = 1, 8, 7
+local NOW = 100
+function istable(x) return type(x) == "table" end
+function CurTime() return NOW end
 function IsValid(x) return x ~= nil and x ~= false and not (type(x) == "table" and x.removed) end
 local plyDisp = {}
 local ply = { IsPlayer = function() return true end, IsNPC = function() return false end, GetNW2String = function(_, _, d) return d end,
@@ -42,7 +46,8 @@ local function npc(class, cls, o)
 end
 local function soldier(f)
 	return { TIFSoldier = true, GetTIFFaction = function() return f end, IsPlayer = function() return false end,
-		IsNPC = function() return false end, Health = function() return 100 end }
+		IsNPC = function() return false end, Health = function() return 100 end,
+		AddFlags = function() end, RemoveFlags = function() end }
 end
 
 local combine = npc("npc_combine_s", CLASS_COMBINE)
@@ -146,4 +151,133 @@ do
 	check(R("chechen", "usmc") == TIF.REL_HOSTILE, "others stay hostile")
 	TIF.FactionAlias = nil
 end
+do
+	TIF.FactionAlias = nil
+	if TIF.ClearRelationCache then TIF.ClearRelationCache() end
+	local function vj(classes, o)
+		local e = npc("npc_vj_x", 0, o)
+		e.IsVJBaseSNPC = true
+		e.VJ_NPC_Class = classes
+		return e
+	end
+	check(TIF.FactionOf(vj({ "CLASS_PLAYER_ALLY" })) == "pmc", "VJ player ally: the players' faction")
+	check(TIF.FactionOf(vj({ "CLASS_COMBINE" })) == "hl2_combine", "VJ Combine: hl2_combine")
+	check(TIF.FactionOf(vj({ "CLASS_ZOMBIE" })) == "hl2_monster" and TIF.FactionOf(vj({ "CLASS_XEN" })) == "hl2_monster", "VJ zombie / Xen: hl2_monster")
+	check(TIF.FactionOf(vj({ "CLASS_TIF_MILITIA" })) == "militia", "VJ NPC on a TIF faction's class: that faction")
+	local cartel = vj({ "CLASS_CARTEL" })
+	check(TIF.FactionOf(cartel) == "vj_class_cartel", "other VJ class: its own side")
+	check(TIF.Relation(pmc, cartel) == TIF.REL_HOSTILE and TIF.Relation(mil, cartel) == TIF.REL_HOSTILE, "an unknown VJ faction is hostile to TIF factions")
+	check(TIF.IsLiveCombatant(cartel), "and TIF soldiers fight it")
+	check(TIF.FactionOf(vj({}, { disp = D_NU })) == nil, "VJ NPC with no class and no opinion yet: no side")
+	local late = vj({}, { disp = D_NU })
+	check(TIF.FactionOf(late) == nil, "VJ NPC that hasn't noticed the player: undecided")
+	late.Disposition = function() return D_HT end
+	NOW = NOW + 1
+	check(TIF.FactionOf(late) == nil, "still cached for a moment")
+	NOW = NOW + 3
+	check(TIF.FactionOf(late) == "hl2_hostile", "re-checked: now hostile (was locked to 'no side' forever before)")
+	local fr = vj({ "CLASS_CARTEL" })
+	fr.PlayerFriendly = true
+	check(TIF.FactionOf(fr) == "pmc", "VJ PlayerFriendly: the players' side")
+	NOW = NOW + 20
+	check(TIF.FactionOf(bull) == nil and TIF.FactionOf(combine) == "hl2_combine", "HL2 classes stay as they were")
+end
+
+local function drg(factions, o)
+	o = o or {}
+	local e = { class = "npc_drg_x", hp = o.hp or 60, IsDrGNextbot = true, ent = {} }
+	function e:IsNPC() return false end
+	function e:IsNextBot() return true end
+	function e:IsPlayer() return false end
+	function e:GetClass() return self.class end
+	function e:Health() return self.hp end
+	function e:IsFlagSet() return false end
+	function e:GetNW2String(_, d) return d end
+	function e:GetFactions() return factions end
+	function e:GetRelationship(p) return o.disp or D_NU end
+	function e:IsDown() return o.down or false end
+	function e:IsDead() return false end
+	function e:SetEntityRelationship(t, d, prio) self.ent[t] = { d, prio } end
+	return e
+end
+do
+	NOW = NOW + 30
+	check(TIF.FactionOf(drg({ "FACTION_HL2_ZOMBIES" })) == "hl2_monster", "DrG zombie faction: hl2_monster")
+	check(TIF.FactionOf(drg({ "FACTION_HL2_COMBINE" })) == "hl2_combine", "DrG Combine faction: hl2_combine")
+	check(TIF.FactionOf(drg({ "FACTION_HL2_REBELS" })) == TIF.PlayerFaction(), "DrG rebels: the players' faction")
+	check(TIF.FactionOf(drg({ "FACTION_TIF_MILITIA" })) == "militia", "DrG bot on FACTION_TIF_<X>: that TIF faction")
+	check(TIF.FactionOf(drg({ "FACTION_SCP" })) == "drg_faction_scp", "other DrG faction: its own side")
+	check(TIF.FactionOf(drg({ "FACTION_HL2_ANIMALS" })) == nil, "DrG animals: no side")
+	check(TIF.FactionOf(drg({}, { disp = D_HT })) == "hl2_hostile", "DrG bot with no faction that hates players: hostile")
+	check(TIF.FactionOf(drg({})) == nil, "DrG bot with no faction, neutral to players: no side")
+	local z = drg({ "FACTION_HL2_ZOMBIES" })
+	check(TIF.IsLiveCombatant(z), "DrG zombie: TIF soldiers fight it")
+	check(not TIF.IsLiveCombatant(drg({ "FACTION_HL2_ZOMBIES" }, { down = true })) and not TIF.IsLiveCombatant(drg({ "FACTION_HL2_ZOMBIES" }, { hp = 0 })), "downed / dead DrG bot: not a target")
+end
+
+do
+	local hooks, timers = {}, {}
+	hook = { Add = function(ev, id, f) hooks[ev] = f end }
+	timer = { Create = function(n, _, _, f) timers[n] = f end, Simple = function(_, f) f() end }
+	FL_OBJECT = 64
+	ents = { GetAll = function() return {} end }
+	local function sol(f)
+		local s = soldier(f)
+		s.flags = 0
+		function s:AddFlags(x) self.flags = bit.bor and (self.flags == x and x or self.flags + x) end
+		function s:RemoveFlags(x) self.flags = 0 end
+		return s
+	end
+	local a, b = sol("pmc"), sol("militia")
+	TIF.Soldiers = { a, b }
+	TIF.PlayerSides = TIF.PlayerSides or {}
+	assert(loadfile(ROOT .. "tif/compat/sv_hl2npc.lua"))()
+	hooks.OnEntityCreated(a)
+	check(a.flags == FL_OBJECT, "new soldier: flagged so HL2 NPC vision sees him")
+	local ca = a.VJ_NPC_Class
+	check(ca and ca[1] == "CLASS_TIF_PMC" and ca[2] == "CLASS_PLAYER_ALLY", "player-side soldier: VJ CLASS_PLAYER_ALLY (VJ allies leave him alone)")
+	hooks.OnEntityCreated(b)
+	check(b.VJ_NPC_Class and b.VJ_NPC_Class[1] == "CLASS_TIF_MILITIA" and #b.VJ_NPC_Class == 1, "enemy-side soldier: only his own VJ class")
+	local cmb = npc("npc_combine_s", CLASS_COMBINE)
+	TIF.NPCs = { cmb }
+	timers.tif_hl2npc_sync()
+	check(cmb.rel[a] == D_HT and cmb.rel[b] == D_HT, "Combine told to hate both")
+	b.tifSurrendered = true
+	cmb.tifRelTo = nil
+	timers.tif_hl2npc_sync()
+	check(cmb.rel[b] == D_NU, "surrendered soldier: HL2 NPCs stop shooting him")
+	check(a.HandlePerceivedRelationship == TIF.VJPerceived and a.AlliedWithPlayerAllies == true, "VJ hook set; player-side soldier allied with VJ player allies")
+	local function vjn(classes)
+		local e = npc("npc_vj_x", 0)
+		e.IsVJBaseSNPC = true
+		e.VJ_NPC_Class = classes
+		return e
+	end
+	local reb, vcmb = vjn({ "CLASS_PLAYER_ALLY" }), vjn({ "CLASS_COMBINE" })
+	check(a:HandlePerceivedRelationship(reb, 100, false) == D_LI, "VJ rebel likes the player-side soldier")
+	check(a:HandlePerceivedRelationship(vcmb, 100, false) == D_HT, "VJ Combine hates the player-side soldier")
+	local resets = 0
+	vcmb.GetEnemy = function() return b end
+	vcmb.ResetEnemy = function() resets = resets + 1 end
+	check(b:HandlePerceivedRelationship(vcmb, 100, false) == D_NU and resets == 1, "surrendered soldier: VJ NPC neutral and drops him as its enemy")
+	check(a:HandlePerceivedRelationship(vjn({}), 100, false) == false, "VJ NPC with no side yet: VJ decides")
+	local dz, dr = drg({ "FACTION_HL2_ZOMBIES" }), drg({ "FACTION_HL2_REBELS" })
+	b.tifSurrendered = nil
+	TIF.NPCs = { dz, dr }
+	timers.tif_hl2npc_sync()
+	check(dz.ent[a][1] == D_HT and dz.ent[b][1] == D_HT and dz.ent[a][2] == TIF.DRG_PRIO, "DrG zombie told to hate both, above DrG's default priority")
+	check(dr.ent[a][1] == D_LI and dr.ent[b][1] == D_HT, "DrG rebel likes the PMC, hates the militia")
+	b.tifSurrendered = true
+	timers.tif_hl2npc_sync()
+	check(dz.ent[b][1] == D_NU, "surrendered soldier: DrG bots leave him")
+	dz._DrGBaseRelationshipDefiners = { entity = { [b] = { disp = D_NU, prio = 10 } } }
+	hooks.EntityRemoved(b)
+	check(dz.tifRelTo[b] == nil and dr.tifRelTo[b] == nil and dz._DrGBaseRelationshipDefiners.entity[b] == nil
+		and dz.tifRelTo[a] ~= nil, "removed soldier: dropped from every NPC's records, others kept")
+	cv.tif_hl2_npcs = "0"
+	cbs.tif_hl2_npcs(nil, "1", "0")
+	check(a.flags == 0 and a.VJ_NPC_Class == nil and a.HandlePerceivedRelationship == nil, "tif_hl2_npcs 0: flag, VJ class and VJ hook removed")
+	check(dz.ent[a][1] == D_NU and dz.ent[a][2] == 1 and dz.tifRelTo == nil, "tif_hl2_npcs 0: DrG bots back to their own relationships")
+end
+
 print(string.format("passed %d, failed %d", pass, fail))

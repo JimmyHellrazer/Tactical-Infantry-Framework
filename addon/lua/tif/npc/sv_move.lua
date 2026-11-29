@@ -50,11 +50,11 @@ local function mark_failed(m, pos, now)
 end
 
 local LEASH_EXEMPT = { formation = true, hold = true, advance = true, post = true, patrol = true, cqb = true,
-	flee = true, medic = true, bomber = true }
+	flee = true, medic = true, bomber = true, rvb = true }
 
 M.SPREAD_R = 72
 M.SPREAD_EXEMPT = { formation = true, cqb = true, board = true, medic = true, cover = true, flee = true,
-	crawl = true, post = true, bomber = true }
+	crawl = true, post = true, bomber = true, rvb = true }
 local SPREAD_UP = Vector(0, 0, 40)
 
 local spreadOut = {}
