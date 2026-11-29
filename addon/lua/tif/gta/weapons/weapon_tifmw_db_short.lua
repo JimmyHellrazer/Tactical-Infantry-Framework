@@ -11,6 +11,7 @@ SWEP.GTG.rate = 0.2500
 SWEP.GTG.auto = false
 SWEP.GTG.reload_time = 1.60
 SWEP.GTG.mag = nil
+SWEP.GTG.batch_spread = 0.06
 SWEP.TIFBaked = { id = "db_short", swep = "mg_charlie725", tiers = { "rebel" } }
 
 SWEP.GTG.mw = { fire = "mw19.charlie725.fire", tailOut = "Atmo_Sniper.Outside", tailIn = "Atmo_Shotgun.Inside", reload = { { 0, "wfoly_plr_sh_charlie725_reload_01" }, { 0.0816327, "wfoly_plr_sh_charlie725_reload_02" }, { 0.231429, "wfoly_plr_sh_charlie725_reload_03" }, { 0.517143, "wfoly_plr_sh_charlie725_reload_04" }, { 0.707347, "wfoly_plr_sh_charlie725_reload_05" }, { 0.897959, "wfoly_plr_sh_charlie725_reload_06" } }, reloadEmpty = { { 0, "wfoly_plr_sh_charlie725_reload_empty_01" }, { 0.0740741, "wfoly_plr_sh_charlie725_reload_empty_02" }, { 0.259259, "wfoly_plr_sh_charlie725_reload_empty_03" }, { 0.432222, "wfoly_plr_sh_charlie725_reload_empty_04" }, { 0.555556, "wfoly_plr_sh_charlie725_reload_empty_045" }, { 0.740741, "wfoly_plr_sh_charlie725_reload_empty_05" }, { 0.864074, "wfoly_plr_sh_charlie725_reload_empty_06" } } }

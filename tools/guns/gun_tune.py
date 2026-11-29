@@ -59,8 +59,8 @@ TUNE = {
     "x16":            dict(rpm=400, auto=False, mag=15,  reload=1.6),
     "x16_sof":        dict(rpm=400, auto=False, mag=15,  reload=1.6),
     # shotguns
-    "db_full":        dict(rpm=240, auto=False, mag=2,   reload=1.6),
-    "db_short":       dict(rpm=240, auto=False, mag=2,   reload=1.6),
+    "db_full":        dict(rpm=240, auto=False, mag=2,   reload=1.6, spread=0.035),
+    "db_short":       dict(rpm=240, auto=False, mag=2,   reload=1.6, spread=0.06),
     "m680":           dict(rpm=75,  auto=False, mag=7,   reload=2.4),
     "m680_breach":    dict(rpm=75,  auto=False, mag=7,   reload=2.4),
     "m680_wood":      dict(rpm=75,  auto=False, mag=7,   reload=2.4),
@@ -84,4 +84,5 @@ def lua_block(gid):
         # (0.38.2) the semi-auto fire pattern, by range (TIF sv_weapon W.SEMI): "dmr" or "heavy"
         'SWEP.GTG.semi = "%s"\n' % t["semi"] if t.get("semi") else "") + (
         # (0.38.3) a damage override, only where the user asked (FAL: between the rifles' 22 and the DMRs' 44)
-        'SWEP.GTG.damage = %d\n' % t["dmg"] if t.get("dmg") else "")
+        'SWEP.GTG.damage = %d\n' % t["dmg"] if t.get("dmg") else "") + (
+        'SWEP.GTG.batch_spread = %g\n' % t["spread"] if t.get("spread") else "")

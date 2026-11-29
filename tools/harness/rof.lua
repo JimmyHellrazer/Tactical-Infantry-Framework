@@ -1,3 +1,4 @@
+sound = sound or { Add = function() end }
 table.Copy = table.Copy or function(t)
 	local function cp(x) if type(x) ~= "table" then return x end local o = {} for k, v in pairs(x) do o[k] = cp(v) end return o end
 	return cp(t)

@@ -38,9 +38,11 @@ CHAN_WEAPON = 1
 
 local defs = {
 	rifle = { auto = true, rate = 0.1, damage = 30 }, lmg = { auto = true, rate = 0.08, damage = 30 },
-	shotgun = { auto = false, rate = 0.8, damage = 10, pellets = 8 }, pistol = { auto = false, rate = 0.2, damage = 20 },
+	shotgun = { auto = false, rate = 0.8, damage = 10, pellets = 8, batch_spread = 0.04 },
+	sawn = { auto = false, rate = 0.25, damage = 10, pellets = 8, batch_spread = 0.06 },
+	slugless = { auto = false, rate = 0.8, damage = 10, pellets = 8 }, pistol = { auto = false, rate = 0.2, damage = 20 },
 }
-local kinds = { rifle = "rifle", lmg = "lmg", shotgun = "shotgun", pistol = "pistol" }
+local kinds = { rifle = "rifle", lmg = "lmg", shotgun = "shotgun", sawn = "shotgun", slugless = "shotgun", pistol = "pistol" }
 TIF = {
 	AWARE = { UNAWARE = 0, SUSPICIOUS = 1, ALERTED = 2, ENGAGED = 3, SEARCHING = 4 },
 	Budget = {}, Prof = { Begin = function() end, End = function() end },
@@ -145,6 +147,20 @@ run(tr0, 300, 2)
 local b = tr0.lastBullet
 check(b and b.Tracer == 0 and b.TracerName == nil, "no engine tracer from the server's estimated muzzle")
 check(b and type(b.Callback) == "function", "a bullet callback (falloff + muzzle tracer)")
+local function fired(class)
+	local g = soldier(class)
+	g.seen = {}
+	function g:FireBullets(b) self.seen[#self.seen + 1] = { num = b.Num, x = b.Spread.x, y = b.Spread.y } end
+	run(g, 300, 2)
+	return g.seen
+end
+local sg, sw, rf, sl = fired("shotgun"), fired("sawn"), fired("rifle"), fired("slugless")
+check(#sg > 0 and sg[1].num == 8 and sg[1].x == 0.04 and sg[1].y == 0.04, "shotgun: 8 pellets in a 0.04 cone")
+check(#sw > 0 and sw[1].x == 0.06, "sawn-off: its own wider cone")
+local rifleStraight = #rf > 0
+for _, f in ipairs(rf) do if f.num ~= 1 or f.x ~= 0 or f.y ~= 0 then rifleStraight = false end end
+check(rifleStraight, "rifle after shotguns: one round, no pellet spread left over")
+check(#sl > 0 and sl[1].x == 0, "pellets without a batch_spread stay together (no error)")
 local sent = {}
 EffectData = function() local d = {} function d:SetEntity(e) d.e = e end function d:SetStart(v) d.s = v end function d:SetOrigin(v) d.o = v end return d end
 util = util or {}

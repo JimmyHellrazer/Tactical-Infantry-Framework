@@ -722,6 +722,7 @@ local function shot_sound(npc, w, src)
 end
 
 local BULLET_DATA = { Spread = vector_origin, Tracer = 0 }
+local PELLET_SPREAD = Vector()
 local function bullet_callback(att, tr, dmg)
 	local w = att and att.tifWep
 	local cb = w and falloff_cb(w.def)
@@ -770,7 +771,16 @@ local function fire_one(npc, w, aimPos, now)
 	BULLET_DATA.Attacker = npc
 	BULLET_DATA.Inflictor = npc
 	BULLET_DATA.Damage = (def and def.damage or 20) * cvDamage:GetFloat() * TIF.SideDamageScale(npc)
-	BULLET_DATA.Num = def and def.pellets or 1
+	local pellets = def and def.pellets or 1
+	local ps = pellets > 1 and def.batch_spread or 0
+	BULLET_DATA.Num = pellets
+
+	if ps > 0 then
+		PELLET_SPREAD.x, PELLET_SPREAD.y = ps, ps
+		BULLET_DATA.Spread = PELLET_SPREAD
+	else
+		BULLET_DATA.Spread = vector_origin
+	end
 	BULLET_DATA.Src = src
 	BULLET_DATA.Dir = ang:Forward()
 	BULLET_DATA.Distance = def and def.range or 56756

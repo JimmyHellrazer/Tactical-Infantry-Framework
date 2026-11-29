@@ -1551,6 +1551,23 @@ it: lost squads, dead references, odd states. Same path for the Duplicator tool 
 - Spawn menu names lose the " (ally)" / " (enemy)" suffix (sh_spawnlist.lua): the side is set in the spawn menu now.
   Backup: K:\jimmyproject\_addon_backups\2026-11-27_careful\sh_spawnlist.lua. All harness suites pass.
 
+### 0.38.90: shotgun pellet spread, gun audit (2026-11-28, NOT yet seen in game)
+User: "review all the shotguns and pellet count", then "ok add it and make sure the rest of the guns are normal".
+- Bug: sv_weapon's shared BULLET_DATA had Spread = vector_origin and nothing set it, and the shotgun base's
+  batch_spread (0.04) was never read: all 8 pellets flew down one line, so every shotgun was a 192-damage slug
+  (8 x 24) up close and still ~58 at 40 m.
+- Fix (npc/sv_weapon.lua fire_one): guns with pellets > 1 get Spread = (batch_spread, batch_spread) per shot; every
+  other gun gets vector_origin back (the table is shared). M680 / Breach / Wood 0.04 (the base), DB Full 0.035, DB
+  Short 0.06 (gta/weapons/weapon_tifmw_db_*.lua and tools/guns/gun_tune.py TUNE `spread`, which lua_block now writes
+  as SWEP.GTG.batch_spread). Pellets stay 8 x 24 (a normal 12-gauge 00 buck load).
+- Audit of all 46 guns (scratchpad gun_audit.py: the real defs vs their base and gun_tune.TUNE): clip, rpm, reload,
+  auto, semi pattern and damage all match; only shotguns have pellets; every world model exists. The AT4 isn't in
+  TUNE (built by at4_build.py; disposable, reload 0): as intended.
+- Harness: fire.lua 27/27 (new: shotgun cone, sawn-off cone, rifle after a shotgun has no spread left, pellets with
+  no batch_spread still fire); guns, semi, recoil, wclass, launcher, test, bomber pass. rof.lua had been broken since
+  the AT4 (sound.Add unstubbed): stubbed.
+- Backups: K:\jimmyproject\_addon_backups\sv_weapon_pre_spread_2026-11-28.lua, guns_pre_spread_2026-11-28\.
+
 ### 0.38.89: faction editor weapon dropdown (2026-11-28, NOT yet seen in game)
 User: "fix the drop down weapon selection in faction editor". The "+ add" dropdowns on each role's primary / secondary
 listed weapons.GetList() SWEPs with a GTG table: TIF's guns are data-only TIFG.Weapons since the 0.7.6 bundle, so none
