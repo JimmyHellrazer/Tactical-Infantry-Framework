@@ -1551,6 +1551,15 @@ it: lost squads, dead references, odd states. Same path for the Duplicator tool 
 - Spawn menu names lose the " (ally)" / " (enemy)" suffix (sh_spawnlist.lua): the side is set in the spawn menu now.
   Backup: K:\jimmyproject\_addon_backups\2026-11-27_careful\sh_spawnlist.lua. All harness suites pass.
 
+### 0.38.89: faction editor weapon dropdown (2026-11-28, NOT yet seen in game)
+User: "fix the drop down weapon selection in faction editor". The "+ add" dropdowns on each role's primary / secondary
+listed weapons.GetList() SWEPs with a GTG table: TIF's guns are data-only TIFG.Weapons since the 0.7.6 bundle, so none
+of them showed. Now (config/sh_factions_custom.lua gtg_weapons / list_field): TIF.GTG.WeaponClasses() plus any
+third-party GTG SWEP, labelled "<Type>: <name>" and sorted rifle / SMG / LMG / shotgun / pistol / launcher; picking
+one adds its class name (the combo's data) to the text field, no duplicates. Saving was already validated against
+TIF.GTG.WeaponDef. Offline check against the 45 real gun defs (scratchpad fe_dropdown.py). Backup:
+K:\jimmyproject\_addon_backups\sh_factions_custom_pre_dropdown_2026-11-28.lua.
+
 ### 0.38.88: bomber fixes from the first look (2026-11-28, NOT yet seen in game)
 User: "he should play no spot animation, and on successful det he should explode into either
 models/Gibs/Fast_Zombie_Torso.mdl or models/Zombie/Classic_legs.mdl", "he sometimes takes odd curved routes to me, it

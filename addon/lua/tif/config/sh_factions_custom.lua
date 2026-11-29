@@ -381,15 +381,42 @@ if CLIENT then
 		end
 	end)
 
+	local KIND_LABEL = { rifle = "Rifle", smg = "SMG", lmg = "LMG", shotgun = "Shotgun", pistol = "Pistol", rpg = "Launcher" }
+	local KIND_ORDER = { rifle = 1, smg = 2, lmg = 3, shotgun = 4, pistol = 5, rpg = 6 }
+
 	local function gtg_weapons()
-		local out = {}
+		local seen, rows = {}, {}
+		local function add(class)
+			if not isstring(class) or seen[class] or not TIF.GTG.WeaponDef(class) then return end
+
+			seen[class] = true
+			local stored = TIF.GTG.Stored and TIF.GTG.Stored(class)
+			local name = istable(stored) and isstring(stored.PrintName) and stored.PrintName ~= "" and stored.PrintName or class
+			local kind = TIF.GTG.WeaponKind(class)
+			rows[#rows + 1] = { class = class, kind = kind, label = (KIND_LABEL[kind] or "Other") .. ": " .. name }
+		end
+
+		for _, class in ipairs(TIF.GTG.WeaponClasses and TIF.GTG.WeaponClasses() or {}) do
+			add(class)
+		end
+
 		for _, w in ipairs(weapons.GetList()) do
-			if istable(w.GTG) and w.ClassName then
-				out[#out + 1] = w.ClassName
+			if istable(w.GTG) then
+				add(w.ClassName)
 			end
 		end
 
-		table.sort(out)
+		table.sort(rows, function(a, b)
+			local ka, kb = KIND_ORDER[a.kind] or 9, KIND_ORDER[b.kind] or 9
+			if ka ~= kb then return ka < kb end
+			return a.label < b.label
+		end)
+
+		local out = {}
+		for _, row in ipairs(rows) do
+			out[#out + 1] = { row.label, row.class }
+		end
+
 		return out
 	end
 
@@ -440,13 +467,18 @@ if CLIENT then
 		add:SetValue("+ add")
 
 		for _, c in ipairs(choices) do
-			add:AddChoice(c)
+			if istable(c) then
+				add:AddChoice(c[1], c[2])
+			else
+				add:AddChoice(c, c)
+			end
 		end
 
 		local txt = vgui.Create("DTextEntry", bottom)
 		txt:Dock(FILL)
 		txt:SetValue(table.concat(value or {}, ", "))
-		add.OnSelect = function(_, _, v)
+		add.OnSelect = function(_, _, label, data)
+			local v = isstring(data) and data or label
 			local cur = split(txt:GetValue())
 			if not table.HasValue(cur, v) then
 				cur[#cur + 1] = v
