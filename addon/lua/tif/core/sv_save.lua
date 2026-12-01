@@ -58,6 +58,19 @@ function S.Strip(ent, data)
 	end
 	data.DT, data.BodyG, data.BoneManip, data.Flex, data.FlexScale, data.Skin = nil, nil, nil, nil, nil, nil
 	data.TIFSave = S.Record(ent)
+
+	if ent.tifRVB then
+		data.Pos = S.Ground(ent, ent.tifRVB.gun)
+	end
+end
+
+local groundTr = { mask = MASK_NPCSOLID_BRUSHONLY }
+
+function S.Ground(ent, gun)
+	local pos = ent:GetPos()
+	groundTr.start, groundTr.endpos, groundTr.filter = pos + Vector(0, 0, 24), pos - Vector(0, 0, 200), { ent, gun }
+	local tr = util.TraceLine(groundTr)
+	return tr.Hit and tr.HitPos or pos
 end
 
 local function from_old(data)

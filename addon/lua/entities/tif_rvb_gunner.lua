@@ -5,6 +5,7 @@ ENT.Base = "base_anim"
 ENT.PrintName = "TIF emplacement gunner"
 ENT.Spawnable = false
 ENT.TIFRVBGunner = true
+ENT.DoNotDuplicate = true
 
 function ENT:SetupDataTables()
 	self:NetworkVar("Entity", 0, "Soldier")

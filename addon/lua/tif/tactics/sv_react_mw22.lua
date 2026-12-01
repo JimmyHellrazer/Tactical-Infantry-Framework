@@ -115,11 +115,10 @@ hook.Add("Think", "tif_react22_grenades", function()
 		for _, g in ipairs(ents.FindByClass(cls)) do
 			if IsValid(g) and not g.tifDodged and g.tifDodgeable ~= false and g:GetVelocity():LengthSqr() < 250 * 250 then
 				local gp = g:GetPos()
-				local owner = g:GetOwner()
 				local any = false
 
 				for _, s in ipairs(TIF.Soldiers) do
-					if IsValid(s) and s ~= owner and not s.tifDead and s:GetPos():DistToSqr(gp) < R.GRENADE_R * R.GRENADE_R
+					if IsValid(s) and not s.tifDead and s:GetPos():DistToSqr(gp) < R.GRENADE_R * R.GRENADE_R
 						and math.abs(s:GetPos().z - gp.z) < 80 then
 						any = true
 

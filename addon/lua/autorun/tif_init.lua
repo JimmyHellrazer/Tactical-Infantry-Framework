@@ -1,10 +1,12 @@
 TIF = TIF or {}
-TIF.Version = "0.38.93"
+TIF.Version = "0.38.98"
 TIF.Root = "tif/"
 
 TIF.Dev = file.Exists("tif_dev/sh_init.lua", "LUA")
 
 local MANIFEST = {
+	"vendor/rtxlib/init.lua",
+
 	"sh_core.lua",
 
 	"core/sh_log.lua",
@@ -98,7 +100,6 @@ local MANIFEST = {
 	"npc/cl_gunhold.lua",
 	"npc/cl_feet.lua",
 	"npc/cl_eyes.lua",
-	"npc/cl_calmwatch.lua",
 	"npc/cl_flashlight.lua",
 	"npc/sv_rescue.lua",
 

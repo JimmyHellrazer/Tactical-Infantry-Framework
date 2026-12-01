@@ -521,11 +521,18 @@ R.AllyInLine = ally_in_line
 local function top_up(gun, s)
 	if not s.spares then return end
 
+	local topped = false
+
 	for t, n in pairs(s.spares) do
 		if n < 1 then
 			s.spares[t] = R.SPARES
-			gun:SetNW2Int("rvbt_s1", R.SPARES)
+			topped = true
 		end
+	end
+
+	if topped then
+		local cur = gun:GetNW2Int("rvbt_at1", 1)
+		gun:SetNW2Int("rvbt_s1", s.spares[cur] or R.SPARES)
 	end
 end
 

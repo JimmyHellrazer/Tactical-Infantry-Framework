@@ -13,6 +13,7 @@ function V:Length2D() return math.sqrt(self.x ^ 2 + self.y ^ 2) end
 function V:DistToSqr(o) return (self.x - o.x) ^ 2 + (self.y - o.y) ^ 2 + (self.z - o.z) ^ 2 end
 function istable(x) return type(x) == "table" end
 function isstring(x) return type(x) == "string" end
+function isnumber(x) return type(x) == "number" end
 MAT_CONCRETE, MAT_DIRT, MAT_GRASS, MAT_WOOD, MAT_METAL = 67, 68, 85, 87, 77
 MASK_PLAYERSOLID, MASK_WATER, CHAN_AUTO = 1, 2, 0
 SERVER, CLIENT = false, true
@@ -214,4 +215,30 @@ do
 	check(#played == n0 + 1, "a sprint step 1800 away is")
 	frameStep = true
 end
+
+local pre = {}
+util.PrecacheSound = function(path) pre[#pre + 1] = path end
+local total = 0
+for _, n in pairs(TIF.FoleyData or {}) do total = total + n end
+local list = C.PreloadList()
+check(total > 2000 and #list == total, "the preload list covers every packed foley sound (" .. #list .. ")")
+check(list[1]:find("^tif/foley/step/") ~= nil, "footsteps load first: " .. tostring(list[1]))
+local lastStep = 0
+for i, path in ipairs(list) do if path:find("^tif/foley/step/") then lastStep = i end end
+local firstOther = 0
+for i, path in ipairs(list) do if not path:find("^tif/foley/step/") then firstOther = i break end end
+check(firstOther > lastStep, "all footsteps before anything else")
+local gone = 0
+for i = 1, #list, 23 do if not exists(list[i]) then gone = gone + 1 end end
+check(gone == 0, "sampled preload paths exist on disk (" .. gone .. " missing)")
+local delayed, yields = nil, 0
+rtxlib = { task = { DelayReal = function(_, fn) delayed = fn end, YieldIfOver = function() yields = yields + 1 return false end } }
+TIF.Log = TIF.Log or function() end
+SysTime = SysTime or os.clock
+local init = hooks["InitPostEntity:tif_foley_preload"]
+check(init ~= nil, "preload starts on join")
+init()
+check(delayed ~= nil and #pre == 0, "nothing loads at the join itself; it waits a few seconds")
+delayed()
+check(#pre == total and C.preloaded == total and yields == total, "then every sound is loaded, one budget check per file")
 print(string.format("passed %d, failed %d", pass, fail))

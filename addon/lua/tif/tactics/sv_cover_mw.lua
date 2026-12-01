@@ -1154,7 +1154,9 @@ function MW.Update(npc, c, now)
 			end
 		end
 
-		if c and not c.visible and TIF.GrenadeMW and clip(npc, cov, "grenade") and TIF.GrenadeMW.Want(npc, c, now, lost) then
+		if c and not c.visible and TIF.GrenadeMW and clip(npc, cov, "grenade")
+			and TIF.GrenadeMW.Want(npc, c, now, lost, TIF.GrenadeMW.Srcs(npc, c.pos, CROUCHED[cov.t] and 50 or 60,
+				CORNER[cov.t] and (LEFT[cov.t] and 1 or -1) or nil)) then
 			if phase == "look" then
 				snap_home(npc, cov)
 			end
@@ -1163,7 +1165,6 @@ function MW.Update(npc, c, now)
 			if one_shot(npc, cov, "grenade", "grenade", now) then
 				cov.grenadeAt, cov.thrown = c.pos, false
 				cov.releaseT = now + (cov.phaseEnd - now) * TIF.GrenadeMW.ReleaseU(cl)
-				cov.grenadeHand = TIF.GrenadeMW.Hand(cl)
 				Prof.End()
 				return true
 			end
@@ -1273,10 +1274,8 @@ function MW.Update(npc, c, now)
 
 		if phase == "grenade" and not cov.thrown and now >= (cov.releaseT or 0) then
 			cov.thrown = true
-			local fwd = yaw_dir(OVER[cov.t] and threat_yaw(cov) or npc:GetAngles().y)
-
-			local side = yaw_dir(npc:GetAngles().y + 90) * ((cov.grenadeHand == "left" and 9) or (cov.grenadeHand == "right" and -9) or 0)
-			TIF.GrenadeMW.Throw(npc, cov.grenadeAt, npc:GetPos() + fwd * 14 + side + Vector(0, 0, CROUCHED[cov.t] and 50 or 60))
+			local srcs = TIF.GrenadeMW.Srcs(npc, cov.grenadeAt, CROUCHED[cov.t] and 50 or 60)
+			TIF.GrenadeMW.Throw(npc, cov.grenadeAt, srcs[#srcs])
 		end
 
 		if phase == "blind" and c then
@@ -1497,9 +1496,22 @@ end
 
 TIF.GrenadeMW = TIF.GrenadeMW or {}
 local GR = TIF.GrenadeMW
-GR.MIN, GR.MAX = 250, 1300
+GR.MAX = 1300
+GR.MARGIN = 150
+GR.FRESH = 6
+GR.MAX_DZ = 250
+GR.LAND_TOL = 200
+GR.ALLY_PAD = 100
+GR.ARC_SCALE = { 1, 1.35, 0.8 }
+GR.STEP = 0.06
+GR.RETRY = 4
+GR.OVERSHOOT = 4
+GR.EDGE = 22
+GR.REACH = 24
+GR.PLAN_FOR = 4
 GR.COOLDOWN = { 20, 40 }
 GR.SQUAD_COOLDOWN = 8
+GR.Stats = GR.Stats or { thrown = 0, aborted = 0, ownHurt = 0, selfHurt = 0, ownKilled = 0 }
 local cvGrenades = CreateConVar("tif_grenades", "1", FCVAR_ARCHIVE, "Soldiers throw frag grenades from cover (MW19 body)")
 
 function GR.ReleaseU(c)
@@ -1513,18 +1525,151 @@ function GR.ReleaseU(c)
 	return 0.58
 end
 
-function GR.Hand(c)
-	for _, t in ipairs(c and c.tags or {}) do
-		local a = t[4]
-		if istable(a) and a.MoveEvent == "grenade_left" then return "left" end
-		if istable(a) and a.MoveEvent == "grenade_right" then return "right" end
-	end
-
-	return nil
+function GR.Radius()
+	local cv = GetConVar("tif_grenade_radius")
+	return cv and cv:GetFloat() or 320
 end
 
-function GR.Want(npc, c, now, lost)
-	if not cvGrenades:GetBool() or lost < 1.5 or lost > 12 then return false end
+function GR.SafeMin()
+	return GR.Radius() + GR.MARGIN
+end
+
+local function gravity()
+	return physenv and physenv.GetGravity and physenv.GetGravity():Length() or 600
+end
+
+function GR.BaseT(src, target)
+	local to = target - src
+	to.z = 0
+	return math.Clamp(to:Length() / 520, 0.7, 1.7)
+end
+
+function GR.Velocity(src, target, T)
+	local to = target - src
+	local h = to.z
+	to.z = 0
+	local d = to:Length()
+	to:Normalize()
+	local grav = gravity()
+	return to * (d / T) + Vector(0, 0, (h + 0.5 * grav * T * T) / T), grav
+end
+
+local function friendly(npc, e)
+	return e == npc or TIF.Relation(npc, e) ~= TIF.REL_HOSTILE
+end
+
+local function person(e)
+	return IsValid(e) and (e:IsPlayer() or e.TIFSoldier or e:IsNPC())
+end
+
+local arcTr = { mins = Vector(-3, -3, -3), maxs = Vector(3, 3, 3), mask = MASK_SOLID }
+
+function GR.Fly(npc, src, vel, grav, T)
+	arcTr.filter = npc
+	local n = math.max(4, math.ceil(T / GR.STEP))
+	local dt = T / n
+	local prev = src
+
+	for i = 1, n + GR.OVERSHOOT do
+		local t = i * dt
+		local p = src + vel * t
+		p.z = p.z - 0.5 * grav * t * t
+		arcTr.start, arcTr.endpos = prev, p
+		local tr = util.TraceHull(arcTr)
+		if tr.StartSolid then return nil end
+		if tr.Hit then return tr.HitPos, tr.Entity end
+
+		prev = p
+	end
+
+	return prev, nil
+end
+
+function GR.Clear(npc, land, target)
+	if land:DistToSqr(target) > GR.LAND_TOL * GR.LAND_TOL then return false, "short" end
+
+	local safe = GR.SafeMin()
+	if land:DistToSqr(npc:GetPos()) < safe * safe then return false, "near thrower" end
+
+	local r = GR.Radius() + GR.ALLY_PAD
+	local r2 = r * r
+
+	for _, s in ipairs(TIF.Soldiers) do
+		if IsValid(s) and s ~= npc and not s.tifDead and s:GetPos():DistToSqr(land) < r2 and friendly(npc, s) then
+			return false, "ally near"
+		end
+	end
+
+	for _, p in player.Iterator() do
+		if p:Alive() and p:GetPos():DistToSqr(land) < r2 and friendly(npc, p) then
+			return false, "player near"
+		end
+	end
+
+	return true
+end
+
+local handTr = { mask = MASK_SOLID }
+
+local function hand_free(npc, src)
+	local from = npc:GetPos()
+	from.z = src.z
+	handTr.start, handTr.endpos, handTr.filter = from, src, npc
+	return not util.TraceLine(handTr).Hit
+end
+
+function GR.Plan(npc, target, srcs)
+	local why = "no source"
+
+	for _, src in ipairs(srcs) do
+		if hand_free(npc, src) then
+			local base = GR.BaseT(src, target)
+
+			for _, k in ipairs(GR.ARC_SCALE) do
+				local T = math.Clamp(base * k, 0.6, 2.2)
+				local vel, grav = GR.Velocity(src, target, T)
+				local land, hit = GR.Fly(npc, src, vel, grav, T)
+
+				if not land then
+					why = "blocked"
+				elseif person(hit) and friendly(npc, hit) then
+					why = "ally in the way"
+				else
+					local ok, reason = GR.Clear(npc, land, target)
+					if ok then
+						return { src = src, vel = vel, T = T, target = target, land = land }
+					end
+
+					why = reason
+				end
+			end
+		else
+			why = "hand blocked"
+		end
+	end
+
+	return nil, why
+end
+
+function GR.Srcs(npc, target, height, edgeSide)
+	local pos = npc:GetPos()
+	local dir = target - pos
+	dir.z = 0
+	dir:Normalize()
+	local up = Vector(0, 0, height)
+	local out = {}
+
+	if edgeSide then
+		local side = Vector(-dir.y, dir.x, 0) * (edgeSide * GR.EDGE)
+		out[#out + 1] = pos + up + dir * 14 + side
+	end
+
+	out[#out + 1] = pos + up + dir * GR.REACH
+	return out
+end
+
+function GR.Want(npc, c, now, lost, srcs)
+	if not cvGrenades:GetBool() or lost < 1.5 or lost > GR.FRESH then return false end
 
 	npc.tifGrenades = npc.tifGrenades or (npc.tifArch.grenades or 1)
 
@@ -1535,24 +1680,30 @@ function GR.Want(npc, c, now, lost)
 	local sq = npc.tifSquad
 	if sq and now < (sq.nextGrenade or 0) then return false end
 
-	local d = npc:GetPos():Distance(c.pos)
-	if d < GR.MIN or d > GR.MAX then return false end
-
-	for _, s in ipairs(TIF.Soldiers) do
-		if IsValid(s) and s ~= npc and TIF.Relation(s, npc) ~= TIF.REL_HOSTILE and s:GetPos():DistToSqr(c.pos) < 320 * 320 then
-			return false
-		end
-	end
+	local pos = npc:GetPos()
+	local d = pos:Distance(c.pos)
+	if d < GR.SafeMin() or d > GR.MAX or math.abs(c.pos.z - pos.z) > GR.MAX_DZ then return false end
 
 	if math.random() > 0.25 + (npc.tifArch.aggression or 0.5) * 0.5 then
 		npc.tifNextGrenade = now + 6
 		return false
 	end
 
+	local plan, why = GR.Plan(npc, c.pos, srcs or GR.Srcs(npc, c.pos, 60))
+	if not plan then
+		npc.tifNextGrenade = now + GR.RETRY
+		npc.tifGrenadeWhy = why
+		return false
+	end
+
+	plan.at = now
+	npc.tifGrenadePlan = plan
 	return true
 end
 
 local OPEN = { [0] = "mwg_throw_stand", [1] = "mwg_throw_crouch", [2] = "mwg_throw_prone" }
+local OPEN_Z = { [0] = 64, [1] = 44, [2] = 24 }
+
 function GR.OpenThrow(npc, c, now, lost)
 	if npc.tifThrow or npc.tifAct or npc.tifCov or npc.tifVeh or npc.tifDowned or not c or c.visible then
 		return false
@@ -1564,13 +1715,16 @@ function GR.OpenThrow(npc, c, now, lost)
 	local name = OPEN[st]
 	local cl = name and clip_on_body(npc, name)
 
-	if not cl or TIF.Move.Moving(npc) or not GR.Want(npc, c, now, lost) then
+	if not cl or TIF.Move.Moving(npc) or not GR.Want(npc, c, now, lost, GR.Srcs(npc, c.pos, OPEN_Z[st])) then
 		return false
 	end
 
 	local yaw = (c.pos - npc:GetPos()):Angle().y
 	local d = Act.Play(npc, name, { to = { pos = npc:GetPos(), yaw = yaw }, clear = true })
-	if not d then return false end
+	if not d then
+		npc.tifGrenadePlan = nil
+		return false
+	end
 
 	npc.tifThrow = { untilT = now + d * 0.85, releaseT = now + d * GR.ReleaseU(cl), target = c.pos, stance = st, name = name }
 	npc.tifFire.want = false
@@ -1585,6 +1739,7 @@ function GR.OpenThink(npc, now)
 	local a = npc.tifAct
 	if not a or a.name ~= t.name then
 		npc.tifThrow = nil
+		npc.tifGrenadePlan = nil
 		return false
 	end
 
@@ -1593,9 +1748,8 @@ function GR.OpenThink(npc, now)
 
 	if not t.thrown and now >= t.releaseT then
 		t.thrown = true
-		local f = npc:GetForward()
-		local z = t.stance == 2 and 24 or (t.stance == 1 and 44 or 64)
-		GR.Throw(npc, t.target, npc:GetPos() + f * 12 + Vector(0, 0, z))
+		local src = GR.Srcs(npc, t.target, OPEN_Z[t.stance] or 64)
+		GR.Throw(npc, t.target, src[#src])
 	end
 
 	if now >= t.untilT then
@@ -1613,16 +1767,56 @@ end
 
 GR.HL2 = hl2_grenades
 
+local function release_plan(npc, target, src, now)
+	local p = npc.tifGrenadePlan
+	npc.tifGrenadePlan = nil
+
+	local srcs = {}
+	if p and now - (p.at or 0) < GR.PLAN_FOR and p.target:DistToSqr(target) < 1 then
+		srcs[#srcs + 1] = p.src
+	end
+
+	if src then
+		srcs[#srcs + 1] = src
+	end
+
+	if #srcs == 0 then return nil, "no source" end
+
+	return GR.Plan(npc, target, srcs)
+end
+
 function GR.Throw(npc, target, src, kind, opts)
 	if not (IsValid(npc) and target) then return end
 
 	kind = kind or "frag"
 	local now = CurTime()
 	local hl2 = hl2_grenades(npc)
+	local plan
+
+	if kind == "frag" and not (opts and opts.force) then
+		local why
+		plan, why = release_plan(npc, target, src, now)
+
+		if not plan then
+			npc.tifNextGrenade = now + GR.RETRY
+			GR.Stats.aborted = GR.Stats.aborted + 1
+
+			if TIF.Event then
+				TIF.Event("grenade", "called off at release (", why or "?", "): ", npc:EntIndex())
+			end
+
+			return nil
+		end
+
+		src = plan.src
+	end
+
+	if not src then return end
 
 	if kind == "frag" then
 		npc.tifGrenades = (npc.tifGrenades or 1) - 1
 		npc.tifNextGrenade = now + math.Rand(GR.COOLDOWN[1], GR.COOLDOWN[2])
+		GR.Stats.thrown = GR.Stats.thrown + 1
 
 		if npc.tifSquad then
 			npc.tifSquad.nextGrenade = now + GR.SQUAD_COOLDOWN
@@ -1642,14 +1836,14 @@ function GR.Throw(npc, target, src, kind, opts)
 		end
 	end
 
-	local to = target - src
-	local h = to.z
-	to.z = 0
-	local d = to:Length()
-	to:Normalize()
-	local T = math.Clamp(d / 520, 0.7, 1.7)
-	local grav = physenv and physenv.GetGravity and physenv.GetGravity():Length() or 600
-	local vel = to * (d / T) + Vector(0, 0, (h + 0.5 * grav * T * T) / T)
+	local vel, T
+	if plan then
+		vel, T = plan.vel, plan.T
+	else
+		T = GR.BaseT(src, target)
+		vel = GR.Velocity(src, target, T)
+	end
+
 	g:SetPos(src)
 	g:SetOwner(npc)
 	g:Spawn()
@@ -1687,4 +1881,60 @@ function GR.Throw(npc, target, src, kind, opts)
 	end
 
 	return g
+end
+
+function GR.OwnSide(g, thrower, pos, radius)
+	local list = {}
+	if not (IsValid(thrower) and thrower.TIFSoldier) then return list end
+
+	local r2 = radius * radius
+
+	for _, s in ipairs(TIF.Soldiers) do
+		if IsValid(s) and not s.tifDead and s:GetPos():DistToSqr(pos) < r2 and friendly(thrower, s) then
+			list[#list + 1] = { e = s, hp = s:Health() }
+		end
+	end
+
+	for _, p in player.Iterator() do
+		if p:Alive() and p:GetPos():DistToSqr(pos) < r2 and friendly(thrower, p) then
+			list[#list + 1] = { e = p, hp = p:Health() }
+		end
+	end
+
+	return list
+end
+
+function GR.Tally(g, thrower, list)
+	local hurt, killed, hitThrower = 0, 0, false
+
+	for _, v in ipairs(list) do
+		local e = v.e
+		local dead = not IsValid(e) or e.tifDead or e:Health() <= 0 or (e:IsPlayer() and not e:Alive())
+
+		if dead or e:Health() < v.hp then
+			hurt = hurt + 1
+
+			if dead then
+				killed = killed + 1
+			end
+
+			if e == thrower then
+				hitThrower = true
+			end
+		end
+	end
+
+	if hurt == 0 then return end
+
+	GR.Stats.ownHurt = GR.Stats.ownHurt + 1
+	GR.Stats.ownKilled = GR.Stats.ownKilled + killed
+
+	if hitThrower then
+		GR.Stats.selfHurt = GR.Stats.selfHurt + 1
+	end
+
+	if TIF.Event then
+		TIF.Event("grenade", "hurt its own side: ", hurt, " hurt, ", killed, " killed, thrower ", hitThrower and "hit" or "fine",
+			g.tifForce and " (room clear)" or "", ": ", IsValid(thrower) and thrower:EntIndex() or "-")
+	end
 end

@@ -88,7 +88,8 @@ local function mkgun(x, y, opts)
 	function g:GetDestroyed() return self.destroyed == true end
 	function g:GetClass() return "rvb_emp_m2" end
 	function g:EntIndex() return 50 end
-	function g:SetNW2Int() end
+	function g:SetNW2Int(k, v) self.nw = self.nw or {} self.nw[k] = v end
+	function g:GetNW2Int(k, d) return self.nw and self.nw[k] or d end
 	g.VehicleThink = function(self) self.gunner = NULL end
 	REmp.Active[g] = true
 	return g
@@ -268,6 +269,9 @@ gun.st.spares[1] = 0
 c.visible = true
 R.Think(s10, c, T)
 check(gun.st.spares[1] == R.SPARES, "spare belts topped up")
+check(gun.nw and gun.nw.rvbt_s1 == R.SPARES, "the gun shows the topped-up belts of its current ammo type")
+local cl = io.open(ROOT .. "tif/compat/cl_rvb.lua"):read("*a")
+check(cl:find("self.EmpPlayerSeq = keep", 1, true) ~= nil, "the kneel fallback is put back after drawing")
 cv.tif_rvb_ammo.v = "0"
 gun.st.spares[1], gun.st.rounds[1] = 0, 0
 check(R.Think(s10, c, T) == false and not s10.tifRVB, "ammo top-up off and dry: gets off")

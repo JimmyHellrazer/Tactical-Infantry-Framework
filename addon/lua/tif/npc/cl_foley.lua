@@ -337,3 +337,70 @@ hook.Add("Think", "tif_foley_civ", function()
 		end
 	end
 end)
+
+local cvPreload = CreateClientConVar("tif_foley_preload", "1", true, false,
+	"Load the soldiers' movement sounds in the background after joining, so a sound's first play doesn't stutter the game (1/0)")
+C.PRELOAD_MS = 1
+C.PRELOAD_DELAY = 5
+C.PRELOAD_FIRST = { "step/", "mvmt/", "stance/", "rattle/" }
+
+local function preload_rank(key)
+	for i, p in ipairs(C.PRELOAD_FIRST) do
+		if string.sub(key, 1, #p) == p then return i end
+	end
+
+	return #C.PRELOAD_FIRST + 1
+end
+
+function C.PreloadList()
+	local keys = {}
+	for key, n in pairs(TIF.FoleyData or {}) do
+		if isnumber(n) and n > 0 then
+			keys[#keys + 1] = key
+		end
+	end
+
+	table.sort(keys, function(a, b)
+		local ra, rb = preload_rank(a), preload_rank(b)
+		if ra ~= rb then return ra < rb end
+		return a < b
+	end)
+
+	local out = {}
+	for _, key in ipairs(keys) do
+		for i = 1, TIF.FoleyData[key] do
+			out[#out + 1] = "tif/foley/" .. key .. "/" .. i .. ".ogg"
+		end
+	end
+
+	return out
+end
+
+function C.Preload()
+	if C.preloading or not cvPreload:GetBool() then return end
+
+	local T = rtxlib and rtxlib.task
+	if not (T and T.DelayReal and T.YieldIfOver) then return end
+
+	C.preloading = true
+	C.preloaded = 0
+
+	T.DelayReal(C.PRELOAD_DELAY, function()
+		local list = C.PreloadList()
+		local t0 = SysTime()
+
+		for i = 1, #list do
+			if not cvPreload:GetBool() then break end
+
+			util.PrecacheSound(list[i])
+			C.preloaded = i
+			T.YieldIfOver(C.PRELOAD_MS)
+		end
+
+		C.preloadTotal = #list
+		TIF.Log("Foley: ", C.preloaded, " of ", #list, " movement sounds loaded in the background (",
+			string.format("%.0f", SysTime() - t0), " s)")
+	end)
+end
+
+hook.Add("InitPostEntity", "tif_foley_preload", C.Preload)

@@ -378,6 +378,13 @@ end
 check(seenB, "wave 7+: guerrilla factions get bombers")
 check(not overcap, "at most one bomber per squad")
 check(not reg, "non-guerrilla factions never get bombers")
+TIF.Archetypes.bomber.bomber = true
+local oldGCV = GetConVar
+GetConVar = function(n) if n == "tif_bomber" then return { GetBool = function() return false end } end return oldGCV and oldGCV(n) end
+local off = false
+for _ = 1, 300 do for _, r in ipairs(D.StageRoles(D.Stage(7), 6, "zz_ins")) do if r == "bomber" then off = true end end end
+GetConVar = oldGCV
+check(not off, "tif_bomber 0: survival rolls no bombers")
 
 local hp = { mh = 100, tifGuerrilla = true }
 function hp:GetMaxHealth() return self.mh end

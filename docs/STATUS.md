@@ -1269,7 +1269,7 @@ it: lost squads, dead references, odd states. Same path for the Duplicator tool 
   single file and stale parts. The current table was split with it: 46 files, 4332 clips, checked identical to the old
   table in LuaJIT. read_clip_lua / gun_holds read_clips / car_seat_harness read the parts; the harness runner joins them
   into _mw_male_all.lua (git-ignored) for CLIPS. SMH baker copy of tif_mw_build synced. Backup of the old file and the
-  old SMH copy: K:\jimmyproject\_addon_backups6-11-26_mwmale_split.
+  old SMH copy: K:\jimmyproject\_addon_backups\2026-11-26_mwmale_split.
 - The server you join must run this version: its own copy is what clients download.
 - Harness luasize 98 (new): no addon Lua file over 200 KB, parts numbered and complete, all 4332 clips. All suites pass.
 
@@ -1551,6 +1551,109 @@ it: lost squads, dead references, odd states. Same path for the Duplicator tool 
 - Spawn menu names lose the " (ally)" / " (enemy)" suffix (sh_spawnlist.lua): the side is set in the spawn menu now.
   Backup: K:\jimmyproject\_addon_backups\2026-11-27_careful\sh_spawnlist.lua. All harness suites pass.
 
+### 0.38.98: tif_fast_bones on by default (2026-12-01, benched)
+Back-to-back 50-soldier battle benches on 0.38.97, same session (reports bench_50_battle_0_38_97.txt = on,
+bench_50_battle_0_38_97_1201_160648.txt = off):
+- Bone build garbage 8,903 -> 5,343 KB/s (-40%); bone build per compose 0.146 -> 0.129 ms (-12%); arm IK per
+  soldier-frame 40.9 -> 33.7 us (-18%); worst frame 226 -> 222 ms. 0 reads rejected, 0.0% layers overwritten, no
+  missing slots: none of the 0.38.72 breakage.
+- Average fps read 24 off / 21 on, but the off run composed 871/s vs 726/s and skipped fewer out-of-view soldiers
+  (a different view of the fight); per-unit costs all favour on.
+- Default now 1. The cvar is archived, so a client that ran the bench with 0 keeps 0 until set back.
+- Bench reports now carry date and time in the name (bench_<count>_<mode>_<version>_<MMDD>_<HHMMSS>.txt); the
+  first 0.38.97 run had been overwritten by the second.
+- Harness fastbones 9 (on by default). Backups: K:\jimmyproject\_addon_backups\2026-12-01_fastbones\.
+
+### 0.38.97: tif_fast_bones test switch (2026-12-01, NOT yet benched)
+User: "alright build it" (after the 0.38.96 bench: client bone build making 8 MB/s of garbage).
+- Client bone reads (TIF.CopyBone, sh_pose read) can use CopyBoneMatrix into the caller's reused matrix instead of
+  GetBoneMatrix (a new matrix per read): client cvar tif_fast_bones, default 0, switches live.
+- The validity check is now rtxlib's: a copied matrix is used only if its [4][4] is exactly 1. The old fast path
+  (switched off since the 0.38.72 regression) only rejected [4][4] == 0, so a bone not built that frame could come
+  back as leftover memory and be used as a pose. Rejections are counted (TIF.Prof cl_bone_rejects).
+- Every CopyBone caller checked for two reads sharing one matrix while both are in use: none (each pulls values out at
+  once or has its own matrix), so the reused matrices can't overwrite each other.
+- Server unchanged (the switch is client only). Only reads change; the foot lean / finger math still make new
+  matrices, so this can't remove all of the bone build's garbage.
+- Bench: client section reports "Fast bone reads (tif_fast_bones)" on / off and rejected reads per second.
+- Harness fastbones 9 new (off by default, live switch, reused matrix, leftover-memory and untouched rejects, pose
+  reader). All 64 suites pass. Backups: K:\jimmyproject\_addon_backups\2026-12-01_fastbones\.
+- To test: tif_bench 50 battle with tif_fast_bones 0, then with 1. Compare "Client allocations" bones KB/s, frame
+  time / worst frame, "Layer writes survive until bone setup" (0.38.72 broke at 46.5%), missing slots, rejects/s,
+  and look for gun / arm / foot flicker in game. Clean -> make 1 the default.
+
+### 0.38.96: rtxlib bundled; foley sounds preloaded in the background; allocation tracking in benches (2026-12-01, NOT yet seen in game)
+User forwarded bladew0rks: "tell claude to use this to optimize tif https://github.com/bladew0rks/rtxlib", then "Yes,
+start there" (the foley preload and allocation profiling from the proposal).
+- rtxlib (MIT) bundled unmodified at lua/tif/vendor/rtxlib (upstream e9d5065, VERSION 9), first in tif_init's
+  manifest. Load-time cost: two Think hooks that do nothing while idle (task scheduler, chunked net) and one network
+  string; its chunked-upload receiver drops anything without a registered handler, and TIF registers none.
+  License and update notes: THIRD_PARTY.md.
+- Foley preload (npc/cl_foley.lua C.Preload): the 2,626 foley .ogg files (28 MB) were never precached, so each one
+  loaded from disk on the main thread the first time a soldier played it. The 0.38.78 50-soldier bench had foley at
+  192 ms/s of the client's 287 ms/s animation cost, 19 fps, worst frame 497 ms. Now 5 s after joining an
+  rtxlib.task coroutine precaches them all, 1 ms of work per frame, footsteps first, then gear, stance, rattles, the
+  rest. tif_foley_preload 0 turns it off.
+- Allocation tracking: TIF.Prof.TrackAllocs(on) adds collectgarbage("count") deltas per profiler scope (inclusive of
+  nested scopes, KB per second in TIF.Prof.Last.times[k].kb; collections inside a scope are skipped, so it
+  undercounts rather than over). The bench turns it on for the run on server and client: each server bucket line
+  gets "alloc N KB/s", the client section gets a "Client allocations" line and "foley sounds preloaded X of Y".
+- Harness: foley 27 (preload list, order, files on disk, waits then loads all), profalloc 7 new (scope allocs,
+  nesting, off, rtxlib bundled and loaded first). All 63 suites pass. Backups:
+  K:\jimmyproject\_addon_backups\2026-12-01_calm_grenade\.
+- To check: a fresh 50-soldier battle bench (tif_bench 50 battle). Expect the foley line near zero once "foley sounds
+  preloaded" reads 2626 of 2626 (wait ~30 s after joining before starting), a smaller worst frame, and the alloc
+  columns to show where GC pressure comes from (next step of the rtxlib plan).
+
+### 0.38.95: grenades only thrown when the arc is safe; calm-idle watch removed (2026-12-01, NOT yet seen in game)
+User: "everyone with their hands on the addon is noting reckless grenade throws that usually kill the thrower and
+sometimes teammates", then "build it and remove the calm idle log which spams the console still, since we solved it".
+Causes found (tactics/sv_cover_mw.lua GrenadeMW): the arc was never checked (a cover lip, low ceiling, door frame or a
+squadmate beside him stopped it at his feet); corner-cover throws left along his body facing, often down the wall;
+the minimum range (250 u) was inside the blast (320 u); the ally check only covered TIF soldiers near the target;
+targets up to 12 s stale, any floor; the dodge scan skipped the grenade's owner.
+- GR.Plan: before committing, the throw's flight is traced in ~0.06 s hull segments from the release point. Three
+  arcs are tried (flight time x1, x1.35 higher, x0.8 flatter); one is taken only if nothing blocks it, it doesn't hit
+  a friendly, it comes down within 200 u of the target, at least blast radius + 150 u (470 by default) from the
+  thrower, and no friendly soldier or player is within blast radius + 100 u of where it lands. No safe arc: no throw,
+  retry in 4 s (npc.tifGrenadeWhy says why).
+- Release points: toward the target (24 u out at hand height); corner covers also try the open edge (22 u to the
+  lean side). A release point the body can't reach (wall in the way) is skipped.
+- The plan is re-checked at the release frame; if an ally has moved into it, the throw is called off (no grenade
+  spawned, logged "called off at release").
+- Throws only at contacts lost 1.5-6 s ago (was 12) and within 250 u up / down.
+- Everyone near a grenade that has come to rest dodges it, the thrower included (sv_react_mw22).
+- Logging: TIF.GrenadeMW.Stats (thrown, aborted, ownHurt, selfHurt, ownKilled); a frag blast that hurts the
+  thrower's side writes "grenade: hurt its own side ..." to log_sv.txt. Bench reports a Grenades line (tif_devtools).
+- Unchanged: room-clear flashbangs (forced into the room, no arc check), HL2-grenade factions use the same plan, frag
+  damage / radius cvars, cooldowns, chance by aggression.
+- Calm-idle watch removed (npc/cl_calmwatch.lua, its cl_body call, the bench lines, harness calmwatch.lua): the fix
+  (sv_brain B.NoCalmStand) stays.
+- Harness: test.lua 125 (low-wall world for grenades; clear arc, safe distance, stale, height, cover too tall, ally at
+  release, own-side tally, owner dodges). All 62 suites pass. Backups: K:\jimmyproject\_addon_backups\2026-12-01_calm_grenade\.
+- To check in game: firefights around low cover and corners (grenades still come, land on the enemy), indoors (no
+  throws into ceilings), a squad stacked in cover (no grenades at their feet); bench Grenades line should read
+  "0 hurt their own side".
+
+### 0.38.94: review fixes for 0.38.87-0.38.93 (2026-12-01, NOT yet seen in game)
+User: "fix them" (the review of the post-release additions).
+- Survival with tif_bomber 0 no longer rolls bombers into waves 7+ (they came out as unarmed riflemen):
+  director role_fits skips bomber archetypes while the cvar is off.
+- Saving with a soldier on an RVB gun: he's saved on the ground under the seat (TIF.Save.Ground) instead of at seat
+  height, and the stand-in gunner (tif_rvb_gunner) has ENT.DoNotDuplicate, so gm_save and dupes skip it (it came
+  back as an orphan, invisible entity).
+- RVB spare-belt top-up writes the current ammo type's count to rvbt_s1 (RVB's own netAmmo does the same), not 3
+  whatever the type.
+- Hell Cannon kneel fallback (cl_rvb): the gun's EmpPlayerSeq is swapped only for the draw and put back, so a player
+  who takes the gun afterwards gets the gun's own pose.
+- Checked against the RVB source (pulled from the Workshop gma, read only): reloads tick in RVB.WeaponsThink from
+  rvb_base Think, not in VehicleThink, and TIF's VehicleThink stand-in covers what rvb_emp_base's does while a
+  soldier is seated. No stuck-on-empty-gun case.
+- Docs: three backup paths in STATUS had lost their "\2026" to a control character; fixed.
+- Harness: director 103 (bomber cvar), savegame 55 (seated gunner, stand-in not saved), rvb 45 (ammo type, kneel
+  restore); clipmerge counts updated for the bomber clips (4399 -> 4421, failing since 0.38.87). All 63 suites pass.
+  Backups: K:\jimmyproject\_addon_backups\2026-12-01_review\.
+
 ### 0.38.93: VJ Base reads TIF's relations directly; DrGBase NextBots supported (2026-11-29, NOT yet seen in game)
 User pointed at the installed VJ Base (addons/vj_base_131759821) and DrGBase (addons/drgbase_nextbot_base_1560118657);
 both were checked against their code.
@@ -1575,7 +1678,7 @@ both were checked against their code.
   relationship entry TIF set), so long survival / onslaught runs don't keep growing them (EntityRemoved hook).
 - Files: compat/sv_hl2npc.lua, core/sh_factions.lua. Harness hl2npc.lua 74/74 (new: removed-soldier cleanup, VJ hook, rebel / Combine
   dispositions, surrender drop, sideless VJ NPC, DrG sides / targets / sync / reset, hooks removed with
-  tif_hl2_npcs 0); director, playersides, test, rvb, bomber, civ pass. Backups: K:\jimmyproject\_addon_backups6-11-29_pre_vjperceive\.
+  tif_hl2_npcs 0); director, playersides, test, rvb, bomber, civ pass. Backups: K:\jimmyproject\_addon_backups\2026-11-29_pre_vjperceive\.
 
 ### 0.38.92: HL2 and VJ NPCs vs TIF soldiers (2026-11-28, NOT yet seen in game)
 Workshop comment the user forwarded: "these guys are ignored by hl2 npcs but attack hl2 npcs / they ignore vj base
@@ -1679,7 +1782,7 @@ Full write-up: BOMBER.md. Base files touched (all small, additive):
   arm-raised pains.
 - cl_body.lua: leg composer asks TIF.BomberCl.Legs first.
 - Anim manifest: bomber_family (FAMILIES["bomber"]). Harness: bomber.lua 33/33 new; shield, launcher, hits, guerrilla,
-  props pass; luasize clip count 4399 -> 4421. Backup: K:\jimmyproject\_addon_backups6-11-28_pre_bomber
+  props pass; luasize clip count 4399 -> 4421. Backup: K:\jimmyproject\_addon_backups\2026-11-28_pre_bomber
   (models/tif_mw, clips, characters) and manifest_pre_bomber_2026-11-28.py.
 
 ### 0.38.58: tracers from the muzzle, guns in the new clips, cheaper feet, prone bipod clips (2026-11-26, NOT yet seen in game)

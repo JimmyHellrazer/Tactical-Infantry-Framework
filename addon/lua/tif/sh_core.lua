@@ -107,13 +107,29 @@ local GetField = VMATRIX and VMATRIX.GetField
 
 TIF.FAST_BONE_COPY = false
 
+if CLIENT and CreateClientConVar then
+	local cvFast = CreateClientConVar("tif_fast_bones", "1", true, false,
+		"Read soldier bones into reused matrices instead of new ones (less garbage, 0/1)", 0, 1)
+	TIF.FAST_BONE_COPY = cvFast:GetBool()
+	cvars.AddChangeCallback("tif_fast_bones", function(_, _, new)
+		TIF.FAST_BONE_COPY = tonumber(new) == 1
+	end, "tif_fast_bones")
+end
+
 function TIF.CopyBone(ent, bone, out)
 	if not bone then return nil end
 
 	if CopyBoneMatrix and TIF.FAST_BONE_COPY then
 		SetField(out, 4, 4, 0)
 		CopyBoneMatrix(ent, bone, out)
-		if GetField(out, 4, 4) == 0 then return nil end
+
+		if GetField(out, 4, 4) ~= 1 then
+			if TIF.Prof then
+				TIF.Prof.Count("cl_bone_rejects")
+			end
+
+			return nil
+		end
 
 		return out
 	end

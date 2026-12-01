@@ -190,6 +190,21 @@ check(no and no:GetTIFFaction() == "insurgents" and no.tifArchId == "support" an
 
 local src = io.open(ROOT .. "entities/tif_soldier.lua"):read("*a")
 check(src:find("function ENT:OnEntityCopyTableFinish(data)\n\tTIF.Save.Strip(self, data)", 1, true) ~= nil, "the soldier strips itself when copied")
+local VM = getmetatable(Vector())
+VM.__add = VM.__add or function(a, b) return Vector(a.x + b.x, a.y + b.y, a.z + b.z) end
+VM.__sub = VM.__sub or function(a, b) return Vector(a.x - b.x, a.y - b.y, a.z - b.z) end
+local gunner = soldier("insurgents")
+gunner.tifRVB = { gun = {} }
+function gunner:GetPos() return Vector(10, 20, 64) end
+local oldUtil, oldMask = util.TraceLine, MASK_NPCSOLID_BRUSHONLY
+MASK_NPCSOLID_BRUSHONLY = MASK_NPCSOLID_BRUSHONLY or 1
+util.TraceLine = function(t) return { Hit = true, HitPos = Vector(t.start.x, t.start.y, 0) } end
+local gd = { Class = "tif_soldier", Pos = Vector(0, 0, 0) }
+S.Strip(gunner, gd)
+util.TraceLine = oldUtil
+check(gd.Pos and gd.Pos.z == 0 and gd.TIFSave and not gd.TIFSave.skip, "a soldier on an RVB gun is saved on the ground under the seat")
+local pup = io.open(ROOT .. "entities/tif_rvb_gunner.lua"):read("*a")
+check(pup:find("ENT.DoNotDuplicate = true", 1, true) ~= nil, "the RVB stand-in gunner isn't saved or duped")
 local init = io.open(ROOT .. "autorun/tif_init.lua"):read("*a")
 check(init:find('"core/sv_save.lua"', 1, true) ~= nil, "the module loads")
 print(string.format("passed %d, failed %d", pass, fail))

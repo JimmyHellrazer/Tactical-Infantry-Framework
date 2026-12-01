@@ -126,7 +126,14 @@ if SERVER then
 		ed:SetScale(1)
 		util.Effect("Explosion", ed, true, true)
 		util.Decal("Scorch", pos + Vector(0, 0, 8), pos - Vector(0, 0, 32), self)
-		util.BlastDamage(self, owner, pos, math.max(1, cvRadius:GetFloat()), math.max(0, cvDamage:GetFloat()))
+		local radius = math.max(1, cvRadius:GetFloat())
+		local GR = TIF and TIF.GrenadeMW
+		local own = GR and GR.OwnSide and GR.OwnSide(self, owner, pos, radius)
+		util.BlastDamage(self, owner, pos, radius, math.max(0, cvDamage:GetFloat()))
+
+		if own and #own > 0 then
+			GR.Tally(self, owner, own)
+		end
 		util.ScreenShake(pos, 6, 120, 0.8, 900)
 	end
 

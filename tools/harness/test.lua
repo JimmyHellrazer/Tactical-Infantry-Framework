@@ -95,10 +95,14 @@ TIF.CoverBehave = {
 -- grenade bits
 FCVAR_ARCHIVE = 0
 function CreateConVar() return { GetBool = function() return true end } end
+GetConVar = GetConVar or function() return nil end
 function IsValid(x) return x ~= nil and x ~= false end
 TIF.Soldiers = {}
 TIF.REL_HOSTILE = -1
 TIF.FactionRelation = function(a, b) return a ~= b and -1 or 1 end
+TIF.Relation = function(a, b) return TIF.FactionRelation(a:GetTIFFaction(), b:GetTIFFaction()) end
+player = player or {}
+player.Iterator = function() return function() return nil end end
 local supp, grenades = {}, {}
 TIF.Supp = { Add = function(s, a) supp[#supp + 1] = s end }
 TIF.Say = function(n, ev) n.said = ev end
@@ -296,6 +300,22 @@ s.nw.tif_stun_until = now + 12
 check(R.Think(s, now + 10) and played[#played]:find("exposed_crouch_flashbang_srt_react"), "short crouch reaction for a 2 s stun")
 
 -- Grenades from cover: enemy known but out of sight a few seconds -> throw clip, release on its frame.
+local wallTop = 48
+local function lowWorld(t)
+	local a, b = t.start, t.endpos
+	if a.x > 0 and b.x <= 0 then
+		local f = a.x / (a.x - b.x)
+		local y, z = a.y + (b.y - a.y) * f, a.z + (b.z - a.z) * f
+		if y >= -200 and y <= 40 and z < wallTop then return { Hit = true, HitPos = Vector(0, y, z) } end
+	end
+	if a.z > 0 and b.z <= 0 then
+		local f = a.z / (a.z - b.z)
+		return { Hit = true, HitPos = Vector(a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, 0) }
+	end
+	return { Hit = false }
+end
+local oldLine, oldHull = util.TraceLine, util.TraceHull
+util.TraceLine, util.TraceHull = lowWorld, lowWorld
 local gnpc = { tifHomeHost = "mw_male", pos = Vector(16, 0, 0), yaw = 90, nw = {}, tifFire = {}, tifMove = {},
 	tifArch = { coverPause = { 1, 2 }, coverBurst = { 1.5, 2.5 }, loseContact = 6, aggression = 1 }, tifWep = { ammo = 30, clip = 30 } }
 for k, v in pairs(npc) do if type(v) == "function" then gnpc[k] = v end end
@@ -333,6 +353,45 @@ TIF.Soldiers = { gnpc, mate }
 gcov.phase = "idle"
 MW.Update(gnpc, hidden, rel + 60)
 check(gcov.phase ~= "grenade", "no throw with a friendly near the target")
+TIF.Soldiers = { gnpc }
+local GRN = TIF.GrenadeMW
+local function wants(target, lost, t)
+	gnpc.tifGrenades, gnpc.tifNextGrenade, gnpc.tifGrenadePlan = 1, 0, nil
+	gnpc.tifArch.aggression, gnpc.tifGrenadeWhy = 2, nil
+	local c = { pos = target, seenAt = t - lost, heardAt = t - lost, visible = false }
+	return GRN.Want(gnpc, c, t, lost, GRN.Srcs(gnpc, target, 50))
+end
+math.randomseed(5)
+check(wants(tgt, 3, rel + 90), "a clear arc over low cover: throws")
+check(not wants(Vector(-380, 0, 0), 3, rel + 100), "inside the blast radius + margin: no throw (" .. GRN.SafeMin() .. " u)")
+check(not wants(tgt, 8, rel + 110), "a contact lost 8 s ago is too stale")
+check(not wants(Vector(-600, 100, 400), 3, rel + 120), "a target far above or below: no throw")
+wallTop = 400
+check(not wants(tgt, 3, rel + 130) and gnpc.tifGrenadeWhy ~= nil, "cover too tall for the arc: no throw (" .. tostring(gnpc.tifGrenadeWhy) .. ")")
+wallTop = 48
+check(wants(tgt, 3, rel + 140), "low cover again: throws")
+local blocker = { pos = Vector(8, 1, 0) }
+function blocker:GetPos() return self.pos end
+function blocker:GetTIFFaction() return "army" end
+local nGren = #grenades
+TIF.Soldiers = { gnpc, mate }
+GRN.Throw(gnpc, tgt, gnpc:GetPos() + Vector(0, 0, 50))
+check(#grenades == nGren and GRN.Stats.aborted >= 1, "an ally walks up to the landing spot before the release: called off, no grenade")
+TIF.Soldiers = { gnpc }
+local hurtBefore, selfBefore = GRN.Stats.ownHurt, GRN.Stats.selfHurt
+gnpc.TIFSoldier, gnpc.hp = true, 100
+function gnpc:Health() return self.hp end
+function gnpc:IsPlayer() return false end
+local own = GRN.OwnSide({}, gnpc, gnpc:GetPos(), 320)
+gnpc.hp = 40
+GRN.Tally({}, gnpc, own)
+check(#own == 1 and GRN.Stats.ownHurt == hurtBefore + 1 and GRN.Stats.selfHurt == selfBefore + 1, "a blast that hurts the thrower is counted and logged")
+gnpc.TIFSoldier, gnpc.Health, gnpc.hp = nil, nil, nil
+local react = io.open(ROOT .. "tif/tactics/sv_react_mw22.lua"):read("*a")
+check(react:find("s ~= owner", 1, true) == nil, "the thrower dodges his own grenade too when it lands near him")
+local nadeSrc = io.open(ROOT .. "entities/tif_grenade.lua"):read("*a")
+check(nadeSrc:find("GR.Tally(self, owner, own)", 1, true) ~= nil, "frag blasts tally own-side hits")
+util.TraceLine, util.TraceHull = oldLine, oldHull
 
 
 -- 0.33.0: crouched corners, stand cover (chest-high wall), pistol sets, shuffles into the new types.

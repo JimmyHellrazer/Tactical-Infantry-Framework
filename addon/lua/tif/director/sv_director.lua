@@ -195,6 +195,12 @@ end
 
 local function role_fits(role, faction)
 	local a = TIF.Archetypes and TIF.Archetypes[role]
+
+	if a and a.bomber then
+		local cv = GetConVar("tif_bomber")
+		if cv and not cv:GetBool() then return false end
+	end
+
 	if not (a and a.styles) then return true end
 
 	local def = faction and TIF.Factions and TIF.Factions[faction]

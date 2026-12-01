@@ -82,10 +82,12 @@ local function wrap(gun)
 	gun.DrawGunner = function(self, ...)
 		local pg = self.GetEmpGunner and self:GetEmpGunner()
 		local p = self.EmpProxy
+		local keep
 		if self.EmpPlayerSeq and IsValid(pg) and pg.TIFRVBGunner and IsValid(p) and p:LookupSequence(self.EmpPlayerSeq) < 0 then
 			for _, seq in ipairs(RC.KNEEL) do
 				local id = p:LookupSequence(seq)
 				if id and id >= 0 then
+					keep = self.EmpPlayerSeq
 					self.EmpPlayerSeq = seq
 					break
 				end
@@ -93,6 +95,10 @@ local function wrap(gun)
 		end
 
 		orig(self, ...)
+
+		if keep then
+			self.EmpPlayerSeq = keep
+		end
 
 		local g = self.GetEmpGunner and self:GetEmpGunner()
 		if IsValid(g) and g.TIFRVBGunner then

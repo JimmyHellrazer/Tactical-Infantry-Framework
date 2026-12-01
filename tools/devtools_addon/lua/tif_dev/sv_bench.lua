@@ -4,7 +4,7 @@
 --   mixed:  half fighting, half idle
 -- You are set to notarget for the run. Soldiers get extra health so the fight lasts.
 -- Sides: tif_bench_a (insurgents) and tif_bench_b (usmc), any installed faction.
--- Writes data/tif/reports/bench_<count>_<mode>_<version>.txt
+-- Writes data/tif/reports/bench_<count>_<mode>_<version>_<monthday>_<time>.txt
 
 local TIF = TIF
 util.AddNetworkString("tif_bench_start")
@@ -37,7 +37,7 @@ end)
 local function finish_report(clientData)
 	local b = run
 	local ver = string.gsub(TIF.Version or "x", "[^%w]", "_")
-	local r = TIF.NewReport("bench_" .. b.count .. "_" .. b.mode .. "_" .. ver, "TIF benchmark: " .. b.count .. " soldiers, " .. b.mode)
+	local r = TIF.NewReport("bench_" .. b.count .. "_" .. b.mode .. "_" .. ver .. "_" .. os.date("%m%d_%H%M%S"), "TIF benchmark: " .. b.count .. " soldiers, " .. b.mode)
 	local tick = 1 / engine.TickInterval()
 	r:Section("Setup")
 	r:Info("Soldiers spawned", tostring(b.spawned))
@@ -53,14 +53,23 @@ local function finish_report(clientData)
 		r:Info("Side " .. side, string.format("%s, %d spawned: %s", def.name or side, b.spawnedBy[side] or 0, table.concat(list, ", ")))
 	end
 
-	local avg, peak = {}, {}
-	for _, k in ipairs(KEYS) do avg[k], peak[k] = 0, 0 end
+	local G = TIF.GrenadeMW and TIF.GrenadeMW.Stats
+	if G and b.gr0 then
+		local function dv(k) return (G[k] or 0) - (b.gr0[k] or 0) end
+		local msg = string.format("%d thrown, %d called off for no safe arc, %d hurt their own side (%d hit the thrower, %d own-side kills)",
+			dv("thrown"), dv("aborted"), dv("ownHurt"), dv("selfHurt"), dv("ownKilled"))
+		if dv("ownHurt") == 0 then r:Pass("Grenades", msg) else r:Warn("Grenades", msg .. " (details in data/tif/log_sv.txt)") end
+	end
+
+	local avg, peak, kb = {}, {}, {}
+	for _, k in ipairs(KEYS) do avg[k], peak[k], kb[k] = 0, 0, 0 end
 	local cAvg = {}
 	for _, k in ipairs(COUNTS) do cAvg[k] = 0 end
 	local n = #b.samples
 	for _, s in ipairs(b.samples) do
 		for _, k in ipairs(KEYS) do
 			avg[k] = avg[k] + s.times[k] / n
+			kb[k] = kb[k] + (s.kb and s.kb[k] or 0) / n
 			if s.times[k] > peak[k] then peak[k] = s.times[k] end
 		end
 		for _, k in ipairs(COUNTS) do cAvg[k] = cAvg[k] + s.counts[k] / n end
@@ -69,7 +78,7 @@ local function finish_report(clientData)
 	r:Section("Server AI cost (ms per second of game time; per-tick = divided by tick rate)")
 	local total, totalPeak = 0, 0
 	for _, k in ipairs(KEYS) do
-		r:Line(string.format("  %-12s avg %7.2f ms/s  (%.3f ms/tick)   worst second %7.2f ms/s", k, avg[k], avg[k] / tick, peak[k]))
+		r:Line(string.format("  %-12s avg %7.2f ms/s  (%.3f ms/tick)   worst second %7.2f ms/s   alloc %8.1f KB/s", k, avg[k], avg[k] / tick, peak[k], kb[k]))
 	end
 	for _, k in ipairs(TOTAL) do total, totalPeak = total + avg[k], totalPeak + peak[k] end
 	r:Line("  (perception, brain and the cover buckets run inside sched; crowd inside move)")
@@ -102,6 +111,11 @@ local function finish_report(clientData)
 		r:Info("  of which bone build + gun placement", string.format("%.2f ms/s (includes the arm IK and foot callbacks)", clientData.bonesMs or 0))
 		r:Info("  of which parts check", string.format("%.2f ms/s", clientData.partsMs or 0))
 		r:Info("  of which foley", string.format("%.2f ms/s", clientData.foleyMs or 0))
+		r:Info("  foley sounds preloaded", string.format("%d of %d", clientData.foleyPre or 0, clientData.foleyTotal or 0))
+		r:Info("Fast bone reads (tif_fast_bones)", clientData.fastBones and string.format("on, %.1f reads/s rejected as not built", clientData.boneRejects or 0) or "off")
+		local ckb = clientData.kb or {}
+		r:Info("Client allocations", string.format("compose %.1f, bones %.1f, parts %.1f, foley %.1f, pose %.1f KB/s",
+			ckb.cl_compose or 0, ckb.cl_bones or 0, ckb.cl_parts or 0, ckb.cl_foley or 0, ckb.cl_pose or 0))
 		r:Info("  of which slots + spine pose", string.format("%.2f ms/s", clientData.poseMs or 0))
 		r:Info("Out-of-view LOD", string.format("%s: %.0f cheap composes/s, %.0f skipped soldier-frames/s", clientData.lodOn and "on" or "off", clientData.lodOff or 0, clientData.lodSkip or 0))
 		r:Info("Gun hold arm IK", string.format("%.2f ms/s (%.0f soldier-frames/s at %.1f us each)", clientData.ikMs or 0, clientData.ikN or 0, clientData.ikUs or 0))
@@ -116,16 +130,6 @@ local function finish_report(clientData)
 			r:Warn("Soldiers missing layer slots", string.format("peak %d at once, %d soldier-frames, %d refresh requests sent",
 				clientData.missingPeak or 0, clientData.missing or 0, clientData.refreshAsked or 0))
 		end
-		if (clientData.calmEpisodes or 0) == 0 then r:Pass("No soldier stood in the calm idle while alerted, fighting or broken")
-		else
-			local why = {}
-			for k, n in pairs(clientData.calmWhy or {}) do why[#why + 1] = { k = k, n = n } end
-			table.sort(why, function(a, b) return a.n > b.n end)
-			local parts = {}
-			for i = 1, math.min(6, #why) do parts[#parts + 1] = why[i].k .. " " .. why[i].n end
-			r:Warn("Calm idle while alerted / fighting", string.format("%d episodes, peak %d at once, %d soldier-frames; %s (details in data/tif/log_cl.txt)",
-				clientData.calmEpisodes or 0, clientData.calmPeak or 0, clientData.calmFrames or 0, table.concat(parts, ", ")))
-		end
 	else
 		r:Warn("No client data", "the host didn't reply")
 	end
@@ -135,6 +139,7 @@ end
 local function stop()
 	if not run then return end
 	timer.Remove("tif_bench_sample")
+	TIF.Prof.TrackAllocs(false)
 	if IsValid(run.ply) and run.notargetBefore ~= nil then
 		if not run.notargetBefore then run.ply:RemoveFlags(FL_NOTARGET) end
 	end
@@ -147,7 +152,11 @@ end
 local function sample()
 	local last = TIF.Prof.Last
 	local s = { times = {}, counts = {}, alive = {}, tiers = { [0] = 0, 0, 0, 0 } }
-	for _, k in ipairs(KEYS) do s.times[k] = last.times[k] and last.times[k].ms or 0 end
+	s.kb = {}
+	for _, k in ipairs(KEYS) do
+		s.times[k] = last.times[k] and last.times[k].ms or 0
+		s.kb[k] = last.times[k] and last.times[k].kb or 0
+	end
 	for _, k in ipairs(COUNTS) do s.counts[k] = last.counts[k] or 0 end
 	s.total = 0
 	for _, k in ipairs(TOTAL) do s.total = s.total + s.times[k] end
@@ -209,6 +218,8 @@ concommand.Add("tif_bench", function(ply, _, args)
 		add(TIF.SpawnSoldiers(ply, B, math.floor(count / 2), "rifleman", here, there, opts))
 	end
 	run.spawned = #run.ents
+	TIF.Prof.TrackAllocs(true)
+	run.gr0 = table.Copy(TIF.GrenadeMW and TIF.GrenadeMW.Stats or {})
 	timer.Simple(1, function()
 		if not run then return end
 		for _, e in ipairs(run.ents) do

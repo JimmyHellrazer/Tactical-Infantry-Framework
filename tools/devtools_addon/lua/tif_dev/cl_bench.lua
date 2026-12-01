@@ -7,7 +7,10 @@ local col
 net.Receive("tif_bench_start", function()
 	local s = TIF.Body.Stats
 	col = { frames = 0, ft = 0, maxFt = 0, animMs = 0, solves = 0, solveUs = 0, feetUs = 0, feetN = 0, ikUs = 0, ikN = 0, composeMs = 0, bonesMs = 0, partsMs = 0, foleyMs = 0, poseMs = 0, soldiers = 0, seconds = 0, missingPeak = 0,
-		checks0 = s.checks, over0 = s.overwritten, early0 = s.early or 0, missing0 = s.missingSlots, asked0 = s.refreshAsked, calmF0 = s.calmFrames or 0, calmE0 = s.calmEpisodes or 0, calmWhy0 = table.Copy(s.calmWhy or {}), calmPeak = 0, skipUntil = RealTime() + 3 }
+		checks0 = s.checks, over0 = s.overwritten, early0 = s.early or 0, missing0 = s.missingSlots, asked0 = s.refreshAsked, skipUntil = RealTime() + 3 }
+	col.kb = {}
+	col.rejects = 0
+	TIF.Prof.TrackAllocs(true)
 	hook.Add("Think", "tif_bench_client", function()
 		if RealTime() < col.skipUntil then return end
 		col.composed0 = col.composed0 or TIF.Body.Stats.composed
@@ -19,8 +22,6 @@ net.Receive("tif_bench_start", function()
 		if ft > col.maxFt then col.maxFt = ft end
 		local m = TIF.Body.Stats.missingNow or 0
 		if m > col.missingPeak then col.missingPeak = m end
-		local cn = TIF.Body.Stats.calmNow or 0
-		if cn > col.calmPeak then col.calmPeak = cn end
 	end)
 	timer.Create("tif_bench_client", 1, 0, function()
 		if RealTime() < col.skipUntil then return end
@@ -37,6 +38,10 @@ net.Receive("tif_bench_start", function()
 		col.partsMs = col.partsMs + (last.times.cl_parts and last.times.cl_parts.ms or 0)
 		col.foleyMs = col.foleyMs + (last.times.cl_foley and last.times.cl_foley.ms or 0)
 		col.poseMs = col.poseMs + (last.times.cl_pose and last.times.cl_pose.ms or 0)
+		col.rejects = col.rejects + (last.counts.cl_bone_rejects or 0)
+		for _, k in ipairs({ "cl_compose", "cl_bones", "cl_parts", "cl_foley", "cl_pose" }) do
+			col.kb[k] = (col.kb[k] or 0) + (last.times[k] and last.times[k].kb or 0)
+		end
 		col.ikN = col.ikN + (last.counts.cl_ik_n or 0)
 		col.soldiers = col.soldiers + (TIF.Body.Stats.soldiers or 0)
 	end)
@@ -46,6 +51,7 @@ net.Receive("tif_bench_query", function()
 	if not col then return end
 	hook.Remove("Think", "tif_bench_client")
 	timer.Remove("tif_bench_client")
+	TIF.Prof.TrackAllocs(false)
 	local s = TIF.Body.Stats
 	local checks = s.checks - col.checks0
 	local secs = math.max(1, col.seconds)
@@ -67,6 +73,15 @@ net.Receive("tif_bench_query", function()
 		partsMs = col.partsMs / secs,
 		foleyMs = col.foleyMs / secs,
 		poseMs = col.poseMs / secs,
+		kb = (function()
+			local o = {}
+			for k, v in pairs(col.kb or {}) do o[k] = v / secs end
+			return o
+		end)(),
+		foleyPre = TIF.FoleyCL and TIF.FoleyCL.preloaded or 0,
+		fastBones = TIF.FAST_BONE_COPY == true,
+		boneRejects = (col.rejects or 0) / secs,
+		foleyTotal = TIF.FoleyCL and TIF.FoleyCL.PreloadList and #TIF.FoleyCL.PreloadList() or 0,
 		lodOff = ((s.lodOff or 0) - (col.lodOff0 or s.lodOff or 0)) / math.max(0.001, col.ft),
 		lodSkip = ((s.lodSkipped or 0) - (col.lodSkip0 or s.lodSkipped or 0)) / math.max(0.001, col.ft),
 		lodOn = TIF.Body.LOD and TIF.Body.LOD.on or false,
@@ -77,17 +92,6 @@ net.Receive("tif_bench_query", function()
 		early = (s.early or 0) - col.early0,
 		checked = checks,
 		refreshAsked = s.refreshAsked - col.asked0,
-		calmFrames = (s.calmFrames or 0) - col.calmF0,
-		calmEpisodes = (s.calmEpisodes or 0) - col.calmE0,
-		calmPeak = col.calmPeak,
-		calmWhy = (function()
-			local out = {}
-			for k, v in pairs(s.calmWhy or {}) do
-				local d = v - (col.calmWhy0[k] or 0)
-				if d > 0 then out[k] = d end
-			end
-			return out
-		end)(),
 	}
 	col = nil
 	net.Start("tif_bench_reply")
