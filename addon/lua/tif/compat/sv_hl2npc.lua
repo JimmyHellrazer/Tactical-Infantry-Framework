@@ -107,6 +107,8 @@ end)
 
 hook.Add("EntityRemoved", "tif_hl2npc", function(ent)
 	if ent.TIFSoldier then
+		ent:AddFlags(FL_OBJECT)
+
 		for _, npc in ipairs(TIF.NPCs) do
 			local rel = npc.tifRelTo
 			if rel and rel[ent] ~= nil then

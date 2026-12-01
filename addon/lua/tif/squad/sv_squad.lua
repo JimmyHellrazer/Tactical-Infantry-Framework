@@ -259,6 +259,98 @@ function SQ.Leash(npc)
 	return nil
 end
 
+SQ.TRAIL_STEP = 32
+SQ.TRAIL_SPACING = 110
+SQ.TRAIL_STAGGER = 34
+SQ.TRAIL_JUMP = 300
+SQ.TRAIL_HALT = 20
+SQ.TRAIL_LEAD = 80
+SQ.TRAIL_JOG = 160
+SQ.TRAIL_REGOAL = 120
+SQ.TRAIL_NEAR = 40
+
+local function trail_record(sq, L)
+	local pos = L:GetPos()
+	local t = sq.trail
+
+	if not t or sq.trailLeader ~= L or sq.trailOrder ~= sq.order or t[#t]:DistToSqr(pos) > SQ.TRAIL_JUMP * SQ.TRAIL_JUMP then
+		sq.trail, sq.trailLeader, sq.trailOrder = { pos }, L, sq.order
+		return
+	end
+
+	if t[#t]:DistToSqr(pos) < SQ.TRAIL_STEP * SQ.TRAIL_STEP then return end
+
+	t[#t + 1] = pos
+	local keep = math.ceil((#sq.members + 1) * SQ.TRAIL_SPACING / SQ.TRAIL_STEP) + 8
+
+	while #t > keep do
+		table.remove(t, 1)
+	end
+end
+
+SQ.TrailRecord = trail_record
+
+local function trail_point(sq, L, dist)
+	local t = sq.trail
+	if not t or #t == 0 or sq.trailLeader ~= L then return nil end
+
+	local prev = L:GetPos()
+	local left = dist
+
+	for i = #t, 1, -1 do
+		local p = t[i]
+		local seg = prev:Distance(p)
+
+		if seg >= left and seg > 0 then
+			return prev + (p - prev) * (left / seg), prev - p
+		end
+
+		left = left - seg
+		prev = p
+	end
+
+	local back = #t >= 2 and (t[1] - t[2]) or (L:GetForward() * -1)
+	back.z = 0
+	local len = back:Length()
+	back = len > 1 and back * (1 / len) or (L:GetForward() * -1)
+
+	return t[1] + back * left, back * -1
+end
+
+SQ.TrailPoint = trail_point
+
+local function staggered(q, dir, sign)
+	dir.z = 0
+	local len = dir:Length()
+	dir = len > 1 and dir * (1 / len) or Vector(1, 0, 0)
+
+	return q + Vector(-dir.y, dir.x, 0) * (SQ.TRAIL_STAGGER * sign), dir
+end
+
+local function trail_slot(sq, npc, index, count)
+	local L = sq.leader
+	local q, dir = trail_point(sq, L, index * SQ.TRAIL_SPACING)
+	if not q then return npc:GetPos(), L:GetAngles().y end
+
+	local sign = index % 2 == 1 and 1 or -1
+	local p
+	p, dir = staggered(q, dir, sign)
+
+	local heading = dir:Angle().y
+	local yaw = heading
+	local carrot
+
+	if L:GetVelocity():Length2DSqr() < SQ.TRAIL_HALT * SQ.TRAIL_HALT then
+		yaw = (index == count and count > 1) and heading + 180 or heading + 90 * sign
+	else
+		local cq, cdir = trail_point(sq, L, math.max(0, index * SQ.TRAIL_SPACING - SQ.TRAIL_LEAD))
+		carrot = cq and staggered(cq, cdir, sign)
+		carrot = carrot and (Move.Snap(carrot) or carrot)
+	end
+
+	return Move.Snap(p) or p, yaw, carrot
+end
+
 function SQ.Slot(npc)
 	local sq = npc.tifSquad
 	if not sq or sq.leader == npc then return nil end
@@ -276,12 +368,19 @@ function SQ.Slot(npc)
 		return nil
 	end
 
-	local index = 0
+	local index, count = 0, 0
 	for _, m in ipairs(sq.members) do
 		if m ~= sq.leader and IsValid(m) and not m.tifDead then
-			index = index + 1
-			if m == npc then break end
+			count = count + 1
+
+			if m == npc then
+				index = count
+			end
 		end
+	end
+
+	if o.kind == "patrol" and is_valid_leader(sq.leader) and sq.leader.TIFSoldier then
+		return trail_slot(sq, npc, index, count)
 	end
 
 	local spacing = o.kind == "regroup" and 60 or 95
@@ -293,8 +392,42 @@ function SQ.Slot(npc)
 	return Move.Snap(p) or anchor, yaw
 end
 
+SQ.PATROL_PAUSE = { walk = { 2, 5 }, careful = { 1, 2 } }
+SQ.PATROL_SPEED = { careful = "tactical", run = "run" }
+
+local function patrol_next(sq, o)
+	local pts = o.route
+	local n = #pts
+
+	if o.ends == "hold" and o.i >= n then
+		local last, prev = pts[n], pts[n - 1] or pts[n]
+		local yaw = (last - prev):Angle().y
+		SQ.SetOrder(sq, "hold", last, yaw)
+		return false
+	end
+
+	if o.ends == "back" and n > 1 then
+		o.dir = o.dir or 1
+		local i = o.i + o.dir
+
+		if i > n or i < 1 then
+			o.dir = -o.dir
+			i = o.i + o.dir
+		end
+
+		o.i = i
+		return true
+	end
+
+	o.i = o.i % n + 1
+	return true
+end
+
+SQ.PatrolNext = patrol_next
+
 local function patrol_lead(npc, sq, o, now)
 	local pts = o.route
+	trail_record(sq, npc)
 	if not o.i then
 		local best, bestD
 		for i, p in ipairs(pts) do
@@ -314,8 +447,19 @@ local function patrol_lead(npc, sq, o, now)
 		if not p then return false end
 	end
 
+	local pace = o.pace or "walk"
+
 	if npc:GetPos():DistToSqr(p) < 90 * 90 then
-		o.waitUntil = o.waitUntil or now + math.Rand(2, 5)
+		local pause = SQ.PATROL_PAUSE[pace]
+		local last = o.i == #pts and o.ends == "hold"
+
+		if not pause or last then
+			o.waitUntil, o.lookYaw = nil, nil
+			patrol_next(sq, o)
+			return true
+		end
+
+		o.waitUntil = o.waitUntil or now + math.Rand(pause[1], pause[2])
 		Move.Stop(npc)
 		npc.tifAction = "patrol: pause"
 
@@ -327,14 +471,16 @@ local function patrol_lead(npc, sq, o, now)
 		npc.tifFace = npc:GetPos() + Vector(math.cos(r), math.sin(r), 0) * 300 + Vector(0, 0, 60)
 
 		if now > o.waitUntil then
-			o.i, o.waitUntil, o.lookYaw = o.i % #pts + 1, nil, nil
+			o.waitUntil, o.lookYaw = nil, nil
+			patrol_next(sq, o)
 		end
 	else
 		npc.tifAction = "patrol " .. o.i .. "/" .. #pts
 		npc.tifFace = nil
+		local speed = SQ.PATROL_SPEED[pace] or (npc.tifMode == 1 and "tactical" or "walk")
 
-		if not Move.SetGoal(npc, p, npc.tifMode == 1 and "tactical" or "walk", "patrol") then
-			o.i = o.i % #pts + 1
+		if not Move.SetGoal(npc, p, speed, "patrol") then
+			patrol_next(sq, o)
 		end
 	end
 
@@ -392,12 +538,31 @@ function SQ.Duty(npc, now)
 		return false
 	end
 
-	local slot, yaw = SQ.Slot(npc)
+	local slot, yaw, carrot = SQ.Slot(npc)
 	if not slot then return false end
 
 	local d2 = npc:GetPos():DistToSqr(slot)
 	local leader = sq.leader
 	local leaderSpeed = IsValid(leader) and leader:GetVelocity():Length2D() or 0
+
+	if carrot then
+		npc.tifAction = "patrol file"
+		npc.tifFace = nil
+		npc.tifFormationLook = nil
+
+		local speed = d2 > SQ.TRAIL_JOG * SQ.TRAIL_JOG and "run" or "walk"
+		local m = npc.tifMove
+		local keep = m.goal and m.tag == "trail" and m.goal:DistToSqr(carrot) < SQ.TRAIL_REGOAL * SQ.TRAIL_REGOAL
+			and npc:GetPos():DistToSqr(m.goal) > SQ.TRAIL_NEAR * SQ.TRAIL_NEAR
+
+		if keep then
+			m.speed = speed
+		else
+			Move.SetGoal(npc, carrot, speed, "trail")
+		end
+
+		return true
+	end
 
 	if d2 > 70 * 70 then
 		local lm = IsValid(leader) and leader.tifMove

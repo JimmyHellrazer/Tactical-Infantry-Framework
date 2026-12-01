@@ -46,7 +46,7 @@ function S.Record(ent)
 				route = {}
 				for i, p in ipairs(o.route) do route[i] = vec(p) end
 			end
-			rec.order = { kind = o.kind, pos = vec(o.pos), yaw = o.yaw, pace = o.pace, route = route }
+			rec.order = { kind = o.kind, pos = vec(o.pos), yaw = o.yaw, pace = o.pace, route = route, ends = o.ends, gunAt = vec(o.gunAt) }
 		end
 	end
 	return rec
@@ -138,11 +138,20 @@ end
 local function apply_order(sq, o)
 	if not (o and S.ORDER_KINDS[o.kind]) then return end
 	if o.kind == "patrol" and o.route and #o.route >= 2 then
-		TIF.API.SquadPatrol(sq, o.route)
+		if TIF.Tasks and TIF.Tasks.SetRoute then
+			TIF.Tasks.SetRoute(sq, o.route, o.ends, o.pace, true)
+		else
+			TIF.API.SquadPatrol(sq, o.route)
+		end
+
 		return
 	end
 	sq.order = { kind = o.kind, pos = o.pos and Vector(o.pos) or nil, yaw = o.yaw, pace = o.pace, time = CurTime() }
 	TIF.Squad.Publish(sq)
+
+	if TIF.Tasks and TIF.Tasks.Restore then
+		TIF.Tasks.Restore(sq, o)
+	end
 end
 
 function S.Rebuild()

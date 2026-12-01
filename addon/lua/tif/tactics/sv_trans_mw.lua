@@ -10,7 +10,7 @@ T.COMBAT_RATE = 1.5
 T.STOP_TAGS = { post = true, patrol = true, investigate = true, search = true, hold = true, advance = true,
 	shift = true, back_off = true, maneuver = true, move = true, close = true, flee = true, formation = true }
 T.START_TAGS = { post = true, patrol = true, investigate = true, search = true, hold = true, advance = true,
-	shift = true, back_off = true, formation = true, maneuver = true, move = true, close = true }
+	shift = true, back_off = true, formation = true, maneuver = true, move = true, close = true, trail = true }
 T.STOP_SLACK = 10
 T.STOP_WINDOW = 45
 

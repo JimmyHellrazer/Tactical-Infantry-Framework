@@ -1551,6 +1551,98 @@ it: lost squads, dead references, odd states. Same path for the Duplicator tool 
 - Spawn menu names lose the " (ally)" / " (enemy)" suffix (sh_spawnlist.lua): the side is set in the spawn menu now.
   Backup: K:\jimmyproject\_addon_backups\2026-11-27_careful\sh_spawnlist.lua. All harness suites pass.
 
+### 0.38.102: HL2 NPCs can actually see TIF soldiers (2026-12-01, NOT yet seen in game)
+User: "people report hl2 npcs ignoring em still" (after 0.38.92's FL_OBJECT fix).
+- Cause, checked in the Source SDK (src/game/server/ai_senses.cpp): HL2 NPC vision only looks at "objects" in
+  g_AI_SensedObjectsManager's list, and an entity joins that list only in OnEntitySpawned, if it has FL_OBJECT at
+  that moment (or through the C++-only AddEntity). TIF set FL_OBJECT a tick after spawn (OnEntityCreated timer and the
+  1 s sync), so no soldier was ever on the list: HL2 NPCs had the right hate relationship but never looked at them.
+  LookForObjects does re-check the flag on every look, so removing it later still hides a soldier.
+- Fix: tif_soldier ENT:Initialize adds FL_OBJECT right after setting the model, i.e. during the spawn, so the engine
+  registers every soldier (also those loaded from a save). tif_hl2_npcs 0 keeps working by removing the flag (the
+  soldier stays registered, unseen). A soldier being removed gets the flag back first, since the manager only drops
+  entries that still have it on deletion (no stale entries after tif_hl2_npcs 0).
+- Harness hl2npc 76 (flag at spawn, flag restored on removal). All 65 suites pass. Backups:
+  K:\jimmyproject\_addon_backups\2026-12-01_hl2sight\.
+- To check: spawn Combine / metrocops / zombies near TIF soldiers (both ways round), and with tif_hl2_npcs toggled.
+
+### 0.38.101: patrol file walks smoothly, steps off together, longer loops (2026-12-01, NOT yet seen in game)
+User: "the leader moves fine but his followers keep doing baby steps and stopping ... the group doesnt rlly feel like
+they go far enough, and the last people in line should get the memo right away instead of waiting".
+- Baby steps: followers moved with the "formation" tag, which has MW start and stop transitions. Their trail spot
+  moves with the leader, so they reached it, played a stop clip inside 45 u, then a start clip when it moved on.
+  Now, while the leader walks, each follower aims 80 u ahead of his spot along the trail (SQ.TRAIL_LEAD) with a new
+  move tag "trail": in TransMW START_TAGS (a start clip when stepping off from standing) but not STOP_TAGS (no stop
+  clip mid-walk); leash and spread exempt. More than 160 u behind his spot he jogs. He keeps his goal until it's within
+  40 u or the lead point has moved 120 u off it (about one path compute a second instead of two).
+- When the leader stops, followers walk into their spots with the "formation" tag (normal stop clip) and do the
+  security halt as before.
+- Stepping off together: the trail is extended backwards from where the leader started (along the reverse of his
+  first leg, or behind him before he's moved), so every man has a spot at once and the whole file moves together.
+- Longer auto patrol loops: points 1000-2600 u out (was 600-1500), 4-6 of them (was 3-5), up to 200 u height
+  difference, nav search up to 4000 areas.
+- Harness tasks 60 (spot behind the start, lead point while moving / none when halted, trail tag clips, ring).
+  All 65 suites pass. Backups: K:\jimmyproject\_addon_backups\2026-12-01_tasking\ (sv_squad_pre_file.lua, sv_move,
+  sv_trans_mw, sv_tasks).
+
+### 0.38.100: patrols walk in a staggered file on the leader's trail (2026-12-01, NOT yet seen in game)
+User: "everybody kinda scrambles on a patrol direction change, can we make it a little cooler".
+- Cause: on a patrol the followers held wedge slots turned by the leader's body yaw (SQ.Slot). Each turn at a
+  waypoint, and each look-around at a stop (+-70 deg), swung the whole wedge round him, so men crossed sides; a
+  there-and-back route flipped it in front of him.
+- Now, on patrol orders only (sv_squad.lua): the leader leaves a trail (a point every 32 u, trimmed to what the squad
+  needs; restarted on a new order, a new leader, or a 300 u jump such as after a fight). Follower n stands n x 110 u
+  back along that trail, offset 34 u left / right alternately (staggered file), facing along the trail there, so the
+  file takes corners where the leader did. At the start each man steps off once the trail reaches his spot.
+- When the leader stops (under 20 u/s): the file halts in place facing out, odd men left, even men right, the last
+  man to the rear (security halt), with the usual small random look.
+- While the leader walks, followers keep within 28 u of their trail spot instead of 70 (less stop-start).
+- Other orders (hold, follow, advance, regroup) keep their formations.
+- Harness tasks 56 (trail spacing and stagger, corner, waiting to step off, security halt, restarts, trimming).
+  All 65 suites pass. Backup: K:\jimmyproject\_addon_backups\2026-12-01_tasking\sv_squad_pre_trail.lua.
+
+### 0.38.99: auto patrol + TIF Tasking tool, phase 1 (2026-12-01, NOT yet seen in game)
+User: "the people want auto patrolling ... auto patrolling by default. but then a tif tasking tool ... a guard post, if
+a rvb emplacement is close nearby they should run right to it and stay on it until reasonably flanked ... specific
+routes ... vehicle routes and whether to get out at the end" -> phase 1 (no vehicles) approved.
+- Auto patrol (squad/sv_tasks.lua, TIF.Tasks; tif_auto_patrol 1): a squad calm for 15 s with a "free" order builds a
+  loop from the navmesh around where it was (its spawn, kept as sq.tifHome): start point + 3-5 points 600-1500 u out,
+  one per angular sector, within 160 u height, found by a breadth-first walk of connected nav areas (max 1500 areas),
+  then walks it with the existing squad patrol (leader on the route, the rest in formation, 2-5 s look-around stops).
+  Set quietly (no radio / hand signal). At most 2 loops built per second. No navmesh: stays put, retries in 60 s.
+  Skipped: player-led, garrison (tifBase / tifGuardPost / tifLeash), director / survival (tifHunter / tifPress),
+  attack point squads, static, CQB, vehicle / heli riders, posted gunners, any squad with another order, squads that
+  are more than half Security (guards keep their post), and anything another addon vetoes (hook TIF_AutoPatrol
+  returning false, or sq.noAutoPatrol). Fights interrupt it; the patrol order stays, so they resume after.
+  tif_auto_patrol 0 returns auto squads to "free".
+- Patrol routes (squad/sv_squad.lua patrol_lead): order.ends loop / back (there and back) / hold (stop at the last
+  point and hold facing along the last leg); order.pace walk (2-5 s stops) / careful (aimed walk, 1-2 s stops) / run
+  (no stops). Old patrol orders (no ends / pace) behave exactly as before.
+- TIF Tasking tool (weapons/gmod_tool/stools/tif_tasking.lua, Q menu > Tactical Infantry; admins only in MP unless
+  tif_tasking_adminonly 0): left click a soldier picks his squad (hold Use: only him, split into his own squad); then
+  Post mode: click the ground = guard post (hold order there, facing your view); Route mode: click points (max 32),
+  right click gives the route with the panel's end / pace. Reload on a soldier clears his squad's task (back to auto
+  patrol); elsewhere it removes the last route point, then drops the pick.
+- Posts with an emplacement (compat/sv_rvb.lua): with "man an RVB emplacement" ticked, the nearest upright, working
+  RVB gun within 600 u of the post gets a posted gunner (not the leader unless he's alone, never a bomber). He goes to
+  it even while calm (sv_brain duty: RVB.GoPost) and in a fight (RVB.Consider defers to GoPost); once on it he
+  ignores the "quiet 25 s" and "target out of the arc 6 s" leave rules and only gets off when flanked (a visible
+  enemy within 600 u outside the arc), the gun is wrecked / tipped / gone, he's downed / broken, or a friendly player
+  takes the gun. After a flank he goes back once the cooldown (20 s) is over and no flanker is close.
+- Tool view (squad/cl_tasks.lua): while holding the tool, every squad's task is drawn: routes (numbered points,
+  lines, loop closed), posts (marker + facing), assigned gun and gunner, the picked squad in yellow, auto patrols in
+  grey, the route being drawn in green, and a label over each leader. Sent every 0.5 s only to players holding it.
+- Saves: route ends and the post's gun position are saved with the squad order; on load the route keeps its ends /
+  pace and a post gets its gunner reassigned to the gun nearest the saved spot (160 u).
+- Harness: tasks 44 new (eligibility, calm timer, loop shape, build cap, no navmesh, cvar off, post / gun / lone
+  gunner, routes, clear, split, draft cap, restore, view, loop / back / hold sequences, saves, tool, brain hook);
+  rvb 54 (posted gunner: goes calm, stays through quiet and out-of-arc, leaves when flanked, returns when clear).
+  All 65 suites pass. Backups: K:\jimmyproject\_addon_backups\2026-12-01_tasking\.
+- To check in game: spawn a fireteam on a navmeshed map and wait 15 s (they should set off on a loop); Security
+  spawns stay put; the tool: pick a squad, post them by an M2 (one man mans it, stays, gets off when you flank him,
+  climbs back on later), give a route with each end type and pace; gm_save / load with a post and a route.
+- Not built yet (phase 2): vehicle routes and getting out at the end.
+
 ### 0.38.98: tif_fast_bones on by default (2026-12-01, benched)
 Back-to-back 50-soldier battle benches on 0.38.97, same session (reports bench_50_battle_0_38_97.txt = on,
 bench_50_battle_0_38_97_1201_160648.txt = off):

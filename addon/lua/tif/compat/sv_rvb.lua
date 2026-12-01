@@ -29,6 +29,8 @@ R.UPRIGHT = 0.5
 R.ALLY_R = 40
 R.ALLY_IMPACT = 300
 R.SPARES = 3
+R.POST_DIST = 600
+R.POST_SCAN = 1
 
 local cvOn = CreateConVar("tif_rvb", "1", FCVAR_ARCHIVE + FCVAR_NOTIFY,
 	"TIF soldiers man RVB emplacement guns (Realistic Animated Emplacement Weapons), 1/0")
@@ -128,6 +130,7 @@ end
 R.SoldierFree = soldier_free
 
 function R.Consider(npc, c, now)
+	if npc.tifRVBPost then return R.GoPost(npc, now) end
 	if not R.On() or not c or not c.pos then return false end
 	if now < (npc.tifRVBNext or 0) or now < (npc.tifRVBScan or 0) then return false end
 
@@ -166,6 +169,76 @@ function R.Consider(npc, c, now)
 
 	if TIF.Event then
 		TIF.Event("rvb", "going for ", best:GetClass(), " ", best:EntIndex(), ": ", npc:EntIndex())
+	end
+
+	return true
+end
+
+local function posted_free(npc)
+	if npc.tifDead or npc.tifDying or npc.tifRVB or npc.tifRVBGo then return false end
+	if npc.tifVeh or npc.tifHeli or npc.tifBoard or npc.tifLeaving or npc.tifProne or npc.tifDowned or npc.tifSurrendered
+		or npc.tifShield or npc.tifMelee or npc.tifThrow or npc.tifBipod or npc.tifCQB or npc.tifLaunch or npc.tifKnock then
+		return false
+	end
+
+	return npc.tifMoraleState ~= "broken"
+end
+
+function R.PostGun(npc)
+	local gun = npc.tifRVBPost
+	if gun == nil then return nil end
+
+	if not (IsValid(gun) and gun.IsEmplacement) then
+		npc.tifRVBPost = nil
+		return nil
+	end
+
+	return gun
+end
+
+function R.FindGun(pos, radius)
+	if not R.Available() then return nil end
+
+	local best, bd
+	local r2 = (radius or R.POST_DIST) ^ 2
+
+	for gun in pairs(REmp.Active) do
+		if IsValid(gun) and gun.IsEmplacement and upright(gun) and not (gun.GetDestroyed and gun:GetDestroyed()) then
+			local d2 = gun:GetPos():DistToSqr(pos)
+
+			if d2 <= r2 and (not bd or d2 < bd) then
+				best, bd = gun, d2
+			end
+		end
+	end
+
+	return best
+end
+
+function R.GoPost(npc, now)
+	local gun = R.PostGun(npc)
+	if not gun or not R.On() then return false end
+	if now < (npc.tifRVBNext or 0) or now < (npc.tifRVBScan or 0) then return false end
+
+	npc.tifRVBScan = now + R.POST_SCAN
+
+	if not posted_free(npc) or not R.GunFree(gun, npc) then return false end
+
+	local c = npc.tifPrimaryC
+	if c and c.visible and IsValid(c.ent) and c.ent:GetPos():DistToSqr(gun:GetPos()) < R.FLANK_DIST * R.FLANK_DIST
+		and not R.InArc(gun, weapon(gun), c.ent:WorldSpaceCenter()) then
+		return false
+	end
+
+	npc.tifRVBGo = { gun = gun, t0 = now, posted = true }
+	gun.tifClaim = npc
+
+	if TIF.CoverBehave and TIF.CoverBehave.In(npc) then
+		TIF.CoverBehave.Leave(npc, "to the posted gun")
+	end
+
+	if TIF.Event then
+		TIF.Event("rvb", "posted gunner going to ", gun:GetClass(), " ", gun:EntIndex(), ": ", npc:EntIndex())
 	end
 
 	return true
@@ -464,6 +537,7 @@ local function approach_think(npc, now)
 			return false
 		end
 
+		npc.tifRVB.posted = go.posted
 		return true
 	end
 
@@ -622,7 +696,7 @@ local function mounted_think(npc, c, now)
 				end
 
 				rec.outSince = rec.outSince or now
-				if now - rec.outSince > R.OUT_OF_ARC then
+				if now - rec.outSince > R.OUT_OF_ARC and not rec.posted then
 					R.Dismount(npc, "target out of the arc")
 					return false
 				end
@@ -638,7 +712,7 @@ local function mounted_think(npc, c, now)
 	if not aimPos then
 		gun.tifTrigger = false
 
-		if now - rec.lastAim > R.QUIET_LEAVE then
+		if now - rec.lastAim > R.QUIET_LEAVE and not rec.posted then
 			R.Dismount(npc, "quiet")
 			return false
 		end

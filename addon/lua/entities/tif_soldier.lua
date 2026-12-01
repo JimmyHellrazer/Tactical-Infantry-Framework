@@ -155,6 +155,7 @@ function ENT:Initialize()
 	end
 
 	self:SetModel(host)
+	self:AddFlags(FL_OBJECT)
 
 	self.tifHostId, self.tifHomeHost = hostId, hostId
 	self:SetNW2String("tif_host", hostId)

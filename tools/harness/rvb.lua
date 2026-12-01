@@ -283,6 +283,33 @@ check(hooks.EntityTakeDamage(s1, dmg) == true, "allied HL2 gunner on an RVB gun 
 hl2.side = "b"
 check(hooks.EntityTakeDamage(s1, dmg) == nil, "hostile one still can")
 
+local pg = mkgun(8000, 0)
+check(R.FindGun(Vector(7700, 0, 0)) == pg and R.FindGun(Vector(7000, 0, 0)) == nil, "a post finds the emplacement within 600 u")
+local ps = mknpc(7700, 0)
+ps.tifRVBPost = pg
+T = T + 1
+check(R.GoPost(ps, T) == true and ps.tifRVBGo and ps.tifRVBGo.posted, "posted gunner heads to his gun with nobody around")
+ps.pos = Vector(pg.pos.x - 30, pg.pos.y, 0)
+R.Think(ps, nil, T)
+check(ps.tifRVB and ps.tifRVB.posted, "and mounts as a posted gunner")
+T = T + 40
+check(R.Think(ps, nil, T) == true and ps.tifRVB, "quiet for 40 s: a posted gunner stays on")
+local behind = { ent = mknpc(6000, 0, { side = "b" }), pos = Vector(6000, 0, 0), visible = true, seenAt = T }
+R.Think(ps, behind, T)
+T = T + 10
+behind.seenAt = T
+check(R.Think(ps, behind, T) == true and ps.tifRVB, "target outside the arc for 10 s, far away: a posted gunner stays on")
+local flankP = { ent = mknpc(7800, 50, { side = "b" }), pos = Vector(7800, 50, 0), visible = true, seenAt = T }
+check(R.Think(ps, flankP, T) == false and not ps.tifRVB, "flanked: the posted gunner gets off to fight")
+ps.tifPrimaryC = flankP
+T = T + 25
+check(R.GoPost(ps, T) == false, "won't go back while the flanker is still close")
+ps.tifPrimaryC = nil
+T = T + 2
+check(R.GoPost(ps, T) == true, "threat gone: back to the gun")
+local pc = mknpc(7700, 100)
+pc.tifRVBPost = pg
+check(R.Consider(pc, { ent = enemy, pos = enemy:GetPos(), visible = true, seenAt = T }, T) == false, "a gun another posted man is heading for isn't taken")
 cv.tif_rvb.v = "0"
 check(R.Consider(mknpc(-100, 0), c, T + 100) == false, "tif_rvb 0: nobody mans guns")
 

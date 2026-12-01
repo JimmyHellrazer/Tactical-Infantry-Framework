@@ -291,6 +291,8 @@ local function duty(npc, now)
 		npc.tifPost, npc.tifPostYaw = gp.pos, gp.yaw
 	end
 
+	if npc.tifRVBPost and TIF.RVB and TIF.RVB.GoPost(npc, now) then return end
+
 	local PM = TIF.PassiveMW
 
 	if TIF.Squad.Duty(npc, now) then

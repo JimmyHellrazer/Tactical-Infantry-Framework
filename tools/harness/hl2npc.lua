@@ -271,7 +271,9 @@ do
 	timers.tif_hl2npc_sync()
 	check(dz.ent[b][1] == D_NU, "surrendered soldier: DrG bots leave him")
 	dz._DrGBaseRelationshipDefiners = { entity = { [b] = { disp = D_NU, prio = 10 } } }
+	b.flags = 0
 	hooks.EntityRemoved(b)
+	check(b.flags == FL_OBJECT, "a soldier being removed gets the flag back, so Source drops him from its sight list")
 	check(dz.tifRelTo[b] == nil and dr.tifRelTo[b] == nil and dz._DrGBaseRelationshipDefiners.entity[b] == nil
 		and dz.tifRelTo[a] ~= nil, "removed soldier: dropped from every NPC's records, others kept")
 	cv.tif_hl2_npcs = "0"
@@ -280,4 +282,7 @@ do
 	check(dz.ent[a][1] == D_NU and dz.ent[a][2] == 1 and dz.tifRelTo == nil, "tif_hl2_npcs 0: DrG bots back to their own relationships")
 end
 
+local soldierSrc = io.open(ROOT .. "entities/tif_soldier.lua"):read("*a")
+check(soldierSrc:find("\tself:SetModel(host)\n\tself:AddFlags(FL_OBJECT)\n", 1, true) ~= nil,
+	"soldiers have FL_OBJECT during their own spawn (Source registers sight objects only at spawn)")
 print(string.format("passed %d, failed %d", pass, fail))
