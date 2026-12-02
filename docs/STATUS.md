@@ -1551,7 +1551,22 @@ it: lost squads, dead references, odd states. Same path for the Duplicator tool 
 - Spawn menu names lose the " (ally)" / " (enemy)" suffix (sh_spawnlist.lua): the side is set in the spawn menu now.
   Backup: K:\jimmyproject\_addon_backups\2026-11-27_careful\sh_spawnlist.lua. All harness suites pass.
 
-### 0.38.112: M1014 out of the Marine breacher loadout (2026-12-02)
+### 0.38.114 - gun sounds as ogg (2026-12-02)
+
+- The 100 packed MW gun sounds (fire shots, atmo tails, RPG) are now .ogg (libvorbis q5) instead of .wav: 36 MB -> about 5 MB. sound/ is 221 MB (was about 252).
+- sh_mwsounds.lua paths point at the .ogg files (69 paths), plus the 2 bomber sounds in sv_bomber.lua.
+- The sound pack script now lives in the repo: tools\guns\mw_sounds_pack.py. It converts .wav sources to .ogg with Medal's ffmpeg7 and keeps existing definitions whose source addon is gone (the RPG-7 la_rpapa7_* ones). A rerun reproduces the same sh_mwsounds.lua.
+- Backup of the wavs and lua: K:\jimmyproject\_addon_backups\2026-12-02_wav2ogg.
+- Not heard in game yet. Harness: 67 suites pass.
+
+## 0.38.113 - new gun sounds packed (2026-12-02)
+
+- FAMAS (mw19.falpha.fire), M16A2 (weap_tr_longburst_start + Atmo_AR4.Outside), Groza, USP and M1014 fire/reload sounds are now packed into sh_mwsounds.lua and sound/. Before, they weren't registered for players without the source addons, so sv_weapon fell back to Weapon_AR2.Single (the "HL2 AR2" complaint).
+- The pack script now also scans black_ops_* addons (Cold War tactical rifles). 203 defs, sound/ about 34 MB (was 26).
+- RPG-7 la_rpapa7_* defs kept (their source isn't installed any more; the files were already packed).
+- Harness: 67 suites pass.
+
+## 0.38.112: M1014 out of the Marine breacher loadout (2026-12-02)
 User: "remove the m1014 for now" (screenshot: in the reload the gun sat sideways off his forearm instead of in his
 hands). config/sh_content.lua: Marine breachers back to m680_breach / m680. The M1014 stays built (weapon_tifmw_m1014,
 models/tif_guns/m1014.mdl), unassigned like the Groza and USP. Likely cause to check before re-adding: it has no

@@ -6,8 +6,8 @@ TIF.Bomber = TIF.Bomber or {}
 local B = TIF.Bomber
 
 B.RINGS = {
-	{ name = "TIF.BomberRing", file = "tif/bomber/ringtone.wav", blastAt = 2.85 },
-	{ name = "TIF.BomberRing2", file = "tif/bomber/ringtone2.wav", blastAt = 0.86 },
+	{ name = "TIF.BomberRing", file = "tif/bomber/ringtone.ogg", blastAt = 2.85 },
+	{ name = "TIF.BomberRing2", file = "tif/bomber/ringtone2.ogg", blastAt = 0.86 },
 }
 B.RUN_SPEED = 200
 B.RING_PAD = 70
