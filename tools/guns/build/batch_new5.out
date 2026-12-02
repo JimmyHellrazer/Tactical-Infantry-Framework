@@ -1,0 +1,15 @@
+famas               14s  famas | src 36792 | lod0 5003 (gun 4492, mag 511) | lod1 2826 (gun 2527, mag 299) | lod2 1072 (gun 931, mag 141) | dropped mats 0 || famas | atlas 1024 | tiles 8 | sizes [512, 512, 256, 256, 256, 256, 256, 128] | clamped tris 0 | all textures found || famas | compiled to K:\SteamLibrary\steamapps\common\GarrysMod\garrysmod\addons\tactical_infantry_framework\models\tif_guns\famas.mdl | TIF class weapon_tifmw_famas | ok
+m1014               10s  m1014 | src 38001 | lod0 2537 (gun 2537) | lod1 2084 (gun 2084) | lod2 704 (gun 704) | dropped mats 0 || m1014 | atlas 1024 | tiles 7 | sizes [512, 512, 512, 256, 256, 256, 256] | clamped tris 0 | all textures found || m1014 | compiled to K:\SteamLibrary\steamapps\common\GarrysMod\garrysmod\addons\tactical_infantry_framework\models\tif_guns\m1014.mdl | TIF class weapon_tifmw_m1014 | no left-hand grip point
+usp                  9s  FAILED gun_textures.py: ast):
+  File "K:\jimmyproject\Tactical Infantry Framework\Tactical Infantry Framework\tools\guns\gun_textures.py", line 247, in <module>
+    main()
+    ~~~~^^
+  File "K:\jimmyproject\Tactical Infantry Framework\Tactical Infantry Framework\tools\guns\gun_textures.py", line 191, in main
+    c2 = parse_color(vmt and vmt["color2"])
+  File "K:\jimmyproject\Tactical Infantry Framework\Tactical Infantry Framework\tools\guns\gun_textures.py", line 110, in parse_color
+    nums = [float(x) for x in re.findall(r"[-\d.]+", s)]
+            ~~~~~^^^
+ValueError: could not convert string to float: '.15.15.15'
+groza                9s  groza | src 40548 | lod0 3716 (gun 2390, mag 1326) | lod1 2305 (gun 1256, mag 1049) | lod2 993 (gun 415, mag 578) | dropped mats 0 || groza | atlas 1024 | tiles 4 | sizes [512, 512, 128, 64] | clamped tris 385 | all textures found || groza | compiled to K:\SteamLibrary\steamapps\common\GarrysMod\garrysmod\addons\tactical_infantry_framework\models\tif_guns\groza.mdl | TIF class weapon_tifmw_groza | no left-hand grip point
+m16a2               10s  m16a2 | src 48309 | lod0 4369 (gun 3299, mag 1070) | lod1 3123 (gun 2226, mag 897) | lod2 991 (gun 513, mag 478) | dropped mats 0 || m16a2 | atlas 1024 | tiles 6 | sizes [512, 256, 256, 128, 128, 128] | clamped tris 80 | all textures found || m16a2 | compiled to K:\SteamLibrary\steamapps\common\GarrysMod\garrysmod\addons\tactical_infantry_framework\models\tif_guns\m16a2.mdl | TIF class weapon_tifmw_m16a2 | ok
+built 4, failed 1: usp

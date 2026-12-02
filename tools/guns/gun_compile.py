@@ -269,8 +269,18 @@ def weapon_lua(gid, meta):
     if tune:
         text = re.sub(r'(SWEP\.WorldModel = "[^"]*"\n)', lambda m: m.group(1) + tune, text, count=1)
     with open(os.path.join(out_dir, "weapon_tifmw_%s.lua" % gid), "w") as f:
-        f.write(text)
+        f.write(strip_comments(text))
     return "weapon_tifmw_" + gid
+
+
+def strip_comments(text):
+    out = []
+    for line in text.splitlines():
+        if line.lstrip().startswith("--"):
+            out.append("")
+            continue
+        out.append(re.sub(r'\s+--\s[^"]*$', "", line))
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip("\n") + "\n"
 
 
 def main():

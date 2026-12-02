@@ -1551,6 +1551,168 @@ it: lost squads, dead references, odd states. Same path for the Duplicator tool 
 - Spawn menu names lose the " (ally)" / " (enemy)" suffix (sh_spawnlist.lua): the side is set in the spawn menu now.
   Backup: K:\jimmyproject\_addon_backups\2026-11-27_careful\sh_spawnlist.lua. All harness suites pass.
 
+### 0.38.112: M1014 out of the Marine breacher loadout (2026-12-02)
+User: "remove the m1014 for now" (screenshot: in the reload the gun sat sideways off his forearm instead of in his
+hands). config/sh_content.lua: Marine breachers back to m680_breach / m680. The M1014 stays built (weapon_tifmw_m1014,
+models/tif_guns/m1014.mdl), unassigned like the Groza and USP. Likely cause to check before re-adding: it has no
+left-hand grip point and uses the shared long-gun hold, and its grip / hold placement failed (grip err -1).
+Harness guns updated.
+
+### 0.38.111: M16A2 LODs (2026-12-02, NOT yet seen in game)
+User: "the second closest m16 lod is like distractingly bad, just make it share the closest one. and for further
+ones preserve the barrel more".
+- tools/guns/gun_decimate.py LOD_OVERRIDE (per gun, per LOD; "same" copies the LOD before): m16a2 lod1 = lod0
+  (4369 tris), lod2 err 0.045 (0.09) and gun budget 900 (450): 2044 tris (gun 1174, mag 870; was 991). Long thin
+  parts like the barrel keep their shape at that error cap.
+- Rebuilt with batch.py m16a2.
+
+### 0.38.110: players fall back to BLUFOR (2026-12-02)
+User: "fix [TIF] tif_player_faction "operators" isn't installed: players count as usmc by just counting the player
+as blufor by default".
+- core/sh_factions.lua TIF.PlayerFaction: an empty tif_player_faction or one naming a faction that isn't installed
+  now returns TIF.PLAYER_FALLBACK = "blufor" (the BLUFOR player side: allied with "ally"-side factions such as the
+  Marines, hostile to "enemy"-side ones), with no console warning. Installed factions and the player sides are used
+  as before.
+- Harness playersides 28 (fallback, no warning, Marines / woodland friendly, insurgents hostile). All suites pass.
+
+### 0.38.109: five new guns (FAMAS, M16A2, M1014, Groza, USP) (2026-12-02, NOT yet seen in game)
+User baked 5 held guns (tif_gunbake_held): "famas and m16a2 should be insurgent rifle guns. m1014 for marine corp
+breacher. the rest can just be unassigned for now".
+- Built (tools/guns batch.py -> gun_holds.py <id> -> batch.py --lua): models/tif_guns/<id>.mdl +
+  weapon_tifmw_<id>.lua. LOD0 tris: famas 5003, m16a2 4369, usp 4705 (incl. a 1.4k mag), groza 3716, m1014 2537.
+  famas / m16a2 grip error 1.9; groza, m1014 and usp have no left-hand grip point (groza / m1014 use the shared long
+  gun hold; the USP is a pistol).
+- Handling (gun_tune.py TUNE): famas 900 rpm auto, 25 rds; groza 700 auto, 30; m16a2 800 auto, 30 (TIF has no
+  3-round burst; soldiers burst anyway); m1014 240 semi, 7, spread 0.045; usp 400 semi, 15 (9 mm assumed).
+- Loadouts (config/sh_content.lua): Insurgent riflemen (default) + famas, m16a2 (one in eight each); Marine
+  breachers (and MARPAT Woodland, which copies them) + m1014. Groza / USP unassigned.
+- Exporter fix (tif_gunbake cl_export.lua guess_kind, also tools/gunbake_addon): the M16A2's MW base (Cold War
+  mg_tr_*) reports hold type "rpg", so it exported as a launcher; rifle-class names (rifle / _ar_ / _tr_ / _br_) now
+  win over an "rpg" hold. m16a2.json / _roster.txt corrected to rifle.
+- gun_compile.py now strips comments when it writes a weapon file (comment lines become one blank line, trailing
+  comments dropped): a regenerated weapon_tifmw_akm.lua is byte-identical to the hand-cleaned one.
+- gun_textures.py: colours written without spaces ("[.15.15.15]", the USP's vmt) now parse.
+- Harness guns 267 (50 MW guns, loadouts, new weapon files comment-free). All suites pass. Backups:
+  K:\jimmyproject\_addon_backups\2026-12-02_guns\.
+
+### 0.38.108: shotgun and crouched LMG reloads keep the gun in the hand (2026-12-02, NOT yet seen in game)
+User: crouched LMG reload "floating out of his hands, then snapped to normal when his anim finished", "shotgun reload
+anims have the gun hovering too far forward", "the right hand seems to be on ... in the shotgun reloads".
+- Cause (tools/guns/gun_holds.py hold_curves): a clip's "hand lets go" weight r = (wrist distance from the weapon
+  family's grip spot on j_gun - 2) / 3. The shotgun reloads hold the gun 17 u from the shotgun aims' grip spot and the
+  crouched LMG reload 4-5 u from the LMG's, but rigidly (the wrist moves 0.4-0.5 u on the gun all clip). So r was 1.0
+  (shotguns) / ~0.85 (LMG) for the whole clip and TIF moved the gun along CoD's raw gun path, which doesn't match the
+  retargeted hand. Real let-go reloads move the wrist 11-14 u on the gun.
+- Fix: a clip whose wrist stays within RIGID_SPREAD (1.5 u) of its own median on j_gun is a held clip (no let-go
+  entry, the gun follows the hand), except the RPG family (RIGID_KEEP, unreported, left as is) and the activity loops.
+- Reload entries rebuilt incrementally (gun_holds.py --clips "mw_reload_*,mwc_*_reload_*"): the 3 shotgun reloads and
+  sdr_com_exposed_crouch_lmg_reload01_fixed left the let-go table; rifle reloads, the right-stand LMG cover reload and
+  the RPG reloads stay. The rule applies to every clip on the next full gun_holds run (other rigid clips will move to
+  the hand too).
+- All 67 suites pass. Backups: K:\jimmyproject\_addon_backups\2026-12-02_switch\ (gun_holds_pre_rigid.py,
+  zz_pre_rigid\).
+
+### 0.38.107: no walking out backwards indoors; no weapon swap during full-body clips (2026-12-02)
+- User: "leave indoor places facing in, like walk out backwards even when theres enemies". Cause: the brain turns a
+  soldier relaxed (body faces the path) only on run / sprint moves he isn't firing on; 0.38.105's indoor caps turned
+  those into "tactical" / "aimrun", so he stayed aimed at his target or its last known position and backed out of the
+  building toward it. Now a capped move remembers what it was (move.capFrom); if he isn't firing and his aim point is
+  more than 100 deg off the way he's going (TIF.Indoor.Backwards), his face point is dropped: he walks out facing
+  the path with the gun up; firing, he still strafes facing the target.
+- User: "a soldier during a side step, switch weapons with no animation, leaving his left hand hovering". Cause: the
+  client plays the draw / holster as an upper-body layer and skips it during a full-body clip (cl_body st.fullBody),
+  while the server still swapped the gun half-way. Now W.Switch waits until no full-body clip is playing (same rule
+  as the client: an act, no cover aim, no base layer), except the cover's own switch clip (MW.SwitchClip, split out of
+  MW.PlaySwitch so it can be asked without playing it). W.Choose / the launcher simply try again next think.
+- Manifest: the notes added to the pro / lmgcover / grunt families were removed (user: no code comments whatsoever).
+- Harness indoor 33. All 67 suites pass. Backups: K:\jimmyproject\_addon_backups\2026-12-02_indoor\ (sv_move,
+  sv_brain), K:\jimmyproject\_addon_backups\2026-12-02_switch\ (sv_weapon, sv_cover_mw).
+
+### 0.38.106: grunt move-ups keep the gun in hand (2026-12-02)
+User screenshot: after an enemy died, a soldier played a gun-holding pose with the rifle slung across his chest.
+- Cause: the 0.38.104 grunt move-ups are named mwg_lkp_*, and cl_body slung the gun (and treated the clip as a prone
+  act) for every clip starting "mwg_", a prefix that until then only grenade throws (mwg_throw_*) used. A lost
+  contact -> search -> first search point -> move-up = slung gun.
+- Fix (npc/cl_body.lua): both checks now match "mwg_throw_" only.
+- Harness trans 97 (guard on the prefix). All 67 suites pass.
+
+### 0.38.105: indoor fights slow down (Phase A) (2026-12-02, NOT yet seen in game)
+Players: indoor fights "have the soldiers feeling fast indoors like they dont really adapt too well to the confined
+space". Cause: indoors used the outdoor rules: any combat move over 300 u was a sprint (CombatGait), runs 186 u/s,
+sprints 278, and the CQB walk / low ready only during an organised room clear. User approved Phase A.
+- tactics/sv_indoor.lua (TIF.Indoor; tif_indoor_cqb 1): each soldier's indoor flag from TIF.Building.Indoor (nearest
+  nav area with a roof within 420 u, cached per area), refreshed once a second in the brain.
+- Gait caps (Move.SetGoal -> Indoor.Cap): indoors a sprint under 600 u becomes the aimed walk ("tactical"), a longer
+  one the gun-up jog ("aimrun"); runs become "aimrun". Not capped: flee, bomber, board, heli, rvb, cqb (room clears
+  keep their own pacing).
+- CQB posture: alerted / engaged / searching soldiers indoors get NW2 tif_cqb (CQB walk + CQB low ready on the client,
+  CQB cover entries and CQB moving pains on the server), not only during room clears.
+- Cover indoors (CB.Seek): search radius 400 / travel 550 (650 / 900 outdoors), squad maneuver travel 800 (1600), new
+  cover looked for every 4-6 s (2.5-4).
+- Note: "indoor" is anything roofed within 420 u, so porches and covered walkways count too.
+- Harness indoor 24 new. All 67 suites pass. Backups: K:\jimmyproject\_addon_backups\2026-12-02_indoor\.
+- Next if wanted: Phase B (slice doorways with the corner-check clips, hold rooms by watching doorways), Phase C
+  (shorter preferred range, more deliberate pacing indoors).
+
+### 0.38.104: professional style, grunt retreats and move-ups (2026-12-02, NOT yet seen in game)
+User: "professional style should go to some troops as an inverse guerilla, but always squad leads and never to
+insurgents. slightly rare. lmg cover can go in but maybe be a chance ... grunts fall in too".
+- Anims (tools/anims/manifest.py, built into models/tif_mw: mw_male_pro / _lmgcover / _grunt, 105 clips, 4526 roles):
+  pro_family (MW22 elt_com starts / stops / turns, combat idle), lmg_cover_family (lmg_com corner transitions),
+  grunt_family (gnt_com retreat starts from standing / crouched, 4 last-known-position move-ups). Gun-hold tables
+  regenerated (full gun_holds.py run). Backups of models / clips / manifest: K:\jimmyproject\_addon_backups\2026-12-02_styles\.
+- Measured from the clip table: elt's starts and stops TURN the body into the travel (end yaw = travel direction),
+  unlike TIF's walk / jog strafe starts (yaw 0). So they're used only where the body follows the path anyway.
+- Professional style (tactics/sv_pro.lua, TIF.Pro; cvar tif_professional 1): squad leaders always (the leader role at
+  spawn, and any soldier who becomes a squad's leader), other soldiers 12 % (faction proChance overrides, pro = false
+  opts a faction out); never insurgents, guerrilla-style factions, guerrilla soldiers or bombers. Effects:
+  sprint starts / stops = elite jog set (pjog), alert walk starts / stops = elite slow walk (pslow), standing /
+  crouched turns in place = elite turns (pstand / pcrouch) (sv_trans_mw T.ProSet); blind fire from cover only when
+  suppression is over 0.8 (0.55 for others; guerrillas 0.4); morale losses x0.85 (unless something else set a scale).
+  Saved with the soldier (sv_save pro).
+- LMG cover: CoD's "exp" corner state ends 45 deg off TIF's lean (and has no aim pose to hold), so it is NOT used as
+  a lean. User: "step out and fire from the corner sounds cool": LMG gunners (not guerrillas) at a standing corner
+  (ls / rs) get the beside-cover fight half the time (MW.LMG_SIDE 0.5) as an LMG step-out: mwc_<t>_lmg_hide_full
+  (~35-40 u along the cover's edge direction, the same spot the crouched fight uses), standing, then fire standing from
+  the corner as the usual side fight, and back in with mwc_<t>_lmg_full_hide warped onto the cover node. The step-out
+  spot is checked like the crouched one (ground, clear hull path, sight on the enemy from standing eye height, not
+  taken); no firing while stepping out. Otherwise the usual crouched step-out (MW.LmgSideOut, tactics/sv_cover_mw.lua).
+- Grunt retreat starts (sv_trans_mw T.RetreatStart): a soldier breaking into a run / sprint away (first leg more than
+  90 deg off his facing) while fleeing (morale) or in a squad withdraw turns into the retreat with the grunt clip that
+  matches the direction (standing or crouched set), if the path is long enough for it.
+- Grunt move-ups (sv_search_mw S.Lkp): when investigating a stimulus or reaching the first search point (the enemy's
+  last known position), 40 % of the time a soldier with room ahead (hull trace) plays one of the 4-8 s cautious
+  move-ups (35-92 u forward) instead of the usual look; held by S.Busy, ends on contact.
+- Harness: pro 18 new; trans 96 (pro sets, retreat starts, move-ups); test 133 (LMG step-out); guerrilla blind check
+  updated; luasize / clipmerge counts 4526. All 66 suites pass.
+- To check in game: an LMG gunner at a corner stepping out standing (pose at the end of the step: does it match
+  TIF's standing LMG aim?), Marines squad leader's turns and sprint starts, a Marines squad pinned in cover (less blind fire),
+  a squad breaking and running (retreat turns), searching after losing you (slow move-ups).
+
+### 0.38.103: a soldier may throw himself on a grenade (2026-12-02, NOT yet seen in game)
+User: "add a 1/75th chance that a soldier jumps ON a grenade, shielding its blast from his nearby squadmates (only if
+there are any)".
+- No rip has a dedicated clip for it (searched MW19 / MW22 / Vanguard for smother / sacrifice / jump-on / dive-on):
+  it uses the forward grenade dive TIF already has (mwe_dive_8 = sdr_com_exposed_avoid_dive_8), played toward the
+  grenade and warped (Act.Play to) so it ends with his chest over it.
+- tactics/sv_react_mw22.lua: the existing grenade scan rolls once per resting frag (tif_grenade or HL2
+  npc_grenade_frag; never flashbangs or other addons' grenades). Candidate: the nearest soldier within 260 u (60 u
+  height) who is free to react (not in cover / prone / downed / busy), isn't the thrower or a bomber, and has at least
+  one squadmate inside the blast radius (tif_grenade_radius). Chance 1 in tif_grenade_smother (default 75, 0 = off).
+- He turns to it, shouts, dives; the grenade is frozen under him and its fuse set to 0.85 of the dive, so it goes off
+  as he lands. An HL2 frag (what players throw) is swapped for a TIF frag at the same spot with the same thrower.
+  Squadmates still dodge as usual; he's left out of the dodge.
+- The blast (entities/tif_grenade.lua Frag -> React22.SmotherBlast, when the smotherer is alive within 90 u): he
+  takes his health + 300 blast damage (thrower credited) and dies in the dive pose (tifNoDeathClip), a weak leak blast
+  (35 % radius, 20 % damage) gets out, a smaller shake and a blood burst, a squadmate calls man down. If he's killed
+  or knocked off before it goes off, the grenade explodes normally; if he somehow lives, his death-clip setting is
+  put back after the dive.
+- Counters React22.SmotherStats (dives, blasts) and log lines "threw himself on a grenade" / "smothered by".
+- Harness mw22 93 (candidate rules, roll, dive, fuse, frozen grenade, shielded blast, HL2 frag swap, flag restore);
+  test.lua's owner-dodge check now looks at the dodge loop. All 65 suites pass.
+  Backups: K:\jimmyproject\_addon_backups\2026-12-02_smother\.
+- To check in game: tif_grenade_smother 1 (always), throw a frag into a squad.
+
 ### 0.38.102: HL2 NPCs can actually see TIF soldiers (2026-12-01, NOT yet seen in game)
 User: "people report hl2 npcs ignoring em still" (after 0.38.92's FL_OBJECT fix).
 - Cause, checked in the Source SDK (src/game/server/ai_senses.cpp): HL2 NPC vision only looks at "objects" in

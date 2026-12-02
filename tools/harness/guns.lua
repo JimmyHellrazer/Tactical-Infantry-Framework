@@ -32,7 +32,7 @@ for class, s in pairs(TIFG.Weapons) do
 	check(s.Primary and s.Primary.ClipSize and s.Primary.ClipSize > 0, class .. " has a magazine")
 	check(not (s.WorldModel or ""):find("gta") and not (g.mag or ""):find("gta"), class .. " names no GTA asset")
 end
-check(n == 45, "45 MW guns registered (44 baked + the AT4) (" .. n .. ")")
+check(n == 50, "50 MW guns registered (49 baked + the AT4) (" .. n .. ")")
 local rpg = TIFG.Weapons.weapon_tifmw_rpg7
 check(rpg and rpg.GTG.projectile and rpg.GTG.projectile.entity == "tif_rocket", "RPG-7 fires TIF's rocket")
 check(rpg and not rpg.GTG.projectile.model:find("gta"), "rocket model isn't a GTA asset")
@@ -40,4 +40,12 @@ local kinds = {}
 local KIND = { pistol = "pistol", pump = "shotgun", rpg = "rpg", mg = "lmg", smg = "smg" }
 for _, s in pairs(TIFG.Weapons) do kinds[KIND[s.GTG.hold] or "rifle"] = true end
 for _, k in ipairs({ "rifle", "pistol", "shotgun", "lmg", "smg", "rpg" }) do check(kinds[k], "a " .. k .. " among the guns") end
+local content = io.open(ROOT .. "tif/config/sh_content.lua"):read("*a")
+check(content:find('"fal", "famas", "m16a2" }', 1, true) and content:find('breacher = { primary = mw({ "m680_breach", "m680" })', 1, true) and not content:find('"m1014"', 1, true), "FAMAS / M16A2 in the Insurgent rifle pool; M1014 built but in no loadout")
+for _, id in ipairs({ "famas", "m16a2", "m1014", "groza", "usp" }) do
+	local f = io.open(ROOT .. "tif/gta/weapons/weapon_tifmw_" .. id .. ".lua")
+	local src = f and f:read("*a") or ""
+	if f then f:close() end
+	check(src ~= "" and not src:find("%-%-"), id .. ": weapon file written, no comments")
+end
 print(string.format("passed %d, failed %d", pass, fail))

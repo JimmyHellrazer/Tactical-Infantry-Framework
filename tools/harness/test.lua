@@ -388,7 +388,7 @@ GRN.Tally({}, gnpc, own)
 check(#own == 1 and GRN.Stats.ownHurt == hurtBefore + 1 and GRN.Stats.selfHurt == selfBefore + 1, "a blast that hurts the thrower is counted and logged")
 gnpc.TIFSoldier, gnpc.Health, gnpc.hp = nil, nil, nil
 local react = io.open(ROOT .. "tif/tactics/sv_react_mw22.lua"):read("*a")
-check(react:find("s ~= owner", 1, true) == nil, "the thrower dodges his own grenade too when it lands near him")
+check(react:find("if IsValid(s) and s ~= hero and not s.tifDead and s:GetPos():DistToSqr(gp) < R.GRENADE_R * R.GRENADE_R", 1, true) ~= nil, "the thrower dodges his own grenade too when it lands near him (only a man diving on it is left out)")
 local nadeSrc = io.open(ROOT .. "entities/tif_grenade.lua"):read("*a")
 check(nadeSrc:find("GR.Tally(self, owner, own)", 1, true) ~= nil, "frag blasts tally own-side hits")
 util.TraceLine, util.TraceHull = oldLine, oldHull
@@ -502,6 +502,43 @@ do
 	c8.phase, c8.t0, c8.nextAim, c8.nextTwitch = "idle", now, 0, now + 99
 	MW.Update(s8, enemy(true), now)
 	check(c8.phase == "aim_in", "low wall with no end near: the normal pop-up (" .. c8.phase .. ")")
+	local wk = TIF.GTG.WeaponKind
+	TIF.GTG.WeaponKind = function(c) if c == "lmg" then return "lmg" end return wk(c) end
+	local realRandom = math.random
+	math.random = function(n, m) if n then return realRandom(n, m) end return 0 end
+	local s9, c9 = prep({ high = true }, "lmg")
+	s9.tifWep.class = "lmg"
+	function s9:GetTIFStance() return self.tifStance or 0 end
+	s9.pos, s9.yaw = c9.origin, c9.hy
+	c9.phase, c9.t0, c9.nextAim, c9.nextTwitch, c9.nextSide = "idle", now, 0, now + 99, 0
+	MW.Update(s9, enemy(true), now)
+	check(c9.phase == "side_out" and played[#played] == "mwc_rs_lmg_hide_full" and s9.tifStance == 0 and c9.sideAt.lmg,
+		"LMG gunner at a standing corner: steps out standing with the LMG clip (" .. tostring(played[#played]) .. ", " .. c9.phase .. ")")
+	check(not s9.tifFire.want, "no firing while stepping out")
+	local lp = c9.sideAt.pos
+	local mv = clips.mwc_rs_lmg_hide_full.move
+	check(lp and math.abs(lp:Distance(c9.origin) - math.sqrt(mv[1] ^ 2 + mv[2] ^ 2)) < 1, "lands where the clip takes him")
+	now = now + 2
+	MW.Update(s9, enemy(true), now)
+	check(c9.phase == "side", "then fights standing from the corner (" .. c9.phase .. ")")
+	now = now + 0.1
+	MW.Update(s9, enemy(true), now)
+	check(s9.tifFire.want and s9.tifStance == 0, "firing, standing")
+	now = now + 10
+	MW.Update(s9, enemy(true), now)
+	check(c9.phase == "enter" and played[#played] == "mwc_rs_lmg_full_hide", "back in with the LMG step-back (" .. tostring(played[#played]) .. ")")
+	check(s9.tifAct.opts.to and s9.tifAct.opts.to.pos == c9.origin, "ending on the cover node")
+	math.random = function(n, m) if n then return realRandom(n, m) end return 0.99 end
+	local s10, c10 = prep({ high = true }, "lmg")
+	s10.tifWep.class = "lmg"
+	function s10:GetTIFStance() return self.tifStance or 0 end
+	s10.pos, s10.yaw = c10.origin, c10.hy
+	c10.phase, c10.t0, c10.nextAim, c10.nextTwitch, c10.nextSide = "idle", now, 0, now + 99, 0
+	MW.LMG_SIDE, MW.SIDE_CHANCE = 0.5, 1
+	MW.Update(s10, enemy(true), now)
+	check(c10.phase ~= "side_out" or not (c10.sideAt and c10.sideAt.lmg), "the other half of the time: the usual crouched step-out (or a lean)")
+	math.random = realRandom
+	TIF.GTG.WeaponKind = wk
 end
 MW.SIDE_CHANCE = 0
 do

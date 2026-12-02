@@ -237,7 +237,8 @@ function CB.Seek(npc, threat, now, opts)
 
 	if not TIF.Budget.Take("cover_search", 1) then return false end
 
-	npc.tifNextCoverSearch = now + math.Rand(2.5, 4)
+	local I = TIF.Indoor
+	npc.tifNextCoverSearch = now + (I and I.SearchDelay(npc) or math.Rand(2.5, 4))
 	local avoid = {}
 
 	for _, b in ipairs(npc.tifBadCover or {}) do
@@ -246,11 +247,11 @@ function CB.Seek(npc, threat, now, opts)
 		end
 	end
 
-	opts = opts or { radius = 650, maxTravel = 900 }
+	opts = opts or (I and I.CoverOpts(npc)) or { radius = 650, maxTravel = 900 }
 	opts.avoid = avoid
 
 	if npc.tifRole == "maneuver" and npc.tifCoverCenter then
-		opts.center, opts.radius, opts.maxTravel = npc.tifCoverCenter, 380, 1600
+		opts.center, opts.radius, opts.maxTravel = npc.tifCoverCenter, 380, (I and I.Is(npc)) and I.COVER_MANEUVER_TRAVEL or 1600
 	end
 
 	local leashC, leashR = TIF.Squad.Leash(npc)

@@ -285,7 +285,10 @@ local function guess_kind(w)
 	local hold = string.lower(w.GetHoldType and w:GetHoldType() or w.HoldType or "")
 	local cat = string.lower(tostring(w.SubCategory or w.Category or "") .. " " .. w:GetClass())
 
-	if hold == "rpg" or string.find(cat, "launcher", 1, true) then return "rpg" end
+	local rifle = string.find(cat, "rifle", 1, true) or string.find(cat, "_ar_", 1, true) or string.find(cat, "_tr_", 1, true)
+		or string.find(cat, "_br_", 1, true)
+
+	if string.find(cat, "launcher", 1, true) or (hold == "rpg" and not rifle) then return "rpg" end
 	if hold == "shotgun" or string.find(cat, "shotgun", 1, true) then return "shotgun" end
 	if hold == "pistol" or hold == "revolver" or string.find(cat, "handgun", 1, true) or string.find(cat, "pistol", 1, true) then
 		return "pistol"

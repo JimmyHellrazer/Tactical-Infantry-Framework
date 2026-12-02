@@ -104,6 +104,192 @@ function R.Dodge(npc, gpos, now)
 	return true
 end
 
+R.SMOTHER_R = 260
+R.SMOTHER_DZ = 60
+R.SMOTHER_CHEST = 28
+R.SMOTHER_BLAST = 0.85
+R.SMOTHER_GRENADES = { tif_grenade = true, npc_grenade_frag = true }
+R.SMOTHER_KILL = 300
+R.SMOTHER_LEAK_R = 0.35
+R.SMOTHER_LEAK_DMG = 0.2
+R.SmotherStats = R.SmotherStats or { dives = 0, blasts = 0 }
+
+local cvSmother = CreateConVar("tif_grenade_smother", "75", FCVAR_ARCHIVE,
+	"1 in N chance a soldier throws himself on a grenade that would hit his squadmates (0 = never)")
+
+local function blast_radius()
+	local cv = GetConVar("tif_grenade_radius")
+	return cv and cv:GetFloat() or R.GRENADE_R
+end
+
+local function mates_near(npc, gp, r2)
+	local sq = npc.tifSquad
+	if not sq then return 0 end
+
+	local n = 0
+
+	for _, m in ipairs(sq.members) do
+		if IsValid(m) and m ~= npc and not m.tifDead and m:GetPos():DistToSqr(gp) < r2 then
+			n = n + 1
+		end
+	end
+
+	return n
+end
+
+R.MatesNear = mates_near
+
+local function thrower_of(g)
+	local o = g:GetOwner()
+	if IsValid(o) then return o end
+
+	local t = g.GetSaveTable and g:GetSaveTable()
+	return t and IsValid(t.m_hThrower) and t.m_hThrower or nil
+end
+
+function R.SmotherCandidate(g)
+	if not R.SMOTHER_GRENADES[g:GetClass()] then return nil end
+	if g.GetKind and g:GetKind() ~= "" and g:GetKind() ~= "frag" then return nil end
+
+	local gp = g:GetPos()
+	local owner = thrower_of(g)
+	local rb = blast_radius()
+	local best, bd
+
+	for _, s in ipairs(TIF.Soldiers) do
+		if IsValid(s) and s ~= owner and not (s.tifArch and s.tifArch.bomber) and free(s) and clip(s, "mwe_dive_8") then
+			local p = s:GetPos()
+			local d2 = p:DistToSqr(gp)
+
+			if d2 < R.SMOTHER_R * R.SMOTHER_R and math.abs(p.z - gp.z) < R.SMOTHER_DZ
+				and mates_near(s, gp, rb * rb) > 0 and (not bd or d2 < bd) then
+				best, bd = s, d2
+			end
+		end
+	end
+
+	return best
+end
+
+local function smother_grenade(g, npc, fuse)
+	if g:GetClass() == "tif_grenade" then
+		g:SetFuse(fuse)
+		g.tifSmotherer = npc
+		return g
+	end
+
+	local n = ents.Create("tif_grenade")
+	if not IsValid(n) then return nil end
+
+	n:SetKind("frag")
+	n:SetPos(g:GetPos())
+	n:SetAngles(g:GetAngles())
+
+	local owner = thrower_of(g)
+	if IsValid(owner) then
+		n:SetOwner(owner)
+	end
+
+	n:Spawn()
+	n:Activate()
+	n:SetFuse(fuse)
+	n.tifSmotherer = npc
+	n.tifDodged = true
+	g:Remove()
+	return n
+end
+
+function R.Smother(npc, g, now)
+	local gp = g:GetPos()
+	local to = gp - npc:GetPos()
+	to.z = 0
+	local dist = to:Length()
+	if dist < 1 then
+		to = npc:GetForward()
+	else
+		to:Mul(1 / dist)
+	end
+
+	local yaw = to:Angle().y
+	local land = gp - to * R.SMOTHER_CHEST
+	land.z = npc:GetPos().z
+	npc:SetAngles(Angle(0, yaw, 0))
+
+	local d = play(npc, "mwe_dive_8", { root = true, clear = true, to = { pos = land, yaw = yaw } })
+	if not d then return nil end
+
+	local ng = smother_grenade(g, npc, d * R.SMOTHER_BLAST)
+	if not ng then return nil end
+
+	local ph = ng:GetPhysicsObject()
+	if IsValid(ph) then
+		ph:EnableMotion(false)
+	end
+
+	local before = npc.tifNoDeathClip
+	npc.tifSmother = ng
+	npc.tifNoDeathClip = true
+	hold(npc, now, d + 0.2, "on a grenade")
+
+	timer.Simple(d + 0.5, function()
+		if IsValid(npc) and not npc.tifDead and npc.tifSmother == ng then
+			npc.tifSmother = nil
+			npc.tifNoDeathClip = before
+		end
+	end)
+	TIF.Say(npc, "grenade_incoming", 1)
+	R.SmotherStats.dives = R.SmotherStats.dives + 1
+
+	if TIF.Event then
+		TIF.Event("grenade", "soldier ", npc:EntIndex(), " threw himself on a grenade, ", mates_near(npc, gp, blast_radius() ^ 2), " squadmates near")
+	end
+
+	return ng
+end
+
+function R.TrySmother(g, now)
+	local n = cvSmother:GetInt()
+	if n <= 0 then return nil end
+
+	local s = R.SmotherCandidate(g)
+	if not s or math.random(n) ~= 1 then return nil end
+
+	return R.Smother(s, g, now), s
+end
+
+function R.SmotherBlast(g, sm, owner, pos, radius, damage)
+	local att = IsValid(owner) and owner or g
+	local d = DamageInfo()
+	d:SetDamage(sm:Health() + R.SMOTHER_KILL)
+	d:SetDamageType(DMG_BLAST)
+	d:SetAttacker(att)
+	d:SetInflictor(g)
+	d:SetDamagePosition(pos)
+	d:SetDamageForce(Vector(0, 0, 6000))
+	sm:TakeDamageInfo(d)
+
+	util.BlastDamage(g, att, pos, radius * R.SMOTHER_LEAK_R, damage * R.SMOTHER_LEAK_DMG)
+	util.ScreenShake(pos, 3, 120, 0.5, 500)
+
+	local ed = EffectData()
+	ed:SetOrigin(pos)
+	ed:SetScale(8)
+	util.Effect("BloodImpact", ed, true, true)
+	R.SmotherStats.blasts = R.SmotherStats.blasts + 1
+
+	local sq = sm.tifSquad
+	for _, m in ipairs(sq and sq.members or {}) do
+		if IsValid(m) and m ~= sm and not m.tifDead then
+			TIF.Say(m, "man_down", 0.8)
+			break
+		end
+	end
+
+	if TIF.Event then
+		TIF.Event("grenade", "smothered by soldier ", sm:EntIndex())
+	end
+end
+
 local nextScan = 0
 hook.Add("Think", "tif_react22_grenades", function()
 	local now = CurTime()
@@ -116,9 +302,20 @@ hook.Add("Think", "tif_react22_grenades", function()
 			if IsValid(g) and not g.tifDodged and g.tifDodgeable ~= false and g:GetVelocity():LengthSqr() < 250 * 250 then
 				local gp = g:GetPos()
 				local any = false
+				local hero
+
+				if not g.tifSmotherRolled then
+					g.tifSmotherRolled = true
+					local ng
+					ng, hero = R.TrySmother(g, now)
+
+					if ng and ng ~= g then
+						g = ng
+					end
+				end
 
 				for _, s in ipairs(TIF.Soldiers) do
-					if IsValid(s) and not s.tifDead and s:GetPos():DistToSqr(gp) < R.GRENADE_R * R.GRENADE_R
+					if IsValid(s) and s ~= hero and not s.tifDead and s:GetPos():DistToSqr(gp) < R.GRENADE_R * R.GRENADE_R
 						and math.abs(s:GetPos().z - gp.z) < 80 then
 						any = true
 

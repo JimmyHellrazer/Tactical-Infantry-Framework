@@ -177,6 +177,16 @@ end
 T.MoveSet = move_set
 
 T.FIGHT_STOP = { run = "jog" }
+T.PRO = { run = "pjog", alert = "pslow", stand = "pstand", crouch = "pcrouch" }
+
+function T.ProSet(npc, kind, set)
+	if not (npc.tifPro and set) then return set end
+
+	local p = T.PRO[set]
+	if p and sets(npc.tifHomeHost)[kind][p] then return p end
+
+	return set
+end
 
 function T.FightStopSet(npc, set)
 	local alt = set and T.FIGHT_STOP[set]
@@ -215,7 +225,7 @@ function T.Turn(npc, want)
 		set = "stand"
 	end
 
-	set = lit(npc, set)
+	set = T.ProSet(npc, "turn", lit(npc, set))
 	local list = sets(npc.tifHomeHost).turn[set] or sets(npc.tifHomeHost).turn.stand
 	if not list then return false end
 
@@ -343,16 +353,57 @@ function T.ProneTurn(npc, want)
 	return true
 end
 
+T.RETREAT_AWAY = 90
+T.RETREAT_MATCH = 35
+
+local function retreating(npc, m)
+	if m.tag == "flee" then return true end
+
+	local sq = npc.tifSquad
+	return sq and sq.tactic and sq.tactic.kind == "withdraw" and m.tag == "maneuver" or false
+end
+
+function T.RetreatStart(npc, m)
+	if not retreating(npc, m) or not (m.speed == "run" or m.speed == "sprint") then return false end
+	if npc.loco:GetVelocity():Length2DSqr() > 15 * 15 then return false end
+
+	local dir, len = first_leg(npc)
+	if not dir or math.abs(dir) < T.RETREAT_AWAY then return false end
+
+	local set = npc:GetTIFStance() == TIF.Anim.STANCE_CROUCH and "rtcrouch" or "rtstand"
+	local list = sets(npc.tifHomeHost).start[set]
+	if not list then return false end
+
+	local best, bd
+	for _, e in ipairs(list) do
+		local d = math.abs(math.AngleDifference(dir, e.dir))
+		if not bd or d < bd then
+			best, bd = e, d
+		end
+	end
+
+	if not best or bd > T.RETREAT_MATCH or best.dist + 20 > len then return false end
+
+	local yaw0 = npc:GetAngles().y
+	local d = Act.Play(npc, best.name, { root = true, clear = true })
+	if not d then return false end
+
+	mark(npc)
+	local v = T.ExitVel(TIF.GTG.Clip(best.name, npc.tifHomeHost), yaw0)
+	npc.tifStartExit = v and { vel = v, doneAt = CurTime() + d } or nil
+	return true
+end
+
 function T.Start(npc, m)
 	if prone_ready(npc) then return prone_start(npc) end
 
-	if not T.Use(npc) or not free(npc) or not T.START_TAGS[m.tag or ""] then
-		return false
-	end
+	if not T.Use(npc) or not free(npc) then return false end
+	if T.RetreatStart(npc, m) then return true end
+	if not T.START_TAGS[m.tag or ""] then return false end
 
 	if npc.loco:GetVelocity():Length2DSqr() > 15 * 15 then return false end
 
-	local set = move_set(npc, m.speed)
+	local set = T.ProSet(npc, "start", move_set(npc, m.speed))
 	local list = set and sets(npc.tifHomeHost).start[set]
 	if not list then return false end
 
@@ -527,7 +578,7 @@ local function pick_stop(npc, set, list, travel, faceYaw)
 	local yaw = npc:GetAngles().y
 	local turn = 0
 	local turns = set == "calm" or set == "alert" or set == "calmf" or set == "alertf" or set == "pstljog" or set == "pstlrun"
-		or set == "run"
+		or set == "run" or set == "pjog" or set == "pslow"
 
 	if turns and faceYaw then
 		turn = math.AngleDifference(faceYaw, yaw)
@@ -566,7 +617,7 @@ function T.Stop(npc, m)
 		return nil
 	end
 
-	local set = T.FightStopSet(npc, move_set(npc, m.speed))
+	local set = T.ProSet(npc, "stop", T.FightStopSet(npc, move_set(npc, m.speed)))
 	local list = set and sets(npc.tifHomeHost).stop[set]
 	if not list then return nil end
 
@@ -608,7 +659,7 @@ function T.StopHere(npc, m)
 	local v = npc.loco:GetVelocity()
 	if v:Length2DSqr() < 30 * 30 then return false end
 
-	local set = T.FightStopSet(npc, move_set(npc, m.speed))
+	local set = T.ProSet(npc, "stop", T.FightStopSet(npc, move_set(npc, m.speed)))
 	local list = set and sets(npc.tifHomeHost).stop[set]
 	if not list then return false end
 

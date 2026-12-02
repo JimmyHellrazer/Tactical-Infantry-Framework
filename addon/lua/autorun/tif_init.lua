@@ -1,5 +1,5 @@
 TIF = TIF or {}
-TIF.Version = "0.38.102"
+TIF.Version = "0.38.112"
 TIF.Root = "tif/"
 
 TIF.Dev = file.Exists("tif_dev/sh_init.lua", "LUA")
@@ -57,6 +57,8 @@ local MANIFEST = {
 	"tactics/sv_cover_mw.lua",
 	"tactics/sv_smart_mw.lua",
 	"tactics/sv_trans_mw.lua",
+	"tactics/sv_pro.lua",
+	"tactics/sv_indoor.lua",
 	"tactics/sv_search_mw.lua",
 	"tactics/sv_bipod_mw.lua",
 	"tactics/sv_passive_mw.lua",

@@ -28,21 +28,17 @@ TIF.PlayerSides = TIF.PlayerSides or {
 }
 TIF.PlayerSideOrder = { "blufor", "opfor", "independent" }
 
-local warnedPf
+TIF.PLAYER_FALLBACK = "blufor"
+
 function TIF.PlayerFaction()
 	local id = cvPlayer:GetString()
-	if id == "" then return "usmc" end
+	if id == "" then return TIF.PLAYER_FALLBACK end
 	if TIF.PlayerSides[id] then return id end
 
 	local F = TIF.Factions
 	if not F or F[TIF.FactionCanon(id)] then return id end
 
-	if warnedPf ~= id then
-		warnedPf = id
-		MsgC(Color(255, 120, 80), "[TIF] tif_player_faction \"" .. id .. "\" isn't installed: players count as usmc\n")
-	end
-
-	return "usmc"
+	return TIF.PLAYER_FALLBACK
 end
 
 TIF.NPC_IGNORE = { npc_bullseye = true, npc_enemyfinder = true, npc_launcher = true, npc_grenade_frag = true,

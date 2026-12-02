@@ -30,6 +30,9 @@ TUNE = {
     "m4_sof_b":       dict(rpm=800, auto=True,  mag=30,  reload=2.3),
     "oden":           dict(rpm=520, auto=True,  mag=20,  reload=2.1),
     "scar":           dict(rpm=650, auto=True,  mag=20,  reload=2.1),
+    "famas":          dict(rpm=900, auto=True,  mag=25,  reload=2.4),
+    "groza":          dict(rpm=700, auto=True,  mag=30,  reload=2.4),
+    "m16a2":          dict(rpm=800, auto=True,  mag=30,  reload=2.3),
     # SMGs
     "bizon":          dict(rpm=680, auto=True,  mag=64,  reload=2.6),
     "mp5":            dict(rpm=800, auto=True,  mag=30,  reload=2.3),
@@ -58,12 +61,14 @@ TUNE = {
     "sykov":          dict(rpm=400, auto=False, mag=12,  reload=1.6),
     "x16":            dict(rpm=400, auto=False, mag=15,  reload=1.6),
     "x16_sof":        dict(rpm=400, auto=False, mag=15,  reload=1.6),
+    "usp":            dict(rpm=400, auto=False, mag=15,  reload=1.6),
     # shotguns
     "db_full":        dict(rpm=240, auto=False, mag=2,   reload=1.6, spread=0.035),
     "db_short":       dict(rpm=240, auto=False, mag=2,   reload=1.6, spread=0.06),
     "m680":           dict(rpm=75,  auto=False, mag=7,   reload=2.4),
     "m680_breach":    dict(rpm=75,  auto=False, mag=7,   reload=2.4),
     "m680_wood":      dict(rpm=75,  auto=False, mag=7,   reload=2.4),
+    "m1014":          dict(rpm=240, auto=False, mag=7,   reload=2.4, spread=0.045),
     # launcher
     "rpg7":           dict(rpm=75,  auto=False, mag=1,   reload=2.7),
 }

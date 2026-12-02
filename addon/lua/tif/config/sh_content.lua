@@ -104,7 +104,7 @@ TIF.RegisterFaction("insurgents", {
 	voices = { "mercenary", "tif_arab_rebel", "tif_arab_operative" },
 	weapons = mw({ "akm", "ak74u", "ak_ff" }),
 	loadouts = {
-		default = { primary = mw({ "akm", "akm", "ak74u", "ak_ff", "ak_ff", "fal" }), secondary = mw({ "m1911", "sykov" }) },
+		default = { primary = mw({ "akm", "akm", "ak74u", "ak_ff", "ak_ff", "fal", "famas", "m16a2" }), secondary = mw({ "m1911", "sykov" }) },
 		assault = { primary = mw({ "ak74u", "uzi", "uzi", "db_short" }), secondary = mw({ "m1911" }) },
 		guard = { primary = mw({ "akm", "uzi", "m680_wood" }), secondary = mw({ "m1911" }) },
 		support = { primary = mw({ "pkm", "mg34" }), secondary = mw({ "uzi" }) },

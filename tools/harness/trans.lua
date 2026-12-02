@@ -357,4 +357,62 @@ do
 	check(T.FightStopSet(calmGuy, "run") == "run", "not in a fight: the sprint arrival as before")
 	check(T.FightStopSet(e, "pstlrun") == "pstlrun" and T.FightStopSet(e, "walk") == "walk", "other sets unchanged (pistol stops: fire held while low instead)")
 end
+
+local pro = soldier({ mode = 1, segs = { Vector(400, 0, 0) } })
+pro.tifPro = true
+check(T.Start(pro, { tag = "maneuver", speed = "sprint" }) and last():find("^mwt_start_pjog_"), "professional sprint off: the elite start (" .. tostring(last()) .. ")")
+pro.tifAct = nil
+check(T.Start(pro, { tag = "advance", speed = "tactical" }) and last():find("^mwt_start_walk_"), "professional aimed walk: still the strafe start, the body keeps its aim (" .. tostring(last()) .. ")")
+pro.tifAct = nil
+pro.tifMode, pro.tifAware = 1, AW.ENGAGED
+check(T.Turn(pro, 90) and last():find("^mwt_turn_pstand_"), "professional turn in place: elite turn (" .. tostring(last()) .. ")")
+pro.tifAct, pro.stance = nil, 1
+check(T.Turn(pro, -90) and last():find("^mwt_turn_pcrouch_"), "crouched: elite crouch turn (" .. tostring(last()) .. ")")
+pro.tifAct, pro.stance = nil, 0
+local plain = soldier({ mode = 1, segs = { Vector(400, 0, 0) } })
+check(T.Start(plain, { tag = "maneuver", speed = "sprint" }) and last():find("^mwt_start_run_"), "other soldiers keep the usual run start")
+check(T.ProSet(plain, "start", "run") == "run" and T.ProSet(pro, "start", "run") == "pjog" and T.ProSet(pro, "start", "walk") == "walk", "only the moves where the body follows the path are swapped")
+
+local fleer = soldier({ mode = 1, segs = { Vector(-500, 30, 0) } })
+check(T.Start(fleer, { tag = "flee", speed = "sprint" }) and last():find("^mwt_start_rtstand_2"), "fleeing straight back: grunt retreat start (" .. tostring(last()) .. ")")
+local cfleer = soldier({ mode = 1, stance = 1, segs = { Vector(0, 500, 0) } })
+check(T.Start(cfleer, { tag = "flee", speed = "sprint" }) and last() == "mwt_start_rtcrouch_4", "crouched, fleeing to the left: crouched retreat start (" .. tostring(last()) .. ")")
+local ffwd = soldier({ mode = 1, segs = { Vector(500, 0, 0) } })
+check(not T.Start(ffwd, { tag = "flee", speed = "sprint" }), "fleeing forward: no retreat start (as before)")
+local short = soldier({ mode = 1, segs = { Vector(-120, 0, 0) } })
+check(not T.Start(short, { tag = "flee", speed = "sprint" }), "not enough room for the retreat clip: none")
+local wd = soldier({ mode = 1, segs = { Vector(-500, -30, 0) } })
+wd.tifSquad = { tactic = { kind = "withdraw" } }
+check(T.Start(wd, { tag = "maneuver", speed = "run" }) and last():find("^mwt_start_rtstand_2"), "squad withdrawing: retreat start (" .. tostring(last()) .. ")")
+local adv = soldier({ mode = 1, segs = { Vector(-500, 0, 0) } })
+adv.tifSquad = { tactic = { kind = "bound" } }
+T.Start(adv, { tag = "maneuver", speed = "run" })
+check(not (last() or ""):find("^mwt_start_rt"), "a squad bound that happens to go back isn't a retreat")
+
+MASK_NPCSOLID = MASK_NPCSOLID or 1
+local wall = false
+util.TraceHull = function() return { Hit = wall } end
+local realRandom = math.random
+math.random = function(n) if n then return 1 end return 0 end
+local lk = soldier({ mode = 1 })
+function lk:SetAngles(a) self.yaw = a.y end
+lk.tifAware = AW.SEARCHING or 4
+lk.tifAct = nil
+check(S.Lkp(lk, 50, 0) and last():find("^mwg_lkp_") and lk.tifLook and lk.tifLook.kind == "lkp", "at the enemy's last known position: a cautious move-up clip (" .. tostring(last()) .. ")")
+check(S.Busy(lk, 51) == true, "held while it plays")
+check(S.Busy(lk, 51 + 20) == false and lk.tifLook == nil, "and released when it ends")
+lk.tifAct = nil
+wall = true
+check(not S.Lkp(lk, 80, 0), "a wall right ahead: no move-up, the usual look instead")
+wall = false
+math.random = function(n) if n then return 1 end return 0.99 end
+lk.tifAct = nil
+check(not S.Lkp(lk, 90, 0), "only some of the time (" .. S.LKP_CHANCE * 100 .. "%)")
+math.random = realRandom
+local brain = io.open(ROOT .. "tif/npc/sv_brain.lua"):read("*a")
+check(brain:find("TIF.SearchMW.Lkp(npc, now, yaw) or (math.random() < 0.6 and TIF.SearchMW.Look(npc, now, yaw))", 1, true)
+	and brain:find("s.i == 1 and TIF.SearchMW.Lkp(npc, now, yaw) or TIF.SearchMW.Look(npc, now, yaw)", 1, true), "used when investigating and at the first search point")
+local body = io.open(ROOT .. "tif/npc/cl_body.lua"):read("*a")
+check(body:find('string.sub(actName, 1, 4) == "mwg_"', 1, true) == nil and select(2, body:gsub('string.sub%(actName, 1, 10%) == "mwg_throw_"', "")) == 2,
+	"only grenade throws sling the gun / count as prone acts, not the move-ups (gun stayed slung on mwg_lkp_*)")
 print(string.format("passed %d, failed %d", pass, fail))

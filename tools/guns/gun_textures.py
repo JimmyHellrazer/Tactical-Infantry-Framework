@@ -107,7 +107,7 @@ def load_texture(name, size):
 def parse_color(s):
     if not s:
         return None
-    nums = [float(x) for x in re.findall(r"[-\d.]+", s)]
+    nums = [float(x) for x in re.findall(r"-?\d*\.\d+|-?\d+", s)]
     if len(nums) < 3:
         return None
     if "{" in s:

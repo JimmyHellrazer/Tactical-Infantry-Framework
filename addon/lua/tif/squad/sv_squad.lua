@@ -134,6 +134,10 @@ function SQ.SetLeader(sq, leader)
 
 	if IsValid(leader) and leader.TIFSoldier then
 		leader:SetNW2Bool("tif_leader", true)
+
+		if TIF.Pro then
+			TIF.Pro.Lead(leader)
+		end
 	end
 
 	publish(sq)

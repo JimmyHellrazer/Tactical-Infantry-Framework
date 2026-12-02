@@ -1736,3 +1736,56 @@ def bomber_family():
 
 
 FAMILIES["bomber"] = bomber_family()
+
+
+def pro_family():
+    out = []
+    add = _adder(out)
+    mva = dict({"loop": False}, **AI_ARMS)
+    for st, src in (("pwalk", "walk"), ("pjog", "jog"), ("pslow", "slwalk"), ("pshuf", "shuffle")):
+        for n in _N8:
+            for clip in (f"elt_com_exposed_{src}_exit_l_{n}", f"elt_com_exposed_{src}_exit_{n}"):
+                if _has22(clip):
+                    add(f"mwt_start_{st}_{n}", clip, mva)
+                    break
+            add(f"mwt_stop_{st}_l_{n}", f"elt_com_exposed_{src}_arrival_l_{n}", mva)
+    for n in ("1", "2l", "2r", "3", "4", "6", "7", "9"):
+        add(f"mwt_turn_pstand_{n}", f"elt_com_exposed_stand_turn_{n}", dict(mva))
+    for n in ("2l", "2r", "4", "6"):
+        add(f"mwt_turn_pcrouch_{n}", f"elt_com_exposed_crouch_turn_{n}", dict({"loop": False}, **AI_ARMS_CROUCH))
+    add("mwpro_idle", "elt_com_exposed_idle_cmbtrdy_04", dict(LOOP, **AI_ARMS))
+    return out
+
+
+FAMILIES["pro"] = pro_family()
+
+
+def lmg_cover_family():
+    out = []
+    add = _adder(out)
+    k = dict(_COVER, loop=False)
+    names = {"hide": "hide", "exp": "exp", "full": "full_exp"}
+    for t, side in (("ls", "left"), ("rs", "right")):
+        for a in names:
+            for b in names:
+                if a != b:
+                    add(f"mwc_{t}_lmg_{a}_{b}", f"lmg_com_cover_{side}_stand_{names[a]}_to_{names[b]}", k)
+    return out
+
+
+FAMILIES["lmgcover"] = lmg_cover_family()
+
+
+def grunt_family():
+    out = []
+    add = _adder(out)
+    one = {"loop": False}
+    for st, src in (("rtstand", "stand"), ("rtcrouch", "crouch")):
+        for n in ("1", "2l", "2r", "3", "4", "6"):
+            add(f"mwt_start_{st}_{n}", f"gnt_com_exposed_{src}_retreat_run_exit01_{n}", one)
+    for i in (1, 2, 3, 4):
+        add(f"mwg_lkp_{i}", f"gnt_com_last_known_position0{i}", one)
+    return out
+
+
+FAMILIES["grunt"] = grunt_family()

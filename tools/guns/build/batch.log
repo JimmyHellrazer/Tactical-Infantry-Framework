@@ -1,0 +1,3 @@
+m16a2               12s  m16a2 | src 48309 | lod0 4369 (gun 3299, mag 1070) | lod1 4369 (same as the LOD before) | lod2 2044 (gun 1174, mag 870) | dropped mats 0 || m16a2 | atlas 1024 | tiles 6 | sizes [512, 256, 256, 128, 128, 128] | clamped tris 41 | all textures found || m16a2 | compiled to K:\SteamLibrary\steamapps\common\GarrysMod\garrysmod\addons\tactical_infantry_framework\models\tif_guns\m16a2.mdl | TIF class weapon_tifmw_m16a2 | ok
+
+built 1, failed 0: 

@@ -23,11 +23,9 @@ local A, H, N = TIF.REL_ALLY, TIF.REL_HOSTILE, TIF.REL_NEUTRAL
 local R = TIF.FactionRelation
 local ply = { IsPlayer = function() return true end, GetNW2String = function(_, _, d) return d end }
 
-check(TIF.PlayerFaction() == "usmc", "missing player faction falls back to usmc")
-check(warned == 1, "warns once")
-TIF.PlayerFaction()
-check(warned == 1, "only once")
-check(TIF.FactionOf(ply) == "usmc", "player counts as usmc")
+check(TIF.PlayerFaction() == "blufor", "missing player faction: the player counts as BLUFOR")
+check(warned == 0, "no warning: BLUFOR is a normal default")
+check(TIF.FactionOf(ply) == "blufor", "player counts as blufor")
 check(TIF.Relation(ply, { TIFSoldier = true, GetTIFFaction = function() return "usmc" end }) == A, "regular Marines friendly to a player with a missing faction")
 check(TIF.Relation(ply, { TIFSoldier = true, GetTIFFaction = function() return "usmc_woodland" end }) == A, "woodland too")
 check(TIF.Relation(ply, { TIFSoldier = true, GetTIFFaction = function() return "insurgents" end }) == H, "insurgents still hostile")

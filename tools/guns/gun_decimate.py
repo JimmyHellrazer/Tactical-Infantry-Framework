@@ -203,6 +203,11 @@ LODS = [
 ]
 
 
+LOD_OVERRIDE = {
+    "m16a2": {"lod1": {"same": True}, "lod2": {"err": 0.045, "gun": 900}},
+}
+
+
 def drop_tiny_parts(pos, mat, idx, tiny):
     """Whole-gun pass helper: remove parts (materials) smaller than `tiny` of the gun."""
     tri = idx.reshape(-1, 3)
@@ -261,8 +266,12 @@ def main():
     # triangles kept a corner on the gun and stretched as the mag came out (40 of 44 guns, up to ~220 triangles;
     # scratchpad lod_snap.py). Chained, every LOD vertex is a LOD0 vertex with its own bone.
     src_idx = idx
-    for L in LODS:
-        final, report = build_lod(pos, attr, bone, mat, src_idx, L)
+    for L0 in LODS:
+        L = dict(L0, **LOD_OVERRIDE.get(a.id, {}).get(L0["name"], {}))
+        if L.get("same"):
+            final, report = src_idx, ["same as the LOD before"]
+        else:
+            final, report = build_lod(pos, attr, bone, mat, src_idx, L)
         src_idx = final
         write_smd(os.path.join(a.out, "%s_%s.smd" % (a.id, L["name"])), pos, attr, bone, mat, final, mag_origin)
         line.append("%s %d (%s)" % (L["name"], len(final) // 3, ", ".join(report)))

@@ -127,6 +127,14 @@ if SERVER then
 		util.Effect("Explosion", ed, true, true)
 		util.Decal("Scorch", pos + Vector(0, 0, 8), pos - Vector(0, 0, 32), self)
 		local radius = math.max(1, cvRadius:GetFloat())
+		local sm = self.tifSmotherer
+		local R = TIF and TIF.React22
+
+		if R and R.SmotherBlast and IsValid(sm) and sm.TIFSoldier and not sm.tifDead and sm:GetPos():DistToSqr(pos) < 90 * 90 then
+			R.SmotherBlast(self, sm, owner, pos, radius, math.max(0, cvDamage:GetFloat()))
+			return
+		end
+
 		local GR = TIF and TIF.GrenadeMW
 		local own = GR and GR.OwnSide and GR.OwnSide(self, owner, pos, radius)
 		util.BlastDamage(self, owner, pos, radius, math.max(0, cvDamage:GetFloat()))

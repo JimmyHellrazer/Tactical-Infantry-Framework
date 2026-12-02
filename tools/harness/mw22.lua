@@ -16,6 +16,7 @@ function V:Dot(o) return self.x * o.x + self.y * o.y + self.z * o.z end
 function V:Length() return math.sqrt(self:Dot(self)) end
 function V:LengthSqr() return self:Dot(self) end
 function V:DistToSqr(o) return (self - o):LengthSqr() end
+function V:Mul(k) self.x, self.y, self.z = self.x * k, self.y * k, self.z * k end
 function V:Normalize() local l = self:Length() if l > 0 then self.x, self.y, self.z = self.x / l, self.y / l, self.z / l end end
 function V:GetNormalized() local v = Vector(self.x, self.y, self.z) v:Normalize() return v end
 function V:Angle() return { y = math.deg(math.atan2(self.y, self.x)), p = 0, r = 0 } end
@@ -26,7 +27,7 @@ function IsValid(x) return x ~= nil end
 function istable(x) return type(x) == "table" end
 function isstring(x) return type(x) == "string" end
 function CurTime() return 10 end
-function CreateConVar() return { GetBool = function() return true end } end
+function CreateConVar(_, d) return { GetBool = function() return true end, GetInt = function() return tonumber(d) or 0 end } end
 FCVAR_ARCHIVE = 0
 hook = { Add = function() end }
 ents = { FindByClass = function() return {} end }
@@ -263,4 +264,106 @@ do
 	local c = man(Vector(500, 0, 0), 0)
 	check(run(c, 0, 4), "out of CQB: quiet low ready as before")
 end
+
+timer = timer or {}
+GetConVar = GetConVar or function() return nil end
+local timers = {}
+timer.Simple = function(t, fn) timers[#timers + 1] = fn end
+local blasts, effects = {}, 0
+util = util or {}
+util.BlastDamage = function(inf, att, pos, r, dmg) blasts[#blasts + 1] = { r = r, dmg = dmg } end
+util.ScreenShake = function() end
+util.Effect = function() effects = effects + 1 end
+function EffectData() return { SetOrigin = function() end, SetScale = function() end } end
+DMG_BLAST = 64
+function DamageInfo()
+	local d = {}
+	function d:SetDamage(v) self.dmg = v end
+	function d:SetDamageType() end
+	function d:SetAttacker(a) self.att = a end
+	function d:SetInflictor() end
+	function d:SetDamagePosition() end
+	function d:SetDamageForce() end
+	return d
+end
+local made = {}
+local function nade(cls, pos, kind, owner)
+	local g = { cls = cls, pos = pos, kind = kind, owner = owner }
+	function g:GetPos() return self.pos end
+	function g:GetAngles() return Angle() end
+	function g:GetClass() return self.cls end
+	if cls == "tif_grenade" then
+		function g:GetKind() return self.kind or "" end
+		function g:SetKind(k) self.kind = k end
+		function g:SetFuse(t) self.fuse = t end
+	end
+	function g:GetOwner() return self.owner end
+	function g:SetOwner(o) self.owner = o end
+	function g:SetPos(p) self.pos = p end
+	function g:SetAngles() end
+	function g:Spawn() end
+	function g:Activate() end
+	function g:Remove() self.removed = true end
+	g.ph = { EnableMotion = function(_, on) g.frozen = not on end }
+	function g:GetPhysicsObject() return self.ph end
+	return g
+end
+ents.Create = function(cls) local g = nade(cls, Vector()) made[#made + 1] = g return g end
+local function squad_of(list)
+	local sq = { members = list }
+	for _, m in ipairs(list) do m.tifSquad = sq end
+	return sq
+end
+local hero, mate = soldier(Vector(90, 0, 0), 0), soldier(Vector(200, 50, 0), 0)
+squad_of({ hero, mate })
+local enemy = soldier(Vector(900, 0, 0), 0)
+TIF.Soldiers = { hero, mate }
+local g = nade("tif_grenade", Vector(0, 0, 0), "frag", enemy)
+check(R.SmotherCandidate(g) == hero, "the nearest soldier with a squadmate inside the blast is the one who can jump on it")
+local loner = soldier(Vector(50, 0, 0), 0)
+squad_of({ loner })
+TIF.Soldiers = { loner }
+check(R.SmotherCandidate(g) == nil, "a soldier with no squadmates near doesn't")
+TIF.Soldiers = { hero, mate }
+check(R.SmotherCandidate(nade("tif_grenade", Vector(), "flash", enemy)) == nil, "never on a flashbang")
+check(R.SmotherCandidate(nade("m9k_thrown_m61", Vector(), nil, enemy)) == nil, "only grenades TIF can take over (its own and HL2 frags)")
+local own = nade("tif_grenade", Vector(), "frag", hero)
+check(R.SmotherCandidate(own) == mate or R.SmotherCandidate(own) == nil, "never the man who threw it")
+local far = nade("tif_grenade", Vector(-400, 0, 0), "frag", enemy)
+check(R.SmotherCandidate(far) == nil, "out of diving reach: no")
+local realRandom = math.random
+math.random = function(n) return n and 2 or 0.5 end
+check(R.TrySmother(g, 10) == nil, "the roll misses most of the time (1 in 75)")
+math.random = function(n) return n and 1 or 0.5 end
+played = {}
+local ng, who = R.TrySmother(g, 10)
+check(ng == g and who == hero and played[#played] == "mwe_dive_8", "the roll hits: he dives")
+check(math.abs(hero.yaw - 180) < 1, "facing the grenade")
+check(g.tifSmotherer == hero and g.frozen and math.abs(g.fuse - clips.mwe_dive_8.dur * R.SMOTHER_BLAST) < 0.01, "the grenade stays put under him and goes off just before the dive ends")
+check(hero.tifNoDeathClip and hero.tifReact, "he stays down for it")
+hero.tifAct, hero.tifReact = nil, nil
+local hp = 100
+function hero:Health() return hp end
+function hero:TakeDamageInfo(d) self.took = d end
+R.SmotherBlast(g, hero, enemy, Vector(0, 0, 4), 320, 150)
+check(hero.took and hero.took.dmg >= 400 and hero.took.att == enemy, "he takes the blast and dies; the thrower gets the kill")
+local b = blasts[#blasts]
+check(b and math.abs(b.r - 320 * R.SMOTHER_LEAK_R) < 0.01 and math.abs(b.dmg - 150 * R.SMOTHER_LEAK_DMG) < 0.01, "only a weak, short blast gets past him")
+check(effects > 0 and R.SmotherStats.dives >= 1 and R.SmotherStats.blasts >= 1, "effects and counters")
+local hero2, mate2 = soldier(Vector(90, 0, 0), 0), soldier(Vector(200, 50, 0), 0)
+squad_of({ hero2, mate2 })
+TIF.Soldiers = { hero2, mate2 }
+local hl2 = nade("npc_grenade_frag", Vector(0, 0, 0), nil, enemy)
+local n2 = R.TrySmother(hl2, 10)
+check(n2 and n2 ~= hl2 and hl2.removed and n2.cls == "tif_grenade" and n2.kind == "frag" and n2.owner == enemy and n2.tifSmotherer == hero2,
+	"an HL2 frag (what players throw) is swapped for a TIF grenade he can smother, the thrower kept")
+math.random = realRandom
+hero2.tifSmother = n2
+hero2.tifDead = nil
+for _, fn in ipairs(timers) do fn() end
+check(hero2.tifSmother == nil and not hero2.tifNoDeathClip, "if he lives through it somehow, his death animation setting goes back")
+local gsrc = io.open(ROOT .. "entities/tif_grenade.lua"):read("*a")
+check(gsrc:find("R.SmotherBlast(self, sm, owner, pos, radius, math.max(0, cvDamage:GetFloat()))", 1, true) ~= nil, "a frag with a man on it uses the shielded blast")
+local rsrc = io.open(ROOT .. "tif/tactics/sv_react_mw22.lua"):read("*a")
+check(rsrc:find('CreateConVar("tif_grenade_smother", "75"', 1, true) ~= nil, "1 in 75 by default (tif_grenade_smother)")
 print(string.format("passed %d, failed %d", pass, fail))

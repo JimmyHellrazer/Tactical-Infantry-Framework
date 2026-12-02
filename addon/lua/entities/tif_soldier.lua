@@ -211,6 +211,14 @@ function ENT:Initialize()
 	end
 
 	self:SetNW2Bool("tif_guerrilla", self.tifGuerrilla == true)
+
+	if self.tifPro == nil then
+		self.tifPro = TIF.Pro and TIF.Pro.Roll(self) or false
+	end
+
+	if TIF.Pro then
+		TIF.Pro.Set(self, self.tifPro)
+	end
 	local hpScale = GetConVar("tif_health_scale")
 	self:SetHealth(math.max(1, math.floor((self.tifHealthOverride or self.tifArch.health) * (hpScale and hpScale:GetFloat() or 1))))
 	self:SetMaxHealth(self:Health())

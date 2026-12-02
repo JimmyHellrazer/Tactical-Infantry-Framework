@@ -195,6 +195,8 @@ def classify_clips(patterns):
 
 
 HOLD_PART = 60
+RIGID_SPREAD = 1.5
+RIGID_KEEP = {"rpg"}
 
 
 CHAIN_R = ["ValveBiped.Bip01_Pelvis", "ValveBiped.Bip01_Spine", "ValveBiped.Bip01_Spine1", "ValveBiped.Bip01_Spine2",
@@ -334,6 +336,10 @@ def hold_curves(names, stored=None):
             continue
         spot = spots[family(n)]
         dev = [float(np.linalg.norm(x - spot)) for x in q]
+        qa = np.array(q)
+        spread = float(np.max(np.linalg.norm(qa - np.median(qa, axis=0), axis=1)))
+        if spread < RIGID_SPREAD and family(n) not in RIGID_KEEP and not re.search(r"_idle_stand_(cellphone|smoking|waterbottle)$", n):
+            continue
         # Held frame: the closest to the grip spot (first one on ties).
         held = int(np.argmin(dev))
         frames = list(range(0, len(loc), 3))

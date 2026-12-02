@@ -486,6 +486,7 @@ local function one_shot(npc, cov, r, phase, now, opts)
 end
 
 MW.GUERRILLA_BLIND_SUPP = 0.4
+MW.PRO_BLIND_SUPP = 0.8
 MW.GUERRILLA_BLIND_POP = 0.2
 
 function MW.BlindRole(npc, cov)
@@ -567,10 +568,65 @@ local function side_spot(npc, cov, aimAt, enemy)
 	return nil
 end
 
+MW.LMG_SIDE = 0.5
+MW.LMG_TYPES = { ls = true, rs = true }
+MW.LMG_EYE = Vector(0, 0, 62)
+local LMG_HULL_MIN, LMG_HULL_MAX = Vector(-12, -12, 4), Vector(12, 12, 60)
+
+function MW.LmgSideOut(npc, cov, c, now)
+	if not MW.LMG_TYPES[cov.t] or cov.pstl or npc.tifGuerrilla then return false end
+
+	local w = npc.tifWep
+	if not (w and TIF.GTG.WeaponKind(w.class) == "lmg") then return false end
+	if math.random() > MW.LMG_SIDE then return false end
+
+	local out, back = clip(npc, cov, "lmg_hide_full"), clip(npc, cov, "lmg_full_hide")
+	local oc = out and back and TIF.GTG.Clip(out, cov.host)
+	if not (oc and oc.move) then return false end
+
+	local r = math.rad(cov.hy)
+	local cs, sn = math.cos(r), math.sin(r)
+	local mx, my = oc.move[1], oc.move[2]
+	local p = cov.origin + Vector(mx * cs - my * sn, mx * sn + my * cs, 0)
+
+	local g = util.TraceLine({ start = p + Vector(0, 0, 24), endpos = p - Vector(0, 0, 32), mask = MASK_NPCSOLID_BRUSHONLY })
+	if not g.Hit or math.abs(g.HitPos.z - cov.origin.z) > 18 then return false end
+
+	p = Vector(p.x, p.y, g.HitPos.z)
+
+	if util.TraceHull then
+		local tr = util.TraceHull({ start = cov.origin, endpos = p, mins = LMG_HULL_MIN, maxs = LMG_HULL_MAX,
+			mask = MASK_NPCSOLID, filter = npc })
+		if tr.Hit then return false end
+	end
+
+	local aimAt = c.ent:WorldSpaceCenter()
+	local los = util.TraceLine({ start = p + MW.LMG_EYE, endpos = aimAt, mask = MASK_SHOT, filter = { npc, c.ent } })
+	if los.Hit and los.Entity ~= c.ent then return false end
+	if Move.Taken and Move.Taken(npc, p) then return false end
+
+	aim_off(npc)
+	local d = Act.Play(npc, out, { root = true, clear = true })
+	if not d then return false end
+
+	npc.tifStance, npc.tifHitboxPose = A.STANCE_STAND, "stand"
+	cov.sideAt = { pos = p, lmg = back }
+	cov.phaseEnd = now + d
+	set_phase(npc, cov, "side_out", now)
+
+	if TIF.Event then
+		TIF.Event("cover", "LMG step-out", npc, cov.t)
+	end
+
+	return true
+end
+
 function MW.SideOut(npc, cov, c, now)
 	if not (SIDE_T[cov.t] and c and c.visible and IsValid(c.ent)) then
 		return false
 	end
+
+	if MW.LmgSideOut(npc, cov, c, now) then return true end
 
 	if not MW.PickXin(npc, cov, 180, nil, true) then return false end
 
@@ -607,10 +663,30 @@ local function side_in(npc, cov, now)
 	set_phase(npc, cov, "enter", now)
 end
 
+local function lmg_back(npc, cov, now)
+	local sd = cov.sideAt
+	local d = Act.Play(npc, sd.lmg, { root = true, clear = true, to = { pos = cov.origin, yaw = cov.hy } })
+	cov.sideAt = nil
+	npc.tifFace = nil
+
+	if not d then
+		side_in(npc, cov, now)
+		return
+	end
+
+	cov.phaseEnd = now + d
+	set_phase(npc, cov, "enter", now)
+end
+
 local function side_back(npc, cov, now)
 	Move.Stop(npc)
 	npc.tifFire.want = false
 	aim_off(npc)
+
+	if cov.sideAt and cov.sideAt.lmg then
+		lmg_back(npc, cov, now)
+		return
+	end
 	local _, turn = MW.PickXin(npc, cov, 180, nil, true)
 	local sd = cov.sideAt
 
@@ -685,7 +761,7 @@ MW.StunnedUntil = stunned_until
 
 MW.KEEP_CROUCH = 2
 
-function MW.PlaySwitch(npc, slot)
+function MW.SwitchClip(npc, slot)
 	local cov = npc.tifCov
 	if not cov or not cov.mw or not cov.t then return nil end
 
@@ -694,8 +770,14 @@ function MW.PlaySwitch(npc, slot)
 	end
 
 	local name = "mwc_" .. cov.t .. (slot == "secondary" and "_to_pistol" or "_to_rifle")
-	if not clip_on_body(npc, name) then return nil end
+	return clip_on_body(npc, name) and name or nil
+end
 
+function MW.PlaySwitch(npc, slot)
+	local name = MW.SwitchClip(npc, slot)
+	if not name then return nil end
+
+	local cov = npc.tifCov
 	local d = Act.Play(npc, name, {})
 	if not d then return nil end
 
@@ -1188,7 +1270,7 @@ function MW.Update(npc, c, now)
 			if side and MW.SideOut(npc, cov, c, now) then
 				Prof.End()
 				return true
-			elseif (supp > 0.55 or (npc.tifGuerrilla and supp > MW.GUERRILLA_BLIND_SUPP)) and arch.aggression >= 0.3 and not cov.pstl then
+			elseif (supp > (npc.tifPro and MW.PRO_BLIND_SUPP or 0.55) or (npc.tifGuerrilla and supp > MW.GUERRILLA_BLIND_SUPP)) and arch.aggression >= 0.3 and not cov.pstl then
 				if one_shot(npc, cov, MW.BlindRole(npc, cov), "blind", now) then
 					Prof.End()
 					return true
@@ -1375,11 +1457,33 @@ function MW.Update(npc, c, now)
 			start_hide(npc, cov, now)
 		end
 	elseif phase == "side_out" or phase == "side" or phase == "side_turn" then
-		npc.tifStance, npc.tifHitboxPose = A.STANCE_CROUCH, "crouch"
 		local sd = cov.sideAt
+
+		if sd and sd.lmg then
+			npc.tifStance, npc.tifHitboxPose = A.STANCE_STAND, "stand"
+		else
+			npc.tifStance, npc.tifHitboxPose = A.STANCE_CROUCH, "crouch"
+		end
 
 		if not sd then
 			side_in(npc, cov, now)
+			Prof.End()
+			return true
+		end
+
+		if sd.lmg and phase == "side_out" then
+			f.want = false
+
+			if c and IsValid(c.ent) then
+				npc.tifFace = c.visible and c.ent:WorldSpaceCenter() or c.pos + UP40
+			end
+
+			if now >= cov.phaseEnd then
+				local b = arch.coverBurst
+				sd.untilT = now + math.Rand(b[1], b[2]) * 1.3
+				set_phase(npc, cov, "side", now)
+			end
+
 			Prof.End()
 			return true
 		end

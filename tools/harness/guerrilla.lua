@@ -24,7 +24,7 @@ local r = MW.BlindRole(t, cov)
 check(r == "blind1" or r == "blind2", "trained soldiers keep the trained blind fire")
 check(MW.BlindRole(g, { t = "ls", host = "mw_male", pstl = true }):match("^blind[12]$"), "pistols keep the trained clips")
 check(MW.BlindRole(g, { t = "rc", host = "mw_male" }):match("^blind[12]$"), "a cover type without wild clips falls back")
-check(src:find("(supp > 0.55 or (npc.tifGuerrilla and supp > MW.GUERRILLA_BLIND_SUPP)) and arch.aggression >= 0.3", 1, true) ~= nil, "suppressed guerrillas blind-fire a little earlier")
+check(src:find("(supp > (npc.tifPro and MW.PRO_BLIND_SUPP or 0.55) or (npc.tifGuerrilla and supp > MW.GUERRILLA_BLIND_SUPP)) and arch.aggression >= 0.3", 1, true) ~= nil, "suppressed guerrillas blind-fire a little earlier")
 check(src:find("npc.tifGuerrilla and not cov.pstl and math.random() < MW.GUERRILLA_BLIND_POP", 1, true) ~= nil, "and sometimes instead of popping out")
 
 local sol = io.open(ROOT .. "entities/tif_soldier.lua"):read("*a")

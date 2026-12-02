@@ -124,6 +124,12 @@ function M.SetGoal(npc, pos, speed, tag, faceYaw)
 		end
 	end
 
+	if TIF.Indoor then
+		local was = speed
+		speed = TIF.Indoor.Cap(npc, speed, tag, pos)
+		m.capFrom = speed ~= was and was or nil
+	end
+
 	if m.goal and (m.goal:DistToSqr(pos) < SAME_GOAL * SAME_GOAL
 		or (m.want and m.want:DistToSqr(pos) < SAME_GOAL * SAME_GOAL)) then
 		m.speed, m.tag = speed, tag

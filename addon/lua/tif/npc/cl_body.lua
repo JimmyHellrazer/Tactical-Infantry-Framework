@@ -1059,7 +1059,7 @@ local function compose(ent, st, dt, now)
 
 	local mwxAct = string.match(actName, "^mwx_(%a+)_")
 	local slingAct = (mwxAct == "smoke" or mwxAct == "phone" or mwxAct == "water") or string.find(actName, "_grenade", 1, true) ~= nil
-		or string.sub(actName, 1, 4) == "mwg_" or string.sub(actName, 1, 10) == "mwls_help_" or string.sub(actName, 1, 5) == "mwbr_"
+		or string.sub(actName, 1, 10) == "mwg_throw_" or string.sub(actName, 1, 10) == "mwls_help_" or string.sub(actName, 1, 5) == "mwbr_"
 		or (string.sub(actName, 1, 8) == "mws_sit_" and string.sub(actName, 1, 11) ~= "mws_sit_gun")
 
 	local carried = IsValid(st.gun) and (st.gun.tifHold or st.gun.tifFree) and actClip ~= nil and Bd.ClipCarriesGun(actClip)
@@ -1076,7 +1076,7 @@ local function compose(ent, st, dt, now)
 	st.hipWant = 0
 	local LT
 
-	local proneAct = actClip and (string.sub(actName, 1, 4) == "mwg_" or actName == "mwp_flash" or string.sub(actName, 1, 8) == "mwp_csta"
+	local proneAct = actClip and (string.sub(actName, 1, 10) == "mwg_throw_" or actName == "mwp_flash" or string.sub(actName, 1, 8) == "mwp_csta"
 		or string.sub(actName, 1, 8) == "mwp_csto" or string.sub(actName, 1, 9) == "mwp_dive_" or string.sub(actName, 1, 9) == "mwp_turn_"
 		or string.sub(actName, 1, 12) == "mwz_fire_pr_")
 	local PR = (st.vbProne and not proneAct) and legs.prone or nil

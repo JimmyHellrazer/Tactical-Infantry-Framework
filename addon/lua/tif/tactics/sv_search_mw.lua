@@ -7,6 +7,9 @@ local S = TIF.SearchMW
 
 S.LOOP_FOR = { 2.5, 4.5 }
 S.PREFER = { under = 3, under_low = 3, over = 2.5, down = 2.5, high = 1.5 }
+S.LKP = { "mwg_lkp_1", "mwg_lkp_2", "mwg_lkp_3", "mwg_lkp_4" }
+S.LKP_CHANCE = 0.4
+S.LKP_PAD = 24
 
 local function yaw_dir(y)
 	local r = math.rad(y)
@@ -114,11 +117,47 @@ function S.Look(npc, now, hint)
 	return true
 end
 
+local lkpTr = { mins = Vector(-14, -14, 8), maxs = Vector(14, 14, 64), mask = MASK_NPCSOLID }
+
+function S.Lkp(npc, now, yaw)
+	if npc.tifLook or npc.tifAct or npc.tifCov or npc.tifProne or npc.tifVeh then return false end
+	if math.random() > S.LKP_CHANCE then return false end
+
+	local host = npc.tifHomeHost
+	local pos = npc:GetPos()
+	local dir = yaw_dir(yaw)
+	local fits = {}
+
+	for _, name in ipairs(S.LKP) do
+		local c = host and TIF.GTG.Clip(name, host)
+
+		if c and c.move then
+			local dist = math.sqrt(c.move[1] ^ 2 + c.move[2] ^ 2)
+			lkpTr.start, lkpTr.endpos, lkpTr.filter = pos, pos + dir * (dist + S.LKP_PAD), npc
+
+			if not util.TraceHull(lkpTr).Hit then
+				fits[#fits + 1] = name
+			end
+		end
+	end
+
+	if #fits == 0 then return false end
+
+	local name = fits[math.random(#fits)]
+	npc:SetAngles(Angle(0, yaw, 0))
+	local d = Act.Play(npc, name, { root = true, clear = true })
+	if not d then return false end
+
+	npc.tifLook = { kind = "lkp", phase = "lkp", untilT = now + d, yaw = yaw, name = name }
+	npc.tifAction = "search: moving up to the last known position"
+	return true
+end
+
 local function stop(npc)
 	npc.tifLook = nil
 	local a = npc.tifAct
 
-	if a and a.name and string.sub(a.name, 1, 4) == "mwl_" then
+	if a and a.name and (string.sub(a.name, 1, 4) == "mwl_" or string.sub(a.name, 1, 8) == "mwg_lkp_") then
 		Act.Clear(npc)
 	end
 end
@@ -130,6 +169,17 @@ function S.Busy(npc, now)
 	if not l then return false end
 
 	local a = npc.tifAct
+
+	if l.kind == "lkp" then
+		if npc.tifAware == AW.ENGAGED or not a or a.name ~= l.name or now >= l.untilT then
+			stop(npc)
+			return false
+		end
+
+		TIF.Move.Stop(npc)
+		return true
+	end
+
 	if npc.tifAware == AW.ENGAGED or not a or string.sub(a.name or "", 1, 4) ~= "mwl_" then
 		stop(npc)
 		return false

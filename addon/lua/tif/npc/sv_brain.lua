@@ -354,7 +354,9 @@ local function investigate(npc, now)
 		if TIF.SearchMW and npc.tifLookedAt ~= key and not (stim and stim.kind == "man_down") then
 			npc.tifLookedAt = key
 
-			if math.random() < 0.6 and TIF.SearchMW.Look(npc, now, (pos - npc:GetPos()):Angle().y) then
+			local yaw = (pos - npc:GetPos()):Angle().y
+
+			if TIF.SearchMW.Lkp(npc, now, yaw) or (math.random() < 0.6 and TIF.SearchMW.Look(npc, now, yaw)) then
 				return
 			end
 		end
@@ -863,7 +865,9 @@ local function search(npc, now)
 		and s.lastGoal == target then
 		if npc.tifAct and npc.tifAct.trans then return end
 
-		if not s.lookUntil and TIF.SearchMW and TIF.SearchMW.Look(npc, now, (s.pos - npc:GetPos()):Angle().y) then
+		local yaw = (s.pos - npc:GetPos()):Angle().y
+
+		if not s.lookUntil and TIF.SearchMW and (s.i == 1 and TIF.SearchMW.Lkp(npc, now, yaw) or TIF.SearchMW.Look(npc, now, yaw)) then
 			s.lookUntil = now + 0.5
 			return
 		end
@@ -998,6 +1002,10 @@ function B.Think(npc, dt)
 
 	Prof.Begin("brain")
 	TIF.Supp.Decay(npc, dt)
+
+	if TIF.Indoor then
+		TIF.Indoor.Update(npc, now)
+	end
 	local c = Per.Primary(npc, now)
 	npc.tifPrimary = c and c.ent or nil
 	npc.tifPrimaryC = c
@@ -1095,7 +1103,7 @@ function B.Think(npc, dt)
 		npc.tifStance = 2
 	end
 
-	local inCqb = npc.tifCQB ~= nil
+	local inCqb = npc.tifCQB ~= nil or (TIF.Indoor and TIF.Indoor.Posture(npc)) or false
 	if npc.tifCqbNet ~= inCqb then
 		npc.tifCqbNet = inCqb
 		npc:SetNW2Bool("tif_cqb", inCqb)
@@ -1140,6 +1148,11 @@ function B.Think(npc, dt)
 		and not npc.tifFire.want and npc.tifStance ~= 2 and not exiting and not coverFire then
 		npc.tifMode = A.MODE_RELAXED
 		npc.tifStance = A.STANCE_STAND
+	end
+
+	if mv.goal and mv.capFrom and not npc.tifFire.want and not coverFire and not exiting and TIF.Indoor
+		and TIF.Indoor.Backwards(npc, mv) then
+		npc.tifFace = nil
 	end
 
 	B.NoCalmStand(npc, now)

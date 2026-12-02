@@ -119,10 +119,21 @@ end
 
 W.SWITCH_TIME = 0.65
 
+local function full_body(npc)
+	return npc.tifAct ~= nil and not npc:GetNW2Bool("tif_caim", false) and npc:GetNW2String("tif_act_base", "") == ""
+end
+
+W.FullBody = full_body
+
 function W.Switch(npc, slot, now, opts)
 	local arms = npc.tifArms
 	if not arms or not arms[slot] or npc.tifSlot == slot or npc.tifSwitch then
 		return false
+	end
+
+	if not (opts and opts.clip) and full_body(npc) then
+		local CBm = TIF.CoverBehave and TIF.CoverBehave.MW
+		if not (CBm and CBm.SwitchClip and CBm.SwitchClip(npc, slot)) then return false end
 	end
 
 	local w = npc.tifWep
