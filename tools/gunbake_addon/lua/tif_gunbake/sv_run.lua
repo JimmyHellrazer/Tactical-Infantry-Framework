@@ -1,11 +1,9 @@
--- Server half: gives the host each roster gun in turn, applies its preset through the MW base, then asks the
--- client to export it once the attachments have reached it.
 util.AddNetworkString("tif_gunbake")
 
 local GB = TIF_GUNBAKE
 local queue, host, current, timeoutId = {}, nil, nil, "tif_gunbake_timeout"
-local mode = "mesh" -- "mesh" (tif_gunbake) or "sounds" (tif_gunbake_sounds: sound names / reload timing only)
-local SETTLE = 2.5  -- seconds for the attachment entities to reach the client and the gun to build there
+local mode = "mesh"
+local SETTLE = 2.5
 
 local function say(msg)
 	print("[tif_gunbake] " .. msg)
@@ -54,7 +52,6 @@ step = function()
 			net.WriteEntity(w)
 			net.WriteString(mode)
 			net.Send(host)
-			-- (a client that errors out never answers)
 			timer.Create(timeoutId, 20, 1, function()
 				say(e.id .. ": no answer from the client, moving on")
 				step()

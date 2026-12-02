@@ -254,7 +254,6 @@ local function too_close_to_reserved(pos, npc)
 	return false
 end
 
--- Is a point found earlier still free for this soldier (nobody else took it or a spot right next to it)?
 function C.Available(pt, npc)
 	local r = pt.key and C.Reserved[pt.key]
 	if r and r.npc ~= npc and IsValid(r.npc) then return false end
@@ -418,7 +417,6 @@ function C.Find(npc, threat, opts)
 		return false
 	end
 
-	-- 1. Fast path: precomputed Octree cover spots (AI nodes + baked map geometry)
 	local bakedUsable = 0
 	local CM = TIF.CoverMap
 	if CM and CM.Enabled and CM.Enabled() and CM.Query then
@@ -487,7 +485,6 @@ function C.Find(npc, threat, opts)
 		end
 	end
 
-	-- 2. Live ray-fan fallback only when the precomputed Octree didn't find usable shootable cover nearby
 	if not best or (not best.canShoot and bakedUsable < 2) then
 		local function fan(origin, yawCenter, spread, count, len)
 			local low, high = origin + Vector(0, 0, C.WAIST), origin + Vector(0, 0, C.CHEST)
@@ -538,7 +535,6 @@ function C.Find(npc, threat, opts)
 		table.sort(probes, function(a, b) return a:DistToSqr(center) < b:DistToSqr(center) end)
 	end
 
-	-- 3. Dynamic cover entities (physics props, vehicles, fortifications)
 	local toT = flat(threat - center)
 	local propProbes = {}
 

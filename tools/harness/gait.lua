@@ -1,4 +1,3 @@
--- Offline: combat gaits (0.17.0). TIF.Move.CombatGait, the brain's gait picker, and no aimed jog left in fights.
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 local V = {}
@@ -11,7 +10,6 @@ function V:DistToSqr(o) return (self - o):LengthSqr() end
 
 local function read(p) return io.open(ROOT .. p):read("*a") end
 
--- CombatGait (sv_move.lua)
 local mv = read("tif/npc/sv_move.lua")
 local block = mv:match("(M%.SPRINT_DIST = %d+.-function M%.CombatGait%(.-\nend)")
 assert(block, "CombatGait not found")
@@ -22,7 +20,6 @@ local a = npc(Vector(0, 0, 0))
 check(M.CombatGait(a, Vector(1000, 0, 0)) == "sprint", "long move: sprint")
 check(M.CombatGait(a, Vector(150, 0, 0)) == "tactical", "short move: aimed walk")
 check(M.CombatGait(a, Vector(150, 0, 900)) == "tactical", "height doesn't count")
--- committed: a sprint to the same goal stays a sprint when close
 a.tifMove.goal, a.tifMove.speed = Vector(1000, 0, 0), "sprint"
 a.pos = Vector(900, 0, 0)
 check(M.CombatGait(a, Vector(1010, 0, 0)) == "sprint", "same goal: keeps sprinting when close")
@@ -30,7 +27,6 @@ check(M.CombatGait(a, Vector(1200, 300, 0)) == "sprint", "new far goal: sprint")
 a.tifMove.goal, a.tifMove.speed = Vector(950, 0, 0), "run"
 check(M.CombatGait(a, Vector(950, 0, 0)) == "tactical", "an old jog isn't kept: re-picked")
 
--- Brain gait picker (sv_brain.lua)
 local br = read("tif/npc/sv_brain.lua")
 local g = br:match("(local function gait%(npc, kind, dist, now%).-\nend)")
 assert(g, "gait not found")
@@ -54,11 +50,9 @@ for i = 1, 200 do
 end
 check(not seen.aimrun and not seen.run, "never an aimed jog or a jog in a fight")
 
--- No aimed jog requested anywhere in fights; covering burst walks.
 for _, f in ipairs({ "tif/npc/sv_brain.lua", "tif/tactics/sv_cover_mw.lua", "tif/tactics/sv_cover_behave.lua", "tif/building/sv_clear.lua" }) do
 	check(not read(f):find('"aimrun"', 1, true), f .. ": no aimrun")
 end
--- (0.35.0: run and gun with the MW clips during a covering burst, else the aimed walk; only while CoverFiring)
 check(mv:find('TIF.Weapon.CoverFiring(npc, now) then', 1, true) ~= nil and mv:gsub("%s+", " "):find('if rg == "" then sp = "tactical" end', 1, true) ~= nil, "covering burst: run and gun, else the aimed walk")
 check(br:find('mv.speed == "sprint" and not coverFire', 1, true) ~= nil, "sprint never shoots")
 print(string.format("passed %d, failed %d", pass, fail))

@@ -1,17 +1,8 @@
--- TIF gun bake roster: MW base presets to bake into single low-poly NPC guns.
--- Each entry: id, swep (MW base class), atts (attachment classes; slots left out stay default), kind (TIF weapon
--- kind: rifle / smg / lmg / shotgun / pistol / rpg), tiers (who carries it), suppressed (TIF def gets
--- MWA_Suppressed), tint (per part recolours applied offline: mag = "black"), note.
--- Lasers are cosmetic only (no beam). Rails, mounts and sight folding come from the MW base's own rules, since the
--- preset is applied through it before the export.
--- Keys marked "guess" were picked from names in the packs; the exporter reports any it couldn't apply.
-
 TIF_GUNBAKE = TIF_GUNBAKE or {}
 
 local R = {}
 local function add(e) R[#R + 1] = e end
 
--- Assault rifles ---------------------------------------------------------------------------------------------
 add{ id = "m4_sof_a", swep = "mg_mike4", kind = "rifle", tiers = { "infantry", "sof" },
 	atts = { "att_vm_holo_west01", "attachment_vm_ar_mike4_laser01" },
 	note = "SOF-lite: default furniture, holo, top-rail laser" }
@@ -56,7 +47,6 @@ add{ id = "an94", swep = "mg_anovember94", kind = "rifle", tiers = { "ru_sof" },
 add{ id = "asval", swep = "mg_valpha", kind = "rifle", tiers = { "ru_sof" }, suppressed = true,
 	atts = { "att_vm_reflex_east02_tall" }, note = "AS VAL (integral suppressor), Monocle reflex" }
 
--- Marksman ----------------------------------------------------------------------------------------------------
 add{ id = "ebr", swep = "mg_mike14", kind = "rifle", tiers = { "infantry", "sof" },
 	atts = { "att_vm_scope_mike14" }, note = "EBR, default chassis stock, full sniper scope" }
 add{ id = "ebr_sup", swep = "mg_mike14", kind = "rifle", tiers = { "sof" }, suppressed = true,
@@ -66,7 +56,6 @@ add{ id = "sks", swep = "mg_sksierra", kind = "rifle", tiers = { "rebel" }, atts
 add{ id = "svd", swep = "mg_delta", kind = "rifle", tiers = { "rebel", "ru_infantry" },
 	atts = { "attachment_vm_sn_delta_scope" }, note = "stock Dragunov with its PSO" }
 add{ id = "svd_plague", swep = "mg_delta", kind = "rifle", tiers = { "ru_sof" },
-	-- (the Plague Sore receiver puts its scope in the optic slot's 2nd place, the K498 holo's, when the gun is built)
 	atts = { "attachment_vm_sn_delta_receiver_v2", "att_vm_2x_west02_holo" },
 	swaps = { att_vm_2x_west02_holo = "attachment_vm_sn_delta_scope_v2" },
 	note = "Plague Sore blueprint (grey)" }
@@ -79,7 +68,6 @@ add{ id = "rytec", swep = "mg_xmike109", kind = "rifle", tiers = { "infantry", "
 	atts = { "attachment_vm_sn_xmike109_scope" },
 	note = "Rytec AMR (Barrett-style .50) with its own sniper scope" }
 
--- LMGs --------------------------------------------------------------------------------------------------------
 add{ id = "pkm", swep = "mg_pkilo", kind = "lmg", tiers = { "rebel", "ru_infantry" }, atts = {}, note = "stock PKM" }
 add{ id = "pkm_sof", swep = "mg_pkilo", kind = "lmg", tiers = { "ru_sof" },
 	atts = { "att_vm_stock_heavy02", "attachment_vm_lm_pkilo_barrel_short", "att_vm_reflex_east01" },
@@ -93,7 +81,6 @@ add{ id = "mg34", swep = "mg_mgolf34", kind = "lmg", tiers = { "rebel" }, atts =
 add{ id = "finn", swep = "mg_sierrax", kind = "lmg", tiers = { "infantry", "sof" },
 	atts = { "att_vm_holo_west02" }, note = "FiNN with a western holo" }
 
--- SMGs --------------------------------------------------------------------------------------------------------
 add{ id = "mp7_sof", swep = "mg_mpapa7", kind = "smg", tiers = { "sof" }, suppressed = true,
 	atts = { "attachment_vm_sm_mpapa7_vertgrip01", "att_vm_silencer04", "att_vm_reflex_west03" },
 	note = "SOF CQB: foregrip, suppressor, reflex" }
@@ -102,7 +89,6 @@ add{ id = "uzi", swep = "mg_uzulu", kind = "smg", tiers = { "rebel" }, atts = {}
 add{ id = "bizon", swep = "mg_beta", kind = "smg", tiers = { "ru_sof", "ru_infantry" },
 	atts = { "att_vm_reflex_east01" }, note = "Bizon with Viper reflex" }
 
--- Shotguns ----------------------------------------------------------------------------------------------------
 add{ id = "m680", swep = "mg_romeo870", kind = "shotgun", tiers = { "infantry", "police" }, atts = {},
 	note = "full-size 680" }
 add{ id = "m680_breach", swep = "mg_romeo870", kind = "shotgun", tiers = { "breacher" },
@@ -116,7 +102,6 @@ add{ id = "db_short", swep = "mg_charlie725", kind = "shotgun", tiers = { "rebel
 	note = "sawed-off 725, no stock" }
 add{ id = "db_full", swep = "mg_charlie725", kind = "shotgun", tiers = { "rebel" }, atts = {}, note = "full 725" }
 
--- Pistols -----------------------------------------------------------------------------------------------------
 add{ id = "x16", swep = "mg_glock", kind = "pistol", tiers = { "infantry", "police" }, atts = {}, note = "standard carry" }
 add{ id = "x16_sof", swep = "mg_glock", kind = "pistol", tiers = { "sof" },
 	atts = { "att_vm_pi_golf21_slide_long", "att_vm_compensator01_pstl", "att_vm_minireddot01" },
@@ -130,7 +115,6 @@ add{ id = "m1911", swep = "mg_m1911", kind = "pistol", tiers = { "rebel" }, atts
 add{ id = "sykov", swep = "mg_makarov", kind = "pistol", tiers = { "rebel", "ru_infantry", "ru_sof" }, atts = {},
 	note = "Makarov" }
 
--- Launcher ----------------------------------------------------------------------------------------------------
 add{ id = "rpg7", swep = "mg_rpapa7_mwii", kind = "rpg", tiers = { "rebel", "ru_infantry", "ru_sof", "infantry" },
 	atts = {}, note = "RPG-7 (MWII)" }
 

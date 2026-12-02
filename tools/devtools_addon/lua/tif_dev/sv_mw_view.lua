@@ -1,8 +1,3 @@
--- Stage 1 checks for the MW19 host "mw_male" (registered with TIF from lua/tif/gta/characters + clips).
---   tif_mw_view list                     print the roles (TIF clip names) with their MW19 source clip
---   tif_mw_view <role|number|next> [still]   play a role at your crosshair; it walks its root motion unless "still"
---   tif_mw_view_pm <playermodel path>    bone-merge a playermodel on the viewer ("" = show the Breen host body)
---   tif_mw_view_clear                    remove the viewer
 if CLIENT then return end
 
 local function roles()

@@ -1,5 +1,3 @@
--- Offline (0.38.0): the MW guns stand alone (TIF weapon bases, no GTA definitions): load order like sh_init (sorted,
--- _tif_bases first), every gun registers with stats, hold kind and its own model; the RPG-7 fires TIF's rocket.
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 table.Copy = table.Copy or function(t)

@@ -41,6 +41,18 @@ local function recently_failed(m, pos, now)
 	return false
 end
 
+M.PARTIAL_OK = { advance = true, reacquire = true, maneuver = true }
+M.PARTIAL_MIN = 120
+M.UNREACH_MEMORY = 12
+
+function M.Reachable(npc, pos, now)
+	local u = npc.tifMove and npc.tifMove.unreach
+	if not u or not u.done then return true end
+	if (now or CurTime()) - u.at > M.UNREACH_MEMORY then return true end
+
+	return u.pos:DistToSqr(pos) > 300 * 300
+end
+
 local function mark_failed(m, pos, now)
 	m.failed[#m.failed + 1] = { pos = pos, time = now }
 
@@ -147,7 +159,15 @@ function M.SetGoal(npc, pos, speed, tag, faceYaw)
 	end
 
 	local snapped = M.Snap(pos)
-	if not snapped or recently_failed(m, snapped, now) then return false end
+	if not snapped then
+		m.rejected = "off navmesh"
+		return false
+	end
+	if recently_failed(m, snapped, now) then
+		m.rejected = "failed recently"
+		return false
+	end
+	m.rejected = nil
 
 	if m.stopping then
 		m.stopping = nil
@@ -158,6 +178,7 @@ function M.SetGoal(npc, pos, speed, tag, faceYaw)
 	end
 
 	m.goal, m.speed, m.tag, m.needCompute, m.result, m.startedAt = snapped, speed, tag, true, nil, now
+	m.partial = nil
 	m.want, m.fresh, m.detour, m.watch, m.stuckN, m.passN = want, true, nil, nil, 0, 0
 
 	local sq = npc.tifSquad
@@ -194,6 +215,11 @@ function M.Stop(npc)
 		TIF.TransMW.StopHere(npc, m)
 	end
 
+	if m.partial and m.unreach then
+		m.unreach.done, m.unreach.at = true, CurTime()
+	end
+
+	m.partial = nil
 	m.goal, m.needCompute, m.tag, m.stopping, m.fresh = nil, false, nil, nil, nil
 	m.want, m.detour, m.watch, m.sprintT, m.direct = nil, nil, nil, nil, nil
 
@@ -576,8 +602,23 @@ function M.Step(npc)
 			m.needCompute = false
 
 			if not ok or not npc.tifPath:IsValid() then
-				mark_failed(m, m.goal, now)
-				m.goal, m.result = nil, "fail"
+				local goal, me = m.goal, npc:GetPos()
+				local alt
+
+				if not m.partial and M.PARTIAL_OK[m.tag or ""] and npc.tifPath:IsValid() then
+					local segs = npc.tifPath:GetAllSegments()
+					local seg = segs and #segs >= 2 and segs[#segs - 1]
+					alt = seg and seg.pos or nil
+				end
+
+				if alt and alt:DistToSqr(me) > M.PARTIAL_MIN * M.PARTIAL_MIN and alt:DistToSqr(goal) < me:DistToSqr(goal) then
+					m.unreach = { pos = goal, at = now, done = false }
+					m.goal, m.partial, m.needCompute = Vector(alt), true, true
+				else
+					m.unreach = { pos = (m.partial and m.unreach and m.unreach.pos) or goal, at = now, done = true }
+					mark_failed(m, goal, now)
+					m.goal, m.result, m.partial = nil, "fail", nil
+				end
 			end
 		end
 

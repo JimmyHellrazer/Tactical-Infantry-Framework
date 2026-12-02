@@ -1,4 +1,3 @@
--- Offline run of tactics/sv_passive_mw.lua with the real generated clip data. ROOT, CLIPS set by the runner.
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 
@@ -56,7 +55,6 @@ local function soldier(faction)
 end
 local last = function() return played[#played] end
 
--- Activities at a post
 local now = 100
 local a = soldier()
 check(P.Use(a), "used on the MW body")
@@ -74,7 +72,6 @@ now = a.tifActivity.untilT + 0.01
 check(not P.Duty(a, now, true) and a.tifActivity == nil, "done, cooldown")
 check(not P.Duty(a, now + 5, true), "no new activity during the cooldown")
 
--- Ordered to move during an activity: put away first
 now = now + 200
 P.Duty(a, now, true)
 now = now + 40
@@ -83,7 +80,6 @@ check(a.tifActivity ~= nil, "second activity started")
 check(P.Duty(a, now, false) and a.tifActivity == nil and a.tifPassiveBusy and a.tifPassiveBusy.kind == "away", "walking off: put away first")
 check(P.Busy(a, now + 0.1), "busy while putting it away")
 
--- Caught off guard: spotted an enemy while smoking -> hurried put-away, first shot waits
 now = now + 100
 a.tifPassiveBusy = nil
 a.tifActivity, a.tifNextActivity = { name = "smoke", phase = "loop", untilT = now, loopUntil = now + 30 }, 0
@@ -93,7 +89,6 @@ check(P.Busy(a, now) and last() == "mwx_smoke_end", "engaged while smoking: puts
 check(a.tifReactUntil > now + 0.5, "no shot before the hands are free")
 check(P.Busy(a, now + 0.2), "can't be cut short (putting away)")
 
--- Graded reactions
 local b = soldier()
 b.tifStim = { pos = Vector(0, 300, 0), kind = "footstep", time = now }
 P.OnAware(b, AW.UNAWARE, AW.SUSPICIOUS, now)
@@ -113,10 +108,8 @@ b.tifPrimaryC = { pos = Vector(0, -300, 0) }
 P.OnAware(b, AW.SUSPICIOUS, AW.ALERTED, now)
 P.Busy(b, now + 1)
 check(last() == "mwr_alert_idle_lg_6", "on edge, enemy known on the right: large alert reaction to the right: " .. tostring(last()))
--- a fight cuts a (non-spotting) reaction short
 b.tifAware = AW.ENGAGED
 check(not P.Busy(b, now + 0.1) and b.tifPassiveBusy == nil, "a fight cuts the reaction short")
--- spotted while calm: quick large reaction, shot waits for it
 local c = soldier()
 c.tifReactUntil = now + 0.5
 c.tifPrimaryC = { pos = Vector(300, 0, 0) }
@@ -124,14 +117,12 @@ P.OnAware(c, AW.UNAWARE, AW.ENGAGED, now)
 check(last() == "mwr_patrol_idle_lg_8" and c.tifReactUntil > now + 0.5, "spotted in front while calm: quick large reaction, first shot after it")
 c.tifAware = AW.ENGAGED
 check(P.Busy(c, now + 0.1), "the spotting reaction itself isn't cut by the fight it started")
--- calm down
 local d = soldier()
 d.tifAware = AW.UNAWARE
 P.OnAware(d, AW.SUSPICIOUS, AW.UNAWARE, now)
 P.Busy(d, now + 3)
 check(last() == "mwa_calm", "calming down: alert -> patrol clip")
 
--- Investigating: idles; a body: check it, then the alarm
 local e = soldier()
 check(P.Investigate(e, now) and last():find("^mwi_"), "investigation idle: " .. tostring(last()))
 local ally, far = soldier(), soldier()
@@ -147,7 +138,6 @@ local alerted = {}
 for _, s in ipairs(stims) do alerted[s.npc] = s.kind end
 check(alerted[ally] == "alarm" and alerted[far] == nil, "nearby allies alerted, far ones not")
 
--- a delayed reaction is dropped if a fight started in the meantime
 local f2 = soldier()
 f2.tifStim = { pos = Vector(0, 300, 0), kind = "footstep", time = now }
 local n0 = #played

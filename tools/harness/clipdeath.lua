@@ -1,9 +1,6 @@
--- 2026-11-20: a clip death (paired fight loser, tifNoDeathClip) carries on the clip on the server (tifDying) and the
--- corpse comes from it after CLIP_DEATH_HOLD, with bone velocities; not straight away from the hidden stance pose.
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 
--- permissive world: any unknown global is a callable, indexable dummy
 local dummy
 dummy = setmetatable({}, { __index = function() return dummy end, __call = function() return dummy end })
 setmetatable(_G, { __index = function(_, k) return dummy end })
@@ -50,7 +47,6 @@ check(dy and dy.seq == 42 and dy.t0 == now - 1.5 and dy.dur == 3, "the fight cli
 check(dy and dy.untilT > now and dy.untilT <= now + 0.5 and dy.prevT == now, "for a moment (" .. tostring(dy and dy.untilT - now) .. " s), no bone sample from the kill's tick")
 check(finished == nil, "no corpse in the kill's own tick (bones there are the hidden stance pose)")
 check(s.nw.tif_dying == true and s.group == 1, "dying flag (gun hidden), out of the way")
--- a normal death goes the usual way
 finished = nil
 local s2 = soldier(nil)
 ENT.OnKilled(s2, dmg)

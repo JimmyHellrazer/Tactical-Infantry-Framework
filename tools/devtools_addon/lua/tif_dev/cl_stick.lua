@@ -1,12 +1,3 @@
--- Catching the "stick figure" pose (user, 0.38.5: soldiers rarely drawn rigid, arms and legs dead straight along the
--- torso; cause not pinned down yet). Two tools, client side:
---   tif_stickwatch 1   checks every soldier (host body and faction model) and nearby ragdoll a few times a second; the
---                      first time one is in that pose it writes a full snapshot (plus his last ~4 s of animation
---                      history) to data/tif/reports/stick.txt and prints a line. 0 = off.
---   tif_stickwhy       the same snapshot for the soldier / ragdoll you're looking at, now (whether or not it's stiff).
--- The pose test: all four limbs straight (elbows and knees under ~5 deg) and lined up with the spine. MW poses always
--- keep some bend, so normal animation doesn't trigger it.
-
 local TIF = TIF
 local Bd = TIF.Body
 
@@ -27,7 +18,6 @@ local function bpos(e, name)
 	return m and m:GetTranslation() or nil
 end
 
--- Stiffness 0..1 (1 = every limb straight and along the spine) and a short description, or nil if bones are missing.
 local function stiffness(e)
 	if not IsValid(e) then return nil end
 	local P = {}
@@ -50,7 +40,6 @@ local function stiffness(e)
 		horiz and "horizontal" or "upright")
 end
 
--- Recent animation history per soldier (sampled while watching).
 local hist = setmetatable({}, { __mode = "k" })
 local function topname(w)
 	local best, bw
@@ -129,7 +118,6 @@ end
 concommand.Add("tif_stickwhy", function()
 	local ply = LocalPlayer()
 	local e = ply:GetEyeTrace().Entity
-	-- (a soldier's faction model isn't traceable: the trace hits the soldier; ragdolls are)
 	if not IsValid(e) then
 		local best, bd = nil, 0.985
 		for _, x in ipairs(ents.FindInSphere(ply:GetPos(), 3000)) do

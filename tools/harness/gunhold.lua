@@ -1,6 +1,4 @@
 SysTime = SysTime or os.clock
--- Offline: cl_gunhold.lua (0.18.0): left-hand two-bone IK, notetrack weights, sling poses. GMod Matrix / Vector
--- mocked with plain 4x4 math.
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 local function near(a, b, eps) return math.abs(a - b) < (eps or 0.05) end
@@ -82,9 +80,7 @@ function MM:GetInverseTR()
 	for i = 1, 3 do m.r[i][4] = -(m.r[i][1] * t.x + m.r[i][2] * t.y + m.r[i][3] * t.z) end
 	return m
 end
--- (Matrix * Vector in GMod includes translation for points; our IK only multiplies pure rotations by vectors.)
 function LerpVector(t, a, b) return a + (b - a) * t end
--- (Angles stay opaque here: the hand turn is checked for running, not for its numbers.)
 function MM:SetAngles() end
 function MM:GetAngles() return {} end
 function LerpAngle(t, a, b) return b end
@@ -100,7 +96,6 @@ function CurTime() return 0 end
 function FrameNumber() return 100 end
 timer = { Create = function() end }
 
--- A host with a left arm: shoulder at origin, elbow 12 out along x and bent down, hand 11 further.
 local bones = {
 	{ name = "ValveBiped.Bip01_L_UpperArm", parent = -1, pos = Vector(0, 0, 0) },
 	{ name = "ValveBiped.Bip01_L_Forearm", parent = 0, pos = Vector(10, 0, -6) },
@@ -110,7 +105,7 @@ local bones = {
 }
 local mats = {}
 for i, b in ipairs(bones) do local m = Matrix() m:SetTranslation(b.pos) mats[i - 1] = m end
-local target = Vector(19, 6, -10) -- 5.4 from the clip's hand: inside IK_NEAR, full IK
+local target = Vector(19, 6, -10)
 local cb
 local host = {
 	GetModel = function() return "host" end,
@@ -159,13 +154,11 @@ check(near(Bq:Distance(C), lenB0), "forearm length kept")
 check(Bq.z < 0, "elbow keeps bending the same way (down)")
 check(near((mats[3]:GetTranslation() - C):Length(), fingerOff0:Length()), "fingers follow the hand")
 check(mats[4]:GetTranslation():Distance(Bq) < 20, "forearm helper bone follows the forearm")
--- Clip hand far from the grip: no IK.
 for i, b in ipairs(bones) do local m = Matrix() m:SetTranslation(b.pos) mats[i - 1] = m end
 TIF.Body.GunInfo = function() return { gripL = Vector(60, 40, 30), grip = Vector(), inv = Matrix() } end
 cb(host)
 check(mats[2]:GetTranslation():Distance(bones[3].pos) < 0.001, "far grip (clip hand elsewhere): untouched")
 
--- Notetrack weights
 local clip = { tags = { { "MoveEvent", 0.1, 0.1, { MoveEvent = "ik_out_start_left_hand" } },
 	{ "MoveEvent", 0.2, 0.2, { MoveEvent = "ik_out_end_left_hand" } },
 	{ "MoveEvent", 0.7, 0.7, { MoveEvent = "ik_in_start_left_hand" } },
@@ -177,13 +170,11 @@ check(near(GH.ClipIK(clip, 0.75), 0.5), "coming back: half")
 check(GH.ClipIK(clip, 0.9) == 1, "back on the gun")
 check(GH.ClipIK({ tags = {} }, 0.5) == 1, "clip without notetracks: on")
 check(GH.ClipIK(nil, nil) == 1, "no clip: on")
--- Swing rotation helper (kept for the IK).
 do
 	local a, b = Vector(1, 0, 0), Vector(0.6, 0.8, 0)
 	local r = GH.RotBetween(a, b) * a
 	check(near(r.x, 0.6, 0.001) and near(r.y, 0.8, 0.001) and near(r.z, 0, 0.001), "rotation maps one direction onto another")
 end
--- Finger pose: local rotation becomes the pose's, length kept, children follow.
 do
 	local fb = {
 		{ name = "ValveBiped.Bip01_L_Hand", parent = -1, pos = Vector(0, 0, 0) },
@@ -199,7 +190,6 @@ do
 		GetBoneMatrix = function(_, i) return fm[i] end,
 		SetBoneMatrix = function(_, i, m) fm[i] = m end,
 	}
-	-- 90 degrees about z for both finger bones (row-major 3x3)
 	local R = { 0, -1, 0, 1, 0, 0, 0, 0, 1 }
 	GH.ApplyFingers(fe, { ["ValveBiped.Bip01_L_Finger1"] = R, ["ValveBiped.Bip01_L_Finger11"] = R })
 	local f1, f11 = fm[1]:GetTranslation(), fm[2]:GetTranslation()

@@ -1,4 +1,3 @@
--- Offline (0.37.0): GTA car classes resolve to an installed MW car; MW / other classes pass through.
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 local stored = { tif_mw_ram1500 = {}, tif_mw_hilux = {}, gtav_insurgent = {} }

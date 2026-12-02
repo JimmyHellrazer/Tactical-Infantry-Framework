@@ -1,5 +1,3 @@
--- Offline (0.38.4): CQB flashes are a chance per room; the entry waits for the bang; the grenade is kept in the
--- room (tif_grenade tifForce); knockdown ragdolls start from the action pose and go loose.
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 local V = {}
@@ -11,7 +9,6 @@ V.__mul = function(a, b) if type(a) == "number" then a, b = b, a end return Vect
 function V:Dot(o) return self.x * o.x + self.y * o.y + self.z * o.z end
 function IsValid(x) return x ~= nil and x ~= false and not (type(x) == "table" and x.removed) end
 
--- flash_waiting from sv_clear
 local src = io.open(ROOT .. "tif/building/sv_clear.lua"):read("*a")
 local fw = src:match("(local function flash_waiting%(cq, now%).-\nend\n)")
 check(fw ~= nil, "flash_waiting found")
@@ -33,7 +30,6 @@ check(src:find('math.random() > cvFlashChance:GetFloat()', 1, true) ~= nil, "a c
 check(src:find("cq.flashed, cq.flashWait = nil, nil", 1, true) ~= nil, "a fresh roll for every room")
 check(src:find('GR.Throw(m, target, src, "flash", { force = force })', 1, true) ~= nil, "the flash is thrown with its room")
 
--- tif_grenade guide: kept in the room
 local gsrc = io.open(ROOT .. "entities/tif_grenade.lua"):read("*a")
 local guide = gsrc:match("(local IN_ROOM = .-\n\tfunction ENT:Think%(%).-\n\tend\n)")
 check(guide ~= nil, "grenade guide found")
@@ -69,7 +65,6 @@ n3.tifFuseAt = 1
 n3:Think()
 check(n3.flashedAt and n3.flashedAt.x == 150, "already in the room: goes off where it lies")
 
--- knockdown / no-clip ragdolls
 local ssrc = io.open(ROOT .. "entities/tif_soldier.lua"):read("*a")
 check(ssrc:find("local act = not boneVel and self.tifAct", 1, true) ~= nil, "ragdoll posed from the action he was in")
 check(ssrc:find("phys:AddAngleVelocity(VectorRand() * 160)", 1, true) ~= nil, "limbs get their own motion (no rigid plank)")

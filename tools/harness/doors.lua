@@ -1,5 +1,3 @@
--- 2026-11-21: soldiers open doors in their way when the MW19 door clip can't play (crouched, mid clip, at an angle);
--- NPC physics bumps don't damage doors (compat/sv_doors.lua, destructible-door mods).
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 local V = {}
@@ -51,18 +49,15 @@ local function soldier(pos, vel, crouch)
 	return s
 end
 
--- crouched, walking into a closed door 40 ahead: no clip for that: it's opened
 local d1 = door(Vector(40, 0, 0))
 doors = { d1 }
 local s1 = soldier(Vector(0, 0, 0), 60, true)
 D.Check(s1, {}, 1)
 check(d1.fired[1] == "OpenAwayFrom", "crouched into a door: opened as he gets to it")
--- still 90 away: not yet
 local d2 = door(Vector(90, 0, 0))
 doors = { d2 }
 D.Check(soldier(Vector(0, 0, 0), 60, true), {}, 2)
 check(#d2.fired == 0, "90 away: not yet")
--- mid another clip: opened too
 local d3 = door(Vector(30, 0, 0))
 doors = { d3 }
 local s3 = soldier(Vector(0, 0, 0), 100, false)
@@ -70,7 +65,6 @@ s3.tifAct = { name = "mwt_start" }
 D.Check(s3, {}, 3)
 check(d3.fired[1] == "OpenAwayFrom", "mid a start clip: opened")
 
--- the bump compat
 local h = hooks["EntityTakeDamage:tif_door_bump"]
 local function dmg(t, att) return { GetDamageType = function() return t end, GetAttacker = function() return att end, GetInflictor = function() return nil end } end
 local npc = soldier(Vector(0, 0, 0), 0)

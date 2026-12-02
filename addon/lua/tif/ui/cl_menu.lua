@@ -1,81 +1,249 @@
 local TIF = TIF
-local frame
 
-local ORDERS = {
-	{ "Follow me", "tif_order follow" },
-	{ "Hold at crosshair", "tif_order hold" },
-	{ "Advance to crosshair", "tif_order advance" },
-	{ "Regroup on me", "tif_order regroup" },
-	{ "Free (fight on own)", "tif_order free" },
-	{ "Clear building at crosshair", "tif_order clear" },
+local MAT_DIR = "tif/radial/"
+local TEX = 512
+local R_OUT, R_IN = 240, 104
+local R_ITEMS = 172
+local ICON = 54
+local DOT = 44
+
+local COL_BASE = Color(0, 0, 0)
+local COL_HOVER = Color(255, 255, 255)
+local COL_TEXT = Color(255, 255, 255)
+local COL_DIM = Color(170, 170, 170)
+local COL_DARK = Color(0, 0, 0)
+
+local MENUS = {
+	main = {
+		title = "SQUAD",
+		items = {
+			{ name = "Follow", label = "Follow me", icon = "follow", cmd = "tif_order follow" },
+			{ name = "Hold", label = "Hold", hint = "at your crosshair", icon = "hold", cmd = "tif_order hold" },
+			{ name = "Advance", label = "Advance", hint = "to your crosshair", icon = "advance", cmd = "tif_order advance" },
+			{ name = "Regroup", label = "Regroup", hint = "close in on you", icon = "regroup", cmd = "tif_order regroup" },
+			{ name = "Clear", label = "Clear building", hint = "at your crosshair", icon = "clear", cmd = "tif_order clear" },
+			{ name = "Free", label = "Free", hint = "act on their own", icon = "free", cmd = "tif_order free" },
+			{ name = "Formation", label = "Formation", icon = "formation", sub = "formation" },
+			{ name = "Squad", label = "Squad", icon = "squad", sub = "squad" },
+		},
+	},
+	formation = {
+		title = "FORMATION",
+		items = {
+			{ name = "Wedge", label = "Wedge", icon = "wedge", cmd = "tif_formation wedge" },
+			{ name = "Column", label = "Column", icon = "column", cmd = "tif_formation column" },
+			{ name = "Line", label = "Line", icon = "line", cmd = "tif_formation line" },
+			{ name = "File", label = "File", icon = "file", cmd = "tif_formation file" },
+		},
+	},
+	squad = {
+		title = "SQUAD",
+		items = {
+			{ name = "Take command", label = "Take command", hint = "nearby allies join you", icon = "command", cmd = "tif_follow" },
+			{ name = "Dismiss", label = "Dismiss", hint = "squad holds here", icon = "dismiss", cmd = "tif_dismiss" },
+		},
+	},
 }
-local FORMS = { "wedge", "column", "line", "file" }
-local SQUAD = {
-	{ "Take command (nearby allies)", "tif_follow" },
-	{ "Dismiss squad", "tif_dismiss" },
-}
 
-local function button(parent, label, cmd, close)
-	local b = vgui.Create("DButton", parent)
-	b:Dock(TOP)
-	b:DockMargin(0, 0, 0, 3)
-	b:SetTall(26)
-	b:SetText(label)
-	b.DoClick = function()
-		LocalPlayer():ConCommand(cmd)
-		surface.PlaySound("buttons/lightswitch2.wav")
+surface.CreateFont("tif_radial_title", { font = "Roboto", size = 24, weight = 800, antialias = true })
+surface.CreateFont("tif_radial_hint", { font = "Roboto", size = 15, weight = 500, antialias = true })
+surface.CreateFont("tif_radial_item", { font = "Roboto", size = 15, weight = 700, antialias = true })
 
-		if close and IsValid(frame) then
-			frame:Close()
+local mats = {}
+local function mat(name)
+	local m = mats[name]
+	if not m then
+		m = Material(MAT_DIR .. name .. ".png", "smooth mips")
+		mats[name] = m
+	end
+
+	return m
+end
+
+local function tex(name, x, y, size, rot, col, alpha)
+	surface.SetMaterial(mat(name))
+	surface.SetDrawColor(col.r, col.g, col.b, alpha)
+	surface.DrawTexturedRectRotated(x, y, size, size, rot or 0)
+end
+
+local function mix(a, b, t)
+	return Color(Lerp(t, a.r, b.r), Lerp(t, a.g, b.g), Lerp(t, a.b, b.b))
+end
+
+local panel
+
+local function close()
+	if IsValid(panel) then
+		panel:Remove()
+	end
+
+	panel = nil
+end
+
+local function show(self, key)
+	self.menu = MENUS[key]
+	self.key = key
+	self.glow = {}
+	self.hover = nil
+	self.shownAt = SysTime()
+	input.SetCursorPos(ScrW() * 0.5, ScrH() * 0.5)
+end
+
+local function hovered(self)
+	local mx, my = input.GetCursorPos()
+	local dx, dy = mx - ScrW() * 0.5, my - ScrH() * 0.5
+	local dist = math.sqrt(dx * dx + dy * dy)
+	if dist < (R_IN - 10) * self.scale then return nil end
+
+	local n = #self.menu.items
+	local step = 360 / n
+	local ang = math.deg(math.atan2(dx, -dy)) % 360
+	return math.floor((ang + step * 0.5) / step) % n + 1
+end
+
+local function back(self)
+	if self.key ~= "main" then
+		surface.PlaySound("tif/ui/radial_back.wav")
+		show(self, "main")
+	else
+		close()
+	end
+end
+
+local function choose(self, index)
+	local item = index and self.menu.items[index]
+	if not item then
+		back(self)
+		return
+	end
+
+	surface.PlaySound("tif/ui/radial_select.wav")
+
+	if item.sub then
+		self.hold = false
+		show(self, item.sub)
+		return
+	end
+
+	LocalPlayer():ConCommand(item.cmd)
+	close()
+end
+
+local function paint(self, w, h)
+	local cx, cy = w * 0.5, h * 0.5
+	local t = math.Clamp((SysTime() - self.shownAt) / 0.12, 0, 1)
+	local ease = 1 - (1 - t) * (1 - t)
+	local size = math.Clamp(h * 0.46, 380, 560)
+	self.scale = size / TEX
+	local draw_size = size * (0.92 + 0.08 * ease)
+	local k = draw_size / TEX
+	local a = ease
+
+	local items = self.menu.items
+	local n = #items
+	local step = 360 / n
+	local hover = hovered(self)
+
+	if hover ~= self.hover then
+		self.hover = hover
+		if hover then
+			surface.PlaySound("tif/ui/radial_hover.wav")
 		end
 	end
 
-	return b
+	tex("ring" .. n, cx, cy, draw_size, 0, COL_BASE, 200 * a)
+
+	local ft = FrameTime()
+	for i = 1, n do
+		local g = math.Approach(self.glow[i] or 0, i == hover and 1 or 0, ft * 10)
+		self.glow[i] = g
+
+		if g > 0 then
+			tex("wedge" .. n, cx, cy, draw_size, -(i - 1) * step, COL_HOVER, 235 * g * a)
+		end
+	end
+
+	tex("center", cx, cy, draw_size, 0, COL_BASE, 200 * a)
+
+	for i = 1, n do
+		local item = items[i]
+		local g = self.glow[i] or 0
+		local ang = math.rad(-90 + (i - 1) * step)
+		local x, y = cx + math.cos(ang) * R_ITEMS * k, cy + math.sin(ang) * R_ITEMS * k
+		local col = mix(COL_TEXT, COL_DARK, g)
+		local s = ICON * k
+
+		tex("icon_" .. item.icon, x, y - 9 * k, s, 0, col, 255 * a)
+		draw.SimpleText(item.name, "tif_radial_item", x, y + 26 * k, ColorAlpha(col, 255 * a), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+	end
+
+	local item = hover and items[hover]
+	if item then
+		draw.SimpleText(item.label, "tif_radial_title", cx, cy - (item.hint and 9 or 0), ColorAlpha(COL_TEXT, 255 * a), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+
+		if item.hint then
+			draw.SimpleText(item.hint, "tif_radial_hint", cx, cy + 14, ColorAlpha(COL_DIM, 255 * a), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		end
+	elseif self.key ~= "main" then
+		tex("icon_back", cx, cy - 10, 34 * k, 0, COL_DIM, 255 * a)
+		draw.SimpleText("Back", "tif_radial_hint", cx, cy + 20, ColorAlpha(COL_DIM, 255 * a), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+	else
+		draw.SimpleText(self.menu.title, "tif_radial_title", cx, cy - 9, ColorAlpha(COL_TEXT, 255 * a), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		draw.SimpleText(self.hold and "release to order" or "click to order", "tif_radial_hint", cx, cy + 14, ColorAlpha(COL_DIM, 255 * a), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+	end
+
+	local mx, my = input.GetCursorPos()
+	tex("center", mx, my, DOT * k, 0, color_white, 235 * a)
 end
 
-local function header(parent, text)
-	local l = vgui.Create("DLabel", parent)
-	l:Dock(TOP)
-	l:DockMargin(0, 6, 0, 2)
-	l:SetText(text)
-	l:SetFont("DermaDefaultBold")
-	l:SetTextColor(Color(230, 230, 230))
+local function open(hold)
+	close()
+
+	panel = vgui.Create("EditablePanel")
+	panel:SetSize(ScrW(), ScrH())
+	panel:SetPos(0, 0)
+	panel:MakePopup()
+	panel:SetKeyboardInputEnabled(false)
+	panel:SetCursor("blank")
+	panel.hold = hold
+	panel.scale = 1
+	panel.Paint = paint
+
+	panel.OnMousePressed = function(self, code)
+		if code == MOUSE_LEFT then
+			choose(self, hovered(self))
+		elseif code == MOUSE_RIGHT then
+			back(self)
+		end
+	end
+
+	panel.Think = function(self)
+		local ply = LocalPlayer()
+		if not IsValid(ply) or not ply:Alive() or gui.IsGameUIVisible() then
+			close()
+		end
+	end
+
+	show(panel, "main")
 end
 
-local function open(holdMode)
-	if IsValid(frame) then
-		frame:Remove()
-	end
+local function release()
+	if not IsValid(panel) or not panel.hold then return end
 
-	frame = vgui.Create("DFrame")
-	frame:SetTitle("Squad orders")
-	frame:SetSize(240, 460)
-	frame:SetPos(ScrW() * 0.5 + 60, ScrH() * 0.5 - 230)
-	frame:MakePopup()
-	frame:SetKeyboardInputEnabled(false)
-	frame.tifHold = holdMode
-
-	header(frame, "Orders")
-
-	for _, o in ipairs(ORDERS) do
-		button(frame, o[1], o[2], not holdMode)
-	end
-
-	header(frame, "Formation")
-
-	for _, f in ipairs(FORMS) do
-		button(frame, f:sub(1, 1):upper() .. f:sub(2), "tif_formation " .. f, not holdMode)
-	end
-
-	header(frame, "Squad")
-
-	for _, s in ipairs(SQUAD) do
-		button(frame, s[1], s[2], not holdMode)
+	local index = hovered(panel)
+	if index then
+		choose(panel, index)
+	else
+		close()
 	end
 end
 
-concommand.Add("tif_menu", function() open(false) end, nil, "Open the squad order menu")
-
+concommand.Add("tif_menu", function()
+	if IsValid(panel) then
+		close()
+	else
+		open(false)
+	end
+end, nil, "Open the squad order wheel")
 concommand.Add("+tif_menu", function() open(true) end)
-
-concommand.Add("-tif_menu", function() if IsValid(frame) then frame:Close() end end)
+concommand.Add("-tif_menu", release)

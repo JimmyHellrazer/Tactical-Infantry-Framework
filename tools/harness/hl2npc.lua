@@ -1,6 +1,5 @@
 isfunction = isfunction or function(f) return type(f) == "function" end
 timer = timer or { Create = function() end, Simple = function() end, Remove = function() end }
--- Offline (0.38.15): HL2 / addon NPCs get a side (core/sh_factions.lua) and NPC <-> soldier relationships (compat/sv_hl2npc.lua).
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 SERVER, CLIENT = true, false
@@ -75,12 +74,10 @@ check(TIF.Relation(mil, tagged) == TIF.REL_ALLY, "a militia-tagged NPC is the mi
 check(TIF.IsLiveCombatant(combine) and TIF.IsLiveCombatant(zombie) and not TIF.IsLiveCombatant(passive), "combatants: sided NPCs only")
 local dead = npc("npc_combine_s", CLASS_COMBINE, { hp = 0 })
 check(not TIF.IsLiveCombatant(dead), "a dead NPC isn't")
--- the players' faction changes: rebels follow (cache cleared by TIF.NPCRefresh)
 cv.tif_player_faction = "militia"
 check(TIF.FactionOf(rebel) == "militia", "rebels follow tif_player_faction")
 cv.tif_player_faction = "pmc"
 
--- sync: NPC -> soldier relationships
 local function bot(class, o)
 	o = o or {}
 	local e = { class = class, hp = o.hp or 100 }
@@ -93,7 +90,6 @@ local function bot(class, o)
 	function e:GetNW2String(k, d) if k == "tif_faction" and o.tag then return o.tag end return d end
 	return e
 end
--- 2026-11-25: horde_zombies' hz_zombie (a NextBot tagged tif_faction = hl2_monster)
 local hz = bot("hz_zombie", { tag = "hl2_monster" })
 local civBot = bot("tif_civilian")
 civBot.TIFCivilian = true
@@ -126,20 +122,17 @@ local add0 = combine.AddEntityRelationship
 combine.AddEntityRelationship = function(s, t, d) calls = calls + 1 add0(s, t, d) end
 timers.tif_hl2npc_sync()
 check(calls == 0, "set once per pair, not every second")
--- switched off: neutral again, and not combatants
 cv.tif_hl2_npcs = "0"
 check(pcall(cbs.tif_hl2_npcs, nil, "1", "0"), "switching off: no error on the NextBots")
 check(combine.rel[pmc] == D_NU, "tif_hl2_npcs 0: NPCs back to neutral")
 check(not TIF.IsLiveCombatant(combine), "tif_hl2_npcs 0: not combatants")
 cv.tif_hl2_npcs = "1"
--- perception scans them
 local src = io.open(ROOT .. "tif/npc/sv_perception.lua"):read("*a")
 check(src:find("local e = npcs[i] if IsValid(e) then consider(e)", 1, true) ~= nil, "perception considers NPCs")
--- 2026-11-25: old faction ids as aliases (militia -> insurgents, pmc -> usmc)
 do
 	TIF.Factions.insurgents = { side = "enemy" } if TIF.ClearRelationCache then TIF.ClearRelationCache() end
 	TIF.Factions.usmc = { side = "ally" } if TIF.ClearRelationCache then TIF.ClearRelationCache() end
-	TIF.Factions.chechen = { side = "enemy", allies = { militia = true } }   -- a content pack naming the old id
+	TIF.Factions.chechen = { side = "enemy", allies = { militia = true } }
 	if TIF.ClearRelationCache then TIF.ClearRelationCache() end
 	TIF.Factions.contractors = { side = "ally", allies = { pmc = true } } if TIF.ClearRelationCache then TIF.ClearRelationCache() end
 	TIF.FactionAlias = { militia = "insurgents", pmc = "usmc" }

@@ -1,5 +1,3 @@
--- Client half of tif_bench: collects frame time and animation stats while the benchmark runs.
-
 local TIF = TIF
 
 local col

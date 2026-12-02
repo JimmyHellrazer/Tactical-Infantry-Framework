@@ -1,7 +1,3 @@
--- TIF dev / test commands (local dev addon, not shipped). Need the listen host, server console or a superadmin.
---   tif_give, tif_reveal, tif_forget, tif_noise, tif_doors, tif_cover_scan, tif_suppress, tif_prone, tif_cover_test,
---   tif_cover_course, tif_info, tif_aimwhy, tif_shield_test
-
 local TIF = TIF
 
 local function dev(name, fn, help)
@@ -57,8 +53,6 @@ dev("tif_noise", function(ply)
 	TIF.Log("Gunshot sound emitted at ", tostring(pos))
 end, "A gunshot sound at your crosshair, as if you fired there")
 
--- Phase 5: buildings -------------------------------------------------------------
-
 dev("tif_doors", function(ply, args)
 	if not IsValid(ply) then return end
 	local pos = ply:GetEyeTrace().HitPos
@@ -76,8 +70,6 @@ dev("tif_doors", function(ply, args)
 		room and ("Crosshair room: " .. #room.areas .. " nav areas") or "Crosshair is outdoors"))
 end, "tif_doors [radius]: find doorways near your crosshair and draw them for 60 s (tif_debug 1)")
 
--- Phase 2 ----------------------------------------------------------------------
-
 local function looked_soldiers(ply, coneDeg)
 	local out = {}
 	local eye, aim = ply:EyePos(), ply:GetAimVector()
@@ -94,12 +86,10 @@ end
 
 dev("tif_cover_scan", function(ply, args)
 	if not IsValid(ply) then return end
-	-- Aiming at a wall puts the crosshair on its surface: step back off it and drop to the floor.
 	local et = ply:GetEyeTrace()
 	local center = et.HitPos + et.HitNormal * 32
 	local down = util.TraceLine({ start = center + Vector(0, 0, 8), endpos = center - Vector(0, 0, 200), mask = MASK_SOLID_BRUSHONLY })
 	if down.Hit then center = down.HitPos end
-	-- A throwaway "soldier" stand-in so scoring has an archetype and a position.
 	local probe = { tifArch = TIF.Archetype(args[1]), GetPos = function() return center end }
 	setmetatable(probe, { __index = function(_, k) return nil end })
 	local best, stats = TIF.Cover.Find(probe, ply:GetPos(), { center = center, radius = tonumber(args[2]) or 600 })
@@ -146,7 +136,6 @@ dev("tif_cover_test", function(ply, args)
 	TIF.Log("Spawned ", #spawned, " soldier(s) that know where you are. Watch them pick and use cover.")
 end, "tif_cover_test [faction] [count] [archetype]: spawn soldiers at your crosshair that already know where you are")
 
--- A fair low-cover test: a row of waist-high props between you and freshly spawned soldiers.
 local COURSE_PROPS = {
 	"models/props_c17/concrete_barrier001a.mdl",
 	"models/props_junk/wood_crate001a.mdl",
@@ -181,7 +170,6 @@ dev("tif_cover_course", function(ply, args)
 	end
 	undo.SetPlayer(ply)
 	undo.Finish()
-	-- Spawn tightly, well behind the props, so the props are actually between them and you.
 	local spawned = TIF.SpawnSoldiers(ply, args[1] or "militia", tonumber(args[2]) or 2, "rifleman",
 		base + fwd * soldierDist, "me", { radius = 110 })
 	timer.Simple(0.5, function()
@@ -209,13 +197,10 @@ dev("tif_info", function(ply)
 	end
 end, "Print what the soldier you're looking at knows")
 
--- Why he aims where he does (0.35.3, user: soldiers aiming high). Server side here, the client's leg / upper-body
--- clips and spine bend from tif_aimwhy_cl (cl_debug). Both append to data/tif/reports/aimwhy.txt.
 dev("tif_aimwhy", function(ply)
 	if not IsValid(ply) then return end
 	local npc = ply:GetEyeTrace().Entity
 	if not (IsValid(npc) and npc.TIFSoldier) then
-		-- nearest soldier to the crosshair
 		local best, bd = nil, 0.97
 		local ep, ad = ply:EyePos(), ply:GetAimVector()
 		for _, e in ipairs(ents.GetAll()) do
@@ -255,8 +240,6 @@ dev("tif_aimwhy", function(ply)
 	ply:ConCommand("tif_aimwhy_cl " .. npc:EntIndex())
 end, "Why the soldier you look at aims where he does (writes data/tif/reports/aimwhy.txt)")
 
--- (0.38.20) Human shield on demand: the soldier you look at (else the nearest to your crosshair) takes the nearest
--- civilian hostage (TIF.Shield.Start: the civilian is put on the grab's start spot). "held": already holding.
 dev("tif_shield_test", function(ply, args)
 	if not (IsValid(ply) and TIF.Shield and TIF.Civ) then return end
 	local at = crosshair(ply)
@@ -276,7 +259,6 @@ dev("tif_shield_test", function(ply, args)
 		if d and (not cd or d < cd) then civ, cd = c, d end
 	end
 	if not civ then TIF.Log("tif_shield_test: no civilian (spawn one: tif_civilian)") return end
-	-- (0.38.28) "ch": Clean House's held-in-front variant
 	local sc = TIF.Shield.Start(npc, civ, { held = args[1] == "held", variant = args[1] == "ch" and "ch" or nil })
 	TIF.Log(sc and ("tif_shield_test: soldier " .. npc:EntIndex() .. " holds civilian " .. civ:EntIndex())
 		or "tif_shield_test: couldn't start (busy soldier, or the clips missing on this body)")

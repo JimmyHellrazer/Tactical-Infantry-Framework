@@ -1,14 +1,7 @@
--- Client half: dumps the built gun (its world model and every attachment's third-person model) as one mesh in
--- the frame of the world model's right-hand bone, so the baked gun's origin is the grip, the way TIF places guns.
--- Magazine parts (attachments based on att_magazine, and gun geometry on mag bones) go on a second bone,
--- tif_mag, so reloads can move the mag.
 local GB = TIF_GUNBAKE
 local OUT = "tif_gunbake"
 
--- Fewest triangles worth keeping before the offline decimate (it takes the coarsest LOD above these).
 local MIN_TRIS = { gun = 3000, mag = 150, part = 250 }
--- Gun bones whose geometry belongs to the magazine (rockets and belt boxes too). Numbered mag bones only:
--- j_magrel (mag release) and j_magnifier_lever are part of the gun.
 local MAG_BONE = { "^j_mag%d", "^tag_clip", "^j_rocket", "^j_belt", "^j_ammobox", "^j_box" }
 
 local function is_mag_bone(name)
@@ -48,7 +41,6 @@ local function count_tris(meshes)
 	return n
 end
 
--- The coarsest LOD that still has minTris (LOD 0 if none has).
 local function pick_lod(model, mask, minTris)
 	local best, bind, lod, tris, tris0, last
 	for l = 0, 7 do
@@ -75,7 +67,6 @@ end
 local function vec_json(v) return { v.x, v.y, v.z } end
 local function ang_json(a) return { a.p, a.y, a.r } end
 
--- One model's triangles into lines (SMD triangle blocks), in the frame `inv`.
 local function dump_model(ent, part, inv, lines, info)
 	local model = ent:GetModel()
 	local mask = body_mask(ent)
@@ -87,7 +78,6 @@ local function dump_model(ent, part, inv, lines, info)
 	if not meshes then info.error = "no meshes" return end
 	ent:InvalidateBoneCache()
 	ent:SetupBones()
-	-- Skinning matrices: bone world matrix * bind pose, then into the export frame.
 	local skin, rot, magOf = {}, {}, {}
 	for b = 0, ent:GetBoneCount() - 1 do
 		local bm = ent:GetBoneMatrix(b)
@@ -96,7 +86,6 @@ local function dump_model(ent, part, inv, lines, info)
 			local m = inv * bm * bp.matrix
 			skin[b], rot[b] = m, mat_rot(m)
 		end
-		-- A gun bone is a mag bone if it or a parent is named like one.
 		local p, isMag, guard = b, false, 0
 		while p and p >= 0 and guard < 64 do
 			if is_mag_bone(ent:GetBoneName(p)) then isMag = true break end
@@ -105,7 +94,6 @@ local function dump_model(ent, part, inv, lines, info)
 		end
 		magOf[b] = isMag
 	end
-	-- Materials: the model's own list with this entity's submaterial overrides (MW camos, blueprint finishes).
 	local mats, sub = ent:GetMaterials() or {}, {}
 	for i, m in ipairs(mats) do
 		local s = ent:GetSubMaterial(i - 1)
@@ -121,7 +109,6 @@ local function dump_model(ent, part, inv, lines, info)
 			local block = { mat }
 			local onMag = part.role == "mag"
 			if not onMag and part.role == "gun" then
-				-- Whole triangle follows its first vertex's heaviest bone.
 				local v = tv[i]
 				local hb, hw = nil, -1
 				for _, wt in ipairs(v.weights or {}) do
@@ -182,7 +169,6 @@ local function export(id, w)
 	if not e then return "not in this client's roster" end
 	if not IsValid(w) then return "weapon not valid on the client" end
 	if not w.GetAllAttachmentsInUse then return "not an MW base weapon" end
-	-- What the preset asked for that the gun doesn't have (bad key, blocked by another part, conversion).
 	local missing, have = {}, {}
 	for _, a in ipairs(e.atts) do
 		local check = (e.swaps and e.swaps[a]) or a
@@ -191,7 +177,6 @@ local function export(id, w)
 	for slot, att in pairs(w:GetAllAttachmentsInUse()) do have[#have + 1] = { slot = slot, cls = att.ClassName } end
 	table.sort(have, function(a, b) return a.slot < b.slot end)
 
-	-- The world model as it's drawn when held: its sling offset applied (cl_worldmodel_render).
 	local off = w.WorldModelOffsets
 	local ob = off and w:LookupBone(off.Bone)
 	if ob and ob > 0 then
@@ -242,9 +227,6 @@ local function export(id, w)
 	return nil, total, mag, missing
 end
 
--- Sounds only: the built gun's fire sound (suppressor / calibre conversions applied by the MW base), its reverb
--- tails, and its reload foley with times as a share of the reload. Event callbacks are run against a stand-in
--- that records DoSound and ignores everything else.
 local function reload_events(anim)
 	if not istable(anim) or not istable(anim.Events) then return nil end
 	local len = tonumber(anim.Length) or 0

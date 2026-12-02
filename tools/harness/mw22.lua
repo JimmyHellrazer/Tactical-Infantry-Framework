@@ -1,5 +1,3 @@
--- Offline: MW22 additions (TIF 0.20.0) against the real generated clip table: grenade dodges, CQB breach / slice
--- helpers (sv_clear.lua), cover lean spot and shuffle plan data.
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 local V = {}
@@ -59,7 +57,6 @@ local function soldier(pos, yaw)
 	return s
 end
 
--- Grenade dodges: the chosen clip travels away from the grenade.
 local function travel(name) local c = clips[name] return math.deg(math.atan2(c.move[2], c.move[1])) end
 for _, g in ipairs({ { Vector(200, 0, 0), "in front" }, { Vector(0, 200, 0), "on the left" }, { Vector(0, -200, 0), "on the right" },
 	{ Vector(-200, 0, 0), "behind" } }) do
@@ -78,7 +75,6 @@ do
 	check(not R.Dodge(s, Vector(80, 0, 0), 10), "one reaction at a time")
 end
 
--- CQB helpers (sv_clear.lua), loaded from the file.
 local src = io.open(ROOT .. "tif/building/sv_clear.lua"):read("*a")
 local block = src:match("(local function cclip.-\nlocal function anyone_sees_enemy)")
 assert(block, "cqb helper block")
@@ -86,18 +82,14 @@ block = block:gsub("\nlocal function anyone_sees_enemy$", "")
 local env = setmetatable({ TIF = TIF, CQB = {}, CreateConVar = function() return { GetInt = function() return 1 end } end, BLD = { Closed = function() return true end } }, { __index = _G })
 local fn = assert(load(block .. "\nreturn lr_variant, aim_travel, breach_plan, corner_look, door_flash", "cqb", "t", env))
 local lr_variant, aim_travel, breach_plan, corner_look, door_flash = fn()
--- 0.35.2: the door flash clip that turns him least, aimed so its throw heads at the target.
 do
 	check(clips.mwdr_l_flash and clips.mwdr_r_flash, "door flash clips built")
 	local m = soldier(Vector(), 0)
 	m.tifHomeHost = "mw_male"
-	-- target straight ahead: l's throw is ~forward (15 deg off), r's sideways (106)
 	local n, y, hand, u = door_flash(m, 0)
 	check(n == "mwdr_l_flash" and math.abs(y + 15) < 1 and u > 0.3 and u < 0.45, "door flash ahead: the left clip, turned " .. tostring(y))
-	-- target to his right (-90): r's throw goes right, almost no turn
 	n, y = door_flash(m, -90)
 	check(n == "mwdr_r_flash" and math.abs(math.AngleDifference(y, 16)) < 1, "door flash to the right: the right clip (" .. tostring(n) .. ", " .. tostring(y) .. ")")
-	-- release spot: the hand, rotated with the body, ends toward the throw
 	local k = env.CQB.DOOR_FLASH.mwdr_r_flash
 	local r = math.rad(16)
 	local fx, fy = math.cos(r), math.sin(r)
@@ -109,7 +101,6 @@ local m = { tifHomeHost = "mw_male" }
 local n1 = lr_variant(m, "mwq_br_%s_1st_open", true)
 local n2 = lr_variant(m, "mwq_br_%s_1st_open", false)
 check(n1 ~= n2 and clips[n1].move[3] > 0 and clips[n2].move[3] < 0, "breach: left-side man turns left into the room (" .. n1 .. "), right-side man right (" .. n2 .. ")")
--- A door facing +x (inward = +x), team stacked outside on both sides.
 local door = { center = Vector(0, 0, 0), stair = false }
 local cq = { door = door, inward = Vector(1, 0, 0),
 	slots = { { pos = Vector(-30, 50, 0), side = 1 }, { pos = Vector(-30, -50, 0), side = -1 } } }
@@ -120,7 +111,6 @@ for _, method in ipairs({ "open", "kick" }) do
 	for i = 1, 2 do
 		local p = plan[i]
 		local c = clips[p.go]
-		-- Where the clip's travel heads from his spot with that facing: into the room (+x).
 		local r = math.rad(p.yaw)
 		local tx = c.move[1] * math.cos(r) - c.move[2] * math.sin(r)
 		check(tx > 10, method .. " man " .. i .. ": " .. p.go .. " carries him into the room (" .. string.format("%.0f", tx) .. ")")
@@ -128,10 +118,7 @@ for _, method in ipairs({ "open", "kick" }) do
 	end
 	check(plan[1].wait ~= nil, method .. ": first man has a waiting pose")
 end
--- 0.30.2: breach_plan is forward-declared before setup_door (it called a nil global: every closed door errored),
--- and the open-door entry has no slice clips any more (stack and cross).
 check(src:find("\nlocal breach_plan, pick_method\n", 1, true) ~= nil and src:find("local breach_plan", 1, true) < src:find("local function setup_door", 1, true), "breach_plan declared before setup_door uses it")
--- 0.38.17 variety: grenade breach and the no-door stack.
 for _, method in ipairs({ "grenade", "nodoor" }) do
 	local plan = breach_plan(cq, team, method)
 	check(plan and plan[1] and plan[2] and plan.method == method, "breach plan (" .. method .. ") for both men")
@@ -150,7 +137,6 @@ for _, method in ipairs({ "grenade", "nodoor" }) do
 		check(plan[2].moveU and plan[2].moveU > 0.3, "grenade: second man's set-off point known")
 	end
 end
--- pick_method: weighted, locked doors kicked, grenade only for those allowed to flash, off -> by hand
 do
 	local variety, isLocked, flashMode = true, false, 1
 	env.cvVariety = { GetBool = function() return variety end }
@@ -168,7 +154,6 @@ do
 	local seen = {}
 	for _ = 1, 400 do seen[pm(cqp, door)] = true end
 	check(seen.open and seen.kick and seen.grenade, "pick_method: all three methods come up")
-	-- (cvFlash is local to the block, fixed at 1 here: an HL2-grenade faction stands in for "not allowed to flash")
 	env.TIF.GrenadeMW.HL2 = function() return true end
 	seen = {}
 	for _ = 1, 400 do seen[pm(cqp, door)] = true end
@@ -180,7 +165,6 @@ do
 	env.TIF.Relation = rel0
 end
 check(src:find('breach_plan(cq, cq.team, "nodoor")', 1, true) ~= nil, "open doorways can get the no-door stack")
--- 0.38.19: sledgehammer breach. He faces the door, back from it so the swing lands on his side's handle edge.
 do
 	local blocked = false
 	env.util = { TraceHull = function() return { StartSolid = blocked } end }
@@ -194,7 +178,6 @@ do
 	check(p1 and p1.doorU > 0.25 and p1.doorU < 0.4, "hammer: door gives on sledge_vs_door (" .. tostring(p1 and p1.doorU) .. ")")
 	local H = env.CQB.HAMMER_HIT
 	if p1 and p1.stand then
-		-- his spot + the swing's reach (in his frame, turned by his yaw) = a point on the door, inside his own half
 		local r = math.rad(p1.yaw)
 		local hx = p1.stand.x + H[1] * math.cos(r) - H[2] * math.sin(r)
 		local hy = p1.stand.y + H[1] * math.sin(r) + H[2] * math.cos(r)
@@ -213,8 +196,6 @@ do
 	check(nfr == c.frames, "sledge prop: a pose for every clip frame (" .. nfr .. ")")
 	check(io.open(ROOT .. "../models/tif_mw/props/sledgehammer.mdl", "rb") ~= nil, "sledgehammer model built")
 end
--- 0.38.23: go clips aimed from where he stands, skipped into a wall; the team passes through itself; no flash after
--- a clip breach
 check(src:find("yawFn = function(npc)", 1, true) and src:find("clip_path_clear(npc, cclip(npc, b.go), yaw, cq)", 1, true), "go clips: aimed from his spot, path checked")
 local srcFlat = src:gsub("%s+", " ")
 check(srcFlat:find("for _, m in ipairs(team) do team_ghost(m, true) end", 1, true) and srcFlat:find("team_ghost(m, false)", 1, true), "entry team passes through itself, restored on release")
@@ -224,13 +205,11 @@ check(brain:find("local yaw = item.yawFn and item.yawFn(npc) or item.yaw", 1, tr
 check(src:find('m:SetNW2Bool("tif_sledge", sledge)', 1, true) and src:find('m:SetNW2Bool("tif_sledge", false)', 1, true), "sledge shown stowed while he has a hammer breach, cleared on release")
 check(src:find("grenade_breach(sq, cq, team[1], rel, now)", 1, true) ~= nil, "grenade breach throws on the first man's clip")
 check(src:find("slice_queue", 1, true) == nil, "no wide slice clips in the open-door entry")
--- The door swings on the clip's own door note (export 1's notetracks carried onto export 2's clips).
 local plan = breach_plan(cq, team, "open")
 check(math.abs(plan[1].doorU - 0.35) > 0.001, "open breach: door moment from the clip's door_open note (" .. string.format("%.2f", plan[1].doorU) .. ")")
 local look = corner_look(door, Vector(60, 150, 0))
 check(look.y > 150 and look.x > 60, "on the way in he looks past his point into his corner")
 
--- 0.35.1: the stack waits for every man, then settles a second; low ready on the stack except the point man.
 check(src:find("local enough = ready >= #team\n", 1, true) ~= nil and src:find("CQB.STACK_SETTLE", 1, true) ~= nil, "full stack + settle before going in")
 check(src:find("lowReady = i ~= 1", 1, true) ~= nil, "stack low ready for all but the point man")
 do
@@ -250,17 +229,14 @@ do
 	local a, b = man(Vector(0, 0, 0), 0), man(Vector(-40, 0, 0), 0)
 	local sq = { members = { a, b } }
 	a.tifSquad, b.tifSquad = sq, sq
-	-- On the stack: number two down, point man up.
 	a.tifCQB, b.tifCQB = { lowReady = false }, { lowReady = true }
 	check(not run(a, 0, 2), "point man stays at the ready on the stack")
 	check(run(b, 0, 2), "number two holds low ready on the stack")
-	-- Moving in: up even with nothing seen for a long time; b has a up close in front of him (the point man).
 	a.tifCQB, b.tifCQB = { label = "entry 1" }, { label = "entry 2" }
 	check(not run(a, 10, 20), "moving in CQB: gun up though quiet")
 	check(run(b, 10, 11), "a mate across his muzzle: low ready")
 	a.pos = Vector(0, 120, 0)
 	check(not run(b, 11.1, 13), "mate clear: gun back up")
-	-- Outside CQB the quiet rule still lowers it.
 	local c = man(Vector(500, 0, 0), 0)
 	check(run(c, 0, 4), "out of CQB: quiet low ready as before")
 end

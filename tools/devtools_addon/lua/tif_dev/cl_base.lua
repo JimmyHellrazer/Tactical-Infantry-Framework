@@ -1,7 +1,3 @@
--- Base overlay (tif_debug 1): area ring and level, guard posts (red) and reserve spots
--- (orange) with facing lines, patrol routes (cyan), reinforcement point (purple), and the
--- base's last known enemy position (white cross).
-
 local LEVEL_COLORS = {
 	[-1] = Color(200, 200, 200), [0] = Color(80, 220, 120), [1] = Color(255, 200, 60), [2] = Color(255, 70, 60),
 }

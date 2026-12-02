@@ -1,5 +1,4 @@
 ﻿istable = istable or function(v) return type(v) == "table" end
--- Offline run of tactics/sv_trans_mw.lua + sv_search_mw.lua with real clip data, mock path and box world.
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 
@@ -20,7 +19,6 @@ local rnd = 0.9
 math.random = function(a, b) if a then return a end return rnd end
 MASK_SOLID = 1
 
--- box world (as in smart.lua)
 local function ent(t)
 	t.IsNPC = function() return t.npc == true end
 	t.IsNextBot = function() return t.npc == true end
@@ -89,7 +87,6 @@ for _, f in ipairs({ "tif/tactics/sv_trans_mw.lua", "tif/tactics/sv_search_mw.lu
 end
 local T, S, AW = TIF.TransMW, TIF.SearchMW, TIF.AWARE
 local function last() return played[#played] end
--- (after trans.lua's header: box world, real clips) 0.38.7: civilian animation choices in entities/tif_civilian.lua.
 function V:GetNormalized() local l = self:Length() return l > 0 and Vector(self.x / l, self.y / l, self.z / l) or Vector(0, 0, 0) end
 function V:LengthSqr() return self.x ^ 2 + self.y ^ 2 + self.z ^ 2 end
 function V:Dot(o) return self.x * o.x + self.y * o.y + self.z * o.z end
@@ -104,11 +101,9 @@ IsValid = function(x) return x ~= nil and x ~= false and not (type(x) == "table"
 local humans = {}
 player = { GetHumans = function() return humans end }
 hook = { Run = function() end }
--- hull trace: a line at mid height (enough for the box world)
 util.TraceHull = function(t)
 	return util.TraceLine({ start = t.start + Vector(0, 0, 20), endpos = t.endpos + Vector(0, 0, 20) })
 end
--- root motion from the clip's curve (frame triplets x, y, yaw), linear
 TIF.Action.RootAt = function(c, u)
 	local cv = c.curve
 	if not cv or #cv < 3 then return 0, 0, 0 end
@@ -147,12 +142,10 @@ local function civ(pos, yaw, var)
 end
 local function lastp(c) return c.played[#c.played] end
 
--- numpad
 local np = E.Numpad
 check(np(0) == "8" and np(180) == "2" and np(-179) == "2", "numpad: ahead 8, behind 2")
 check(np(90) == "4" and np(-90) == "6" and np(45) == "7" and np(-45) == "9" and np(135) == "1" and np(-135) == "3", "numpad: + is left")
 
--- the new clips exist and are full-body (moves where expected)
 for _, r in ipairs({ "civ_react_sm1_2", "civ_react_lg1_8", "civ_startle_2l", "civ_panic_idle_1", "civ_scared_idle_1",
 	"civ_tocower_1", "civ_cowering_1", "civ_uncower_1", "civ_prone_1", "civ_stand_1", "civ_walk_1", "civ_wwalk_1",
 	"civ_chat_1", "civ_pevade_4", "civ_duck_run" }) do
@@ -167,19 +160,17 @@ check(s4 and math.abs(s4.move[3] - 90) < 20, "startle at 4: turns left to face i
 check(clips.civ_walk_1.loop and clips.civ_walk_1.speed > 20, "MW22 walk loops with speed " .. tostring(clips.civ_walk_1.speed))
 check(clips.civ_duck_run.loop and clips.civ_duck_run.speed > 80, "duck run speed " .. tostring(clips.civ_duck_run.speed))
 
--- open ground
 boxes = {}
 box(Vector(-5000, -5000, -10), Vector(5000, 5000, 0))
 
--- React: close, scared: the run-off reaction for the threat's direction
 local a = civ(Vector(0, 0, 0), 0, 1)
-a.fear, a.reactAt = 0.6, Vector(-300, 0, 0) -- behind
+a.fear, a.reactAt = 0.6, Vector(-300, 0, 0)
 a:React()
 check(a.played[1] == "civ_react_md2_2", "close threat behind, scared: md reaction 2: " .. tostring(a.played[1]))
 check(a.pos.x > 60, "root motion carried it forward: " .. a.pos.x)
 check(a.reactAt == nil and not a.civOneShot, "reaction done")
 local b = civ(Vector(0, 0, 0), 0, 2)
-b.fear, b.reactAt = 0.3, Vector(3000, 0, 0) -- far ahead, not much of a scare
+b.fear, b.reactAt = 0.3, Vector(3000, 0, 0)
 b:React()
 check(b.played[1] == "civ_startle_8", "far off, mild: startle toward it: " .. tostring(b.played[1]))
 local c = civ(Vector(0, 0, 0), 0, 2)
@@ -187,12 +178,11 @@ c.fear, c.reactAt = 0.3, Vector(-3000, 10, 0)
 c:React()
 check(c.played[1] == "civ_startle_2l", "far behind (left side): about-face left: " .. tostring(c.played[1]))
 local d = civ(Vector(0, 0, 0), 0, 1)
-d.fear, d.reactAt = 1, Vector(0, 300, 0) -- left, terrified
+d.fear, d.reactAt = 1, Vector(0, 300, 0)
 d:React()
 check(d.played[1] == "civ_react_lg1_4", "terrified, threat left: big reaction 4: " .. tostring(d.played[1]))
 check(d.pos.y < -60 and math.abs(math.AngleDifference(d.yaw, -90)) < 25, "ran off to the right, facing away: " .. d.pos.y .. " yaw " .. d.yaw)
--- a wall where it would run: a shorter reaction, else a startle
-box(Vector(-20, -400, 0), Vector(20, -150, 200)) -- a wall to the right, past the small reaction? (sm ~ -196)
+box(Vector(-20, -400, 0), Vector(20, -150, 200))
 local e = civ(Vector(0, 0, 0), 0, 1)
 e.fear, e.reactAt = 1, Vector(0, 300, 0)
 e:React()
@@ -200,7 +190,6 @@ check(e.played[1] ~= "civ_react_lg1_4" and e.played[1] ~= "civ_react_md2_4", "no
 check(e.pos.y > -150, "never through the wall: " .. e.pos.y)
 boxes = {}
 box(Vector(-5000, -5000, -10), Vector(5000, 5000, 0))
--- root motion stops at a wall met on the way (OneShot)
 box(Vector(80, -50, 0), Vector(100, 50, 200))
 local f = civ(Vector(0, 0, 0), 0, 1)
 f.fear, f.reactAt = 0.6, Vector(-300, 0, 0)
@@ -209,7 +198,6 @@ check(f.pos.x < 80, "stops short at a wall in the way (" .. f.pos.x .. ")")
 boxes = {}
 box(Vector(-5000, -5000, -10), Vector(5000, 5000, 0))
 
--- Idles by fear; walks
 local g = civ(Vector(0, 0, 0), 0, 3)
 g:Idle()
 check(lastp(g):find("^civ_stand_") or lastp(g) == "civ_idle_1", "calm: a standing idle: " .. lastp(g))
@@ -236,7 +224,6 @@ check(h:FleeKind("panic_run") == "panic_run", "others just run")
 h.var, h.dangerPos = 3, Vector(2000, 0, 0)
 check(h:FleeKind("panic_run") == "panic_run", "far: run upright")
 
--- Hiding in the open: the MW22 cower chain (down, cower, up when leaving)
 local k
 for v = 1, 20 do
 	local t = civ(Vector(0, 0, 0), 0, v)
@@ -252,7 +239,6 @@ if k then
 	check(s:find("civ_tocower_") and s:find("civ_cowering_"), "gets down into the cower, then cowers: " .. s)
 	check(k.civChain ~= nil, "remembers it's cowering")
 	k.played = {}
-	-- shooting comes close while it cowers: the state turns to flee mid-hide
 	local ch = k.civChain
 	local y0 = coroutine.yield
 	local tFlee = NOW + 1
@@ -265,7 +251,6 @@ local p = civ(Vector(0, 0, 0), 0, 2)
 p.fear = 0.95
 check(p:ScaredPose():find("^civ_prone_"), "badly scared (even var): flat on the ground: " .. p:ScaredPose())
 
--- Dodge: a player walking into a standing civilian
 local q = civ(Vector(0, 0, 0), 0, 1)
 q.civRole = "civ_idle_1"
 local ply = { Alive = function() return true end, GetPos = function() return Vector(-60, 10, 0) end, GetVelocity = function() return Vector(150, 0, 0) end }

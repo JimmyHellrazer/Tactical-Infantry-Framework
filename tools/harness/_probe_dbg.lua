@@ -1,5 +1,4 @@
-﻿-- Offline run of tactics/sv_trans_mw.lua + sv_search_mw.lua with real clip data, mock path and box world.
-local pass, fail = 0, 0
+﻿local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 
 local V = {}
@@ -19,7 +18,6 @@ local rnd = 0.9
 math.random = function(a, b) if a then return a end return rnd end
 MASK_SOLID = 1
 
--- box world (as in smart.lua)
 local function ent(t)
 	t.IsNPC = function() return t.npc == true end
 	t.IsNextBot = function() return t.npc == true end
@@ -103,7 +101,6 @@ function soldier(opts)
 	return s
 end
 
--- (appended after trans.lua's header: box world, real clips, mock Act)
 function V:GetNormalized() local v = Vector(self.x, self.y, self.z) local l = v:Length() if l > 0 then v = v * (1 / l) end return v end
 function V:Dot(o) return self.x * o.x + self.y * o.y + self.z * o.z end
 function V:Normalize() local l = self:Length() if l > 0 then self.x, self.y, self.z = self.x / l, self.y / l, self.z / l end end
@@ -124,7 +121,6 @@ function DamageInfo()
 	function d:IsExplosionDamage() return false end
 	return d
 end
--- Real root / height curves (as TIF.GTG.ClipCurve: every 3 frames, x y yaw).
 local function curveAt(c, u, axis)
 	local cv = c.curve
 	if not cv or #cv == 0 then return 0 end
@@ -187,7 +183,6 @@ local function man(pos, side, opts)
 	return s
 end
 
--- Rarity -----------------------------------------------------------------------------------------------
 local now = 100
 local a1, a2, a3 = man(Vector(0, 0, 0)), man(Vector(200, 0, 0)), man(Vector(400, 0, 0))
 local sq = { members = { a1, a2, a3 } }
@@ -207,7 +202,6 @@ sq.nextDown = now + 10
 check(not CAS.CanGoDown(a1, now), "squad cooldown after the last one")
 sq.nextDown = nil
 
--- Last stand flow -----------------------------------------------------------------------------------------
 check(LS.Use(a1), "MW body has the last stand")
 CAS.Down(a1, nil)
 local d = a1.tifDowned
@@ -221,7 +215,7 @@ goals = {}
 now = now + 3
 LS.Think(a1, d, now)
 check(d.ls.phase == "crawl" and #goals == 1 and goals[1].tag == "crawl" and goals[1].pos.x > 0, "a short crawl away from the enemy, toward friends")
-a1.vel = Vector(30, 0, 0)  -- crawling +x while facing -x (the enemy)
+a1.vel = Vector(30, 0, 0)
 a1.yaw = 180
 LS.Think(a1, d, now + 0.1)
 check(last() == "mwls_crawl_bwd_180_loop", "dragging himself backwards, facing the enemy: " .. tostring(last()))
@@ -229,7 +223,6 @@ a1.moving = false
 LS.Think(a1, d, now + 0.2)
 check(d.ls.phase == "lying" and last() == "mwls_idle", "crawl over: lying again")
 check(not LS.Think(a1, d, now + 5) or d.ls.crawled, "only one crawl")
--- Revive
 local m = man(Vector(-40, 0, 0))
 m.tifMedic = { patient = a1 }
 a1.yaw = 0
@@ -250,7 +243,6 @@ now = d.revive.untilT + 0.01
 check(not LS.MedicThink(m, a1, m.tifMedic, now) and d.treated and d.revive == nil, "done: treated")
 check(not LS.GetUp(a1, d, now) and last() == "mwls_getup", "gets up")
 check(LS.GetUp(a1, d, now + 5), "up")
--- Medic pulled away: the casualty goes back to lying
 local b = man(Vector(0, 300, 0))
 b.tifSquad = sq
 CAS.Down(b, nil)
@@ -261,21 +253,19 @@ m2.tifMedic = { patient = b }
 LS.MedicThink(m2, b, m2.tifMedic, now)
 m2.tifMedic = nil
 check(not LS.ReviveAlive(b, db, now + 1) and db.revive == nil and last() == "mwls_idle", "medic gone: revive dropped, lying again")
--- Bleed out: pass out, then dead
 db.bleed = now
 LS.Think(b, db, now + 0.1)
 check(last():find("^mwls_passout_") ~= nil, "bleeding out: passes out")
 LS.Think(b, db, db.ls.untilT + 0.01)
 check(#dmgTaken == 1 and b.tifNoDeathClip, "then dies (straight to the ragdoll)")
 
--- Traversal -------------------------------------------------------------------------------------------
 local function world(list) boxes = {} box(Vector(-500, -500, -200), Vector(500, 500, 0)) for _, x in ipairs(list) do box(x[1], x[2]) end end
 local t = man(Vector(0, 0, 0))
 local fwd = Vector(1, 0, 0)
-world({ { Vector(40, -100, 0), Vector(200, 100, 48) } })  -- a 48 ledge (a platform)
+world({ { Vector(40, -100, 0), Vector(200, 100, 48) } })
 local p = TR.Probe(t, fwd)
 check(p and p.kind == "mantle" and math.abs(p.h - 48) < 1 and math.abs(p.edge - 40) < 1, "48 ledge ahead: mantle: " .. tostring(p and p.kind))
-world({ { Vector(40, -100, 0), Vector(50, 100, 36) } })   -- a 36 wall, 10 thick
+world({ { Vector(40, -100, 0), Vector(50, 100, 36) } })
 p = TR.Probe(t, fwd)
 check(p and p.kind == "vault" and math.abs(p.h - 36) < 1, "36 high thin wall: vault: " .. tostring(p and p.kind))
 world({ { Vector(40, -100, 0), Vector(46, 100, 18) } })
@@ -286,7 +276,6 @@ check(TR.Probe(t, fwd) == nil, "a full wall: nothing")
 boxes = { { mins = Vector(-500, -500, -10), maxs = Vector(40, 500, 0), ent = WORLD }, { mins = Vector(40, -500, -70), maxs = Vector(500, 500, -60), ent = WORLD } }
 p = TR.Probe(t, fwd)
 check(p and p.kind == "drop" and math.abs(p.h - 60) < 1, "floor 60 lower ahead: drop: " .. tostring(p and p.kind) .. " " .. tostring(p and p.h))
--- Check: plays the clip toward the landing, only when the path goes that way
 world({ { Vector(40, -100, 0), Vector(200, 100, 48) } })
 t.tifPath = { GetCurrentGoal = function() return { pos = Vector(120, 0, 48) } end }
 t.vel = Vector(150, 0, 0)

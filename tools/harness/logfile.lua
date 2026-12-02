@@ -1,4 +1,3 @@
--- Offline (0.38.30): TIF's log file (core/sh_log.lua) and the watchdog (core/sv_watchdog.lua).
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 local V = {}
@@ -23,7 +22,6 @@ concommand = { Add = function(n, fn) cmds[n] = fn end }
 local now = 50
 function CurTime() return now end
 game = { GetMap = function() return "tif_cqb" end }
--- in-memory DATA folder
 local files = { ["tif/log_sv.txt"] = "old session\n" }
 file = {
 	CreateDir = function() end,
@@ -52,7 +50,6 @@ check(log:find("ERROR    Human shield: boom", 1, true) and log:find("WARN     ca
 check(log:find("cqb      squad 3: entry", 1, true), "events in the file")
 check(not table.concat(console, "\n"):find("squad 3", 1, true), "events don't print to the console")
 
--- watchdog
 local function civ(id, state, held)
 	local c = { id = id, state = state, tifHeld = held, pos = Vector(id * 10, 0, 0) }
 	function c:GetClass() return "tif_civilian" end
@@ -89,7 +86,6 @@ local n0 = select(2, log:gsub("cqb squad 4", ""))
 now = 42
 timers.tif_watchdog() timers.tif_logfile_flush()
 check(select(2, files["tif/log_sv.txt"]:gsub("cqb squad 4", "")) == n0, "...once")
--- tif_mark
 s1.tifAction, s1.tifCQB = "cqb: entry 1", { label = "entry 1" }
 function s1:GetTIFFaction() return "pmc" end
 local chats = {}
@@ -98,7 +94,6 @@ cmds.tif_mark(ply, "tif_mark", { "stuck", "at", "door" })
 log = files["tif/log_sv.txt"]
 check(log:find("MARK     tester: stuck at door", 1, true) and log:find("tif_soldier#9, 0 u, pmc, \"cqb: entry 1\"", 1, true), "tif_mark: the note and what's around, flushed at once")
 check(chats[1] and chats[1]:find("log_sv.txt", 1, true), "tif_mark: tells the player where")
--- cap (last: once full, nothing more this session)
 log = files["tif/log_sv.txt"]
 L.MAX_BYTES = #log + 200
 for i = 1, 50 do TIF.Event("spam", string.rep("x", 40)) end

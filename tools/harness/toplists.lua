@@ -1,5 +1,3 @@
--- Offline (0.35.4): cl_body's top() lists for legs and upper body are separate tables (they shared one: the gun code
--- read the upper-body list as the legs, jrotW stayed 0).
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 local src = io.open(ROOT .. "tif/npc/cl_body.lua"):read("*a")

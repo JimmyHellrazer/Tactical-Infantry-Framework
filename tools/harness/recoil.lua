@@ -1,5 +1,3 @@
--- Offline (0.36.0): recoil kicks. The clip table has the kick pools; cl_body's recoil_kicks() starts one per new shot
--- on the next of slots 5-7, plays it through and drops it; nothing during full-body actions / prone / launchers.
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 TIFG = { Clips = {} }
@@ -19,7 +17,6 @@ for _, k in ipairs({ "rifle_st", "rifle_cr", "pistol_st", "shotgun_st", "shotgun
 	check((pools[k] or 0) > 0, "kick pool " .. k .. " (" .. tostring(pools[k]) .. ")")
 end
 
--- recoil_kicks() from cl_body, with stubs.
 local src = io.open(ROOT .. "tif/npc/cl_body.lua"):read("*a")
 local block = src:match("(local KICK_SLOTS = .-\n)local function check_slots")
 check(block ~= nil, "recoil_kicks block")
@@ -71,7 +68,6 @@ recoil_kicks(ent, st, legs, 30)
 check(#written == 0, "a stale shot time (joining late) doesn't kick")
 check(src:find("if st.flashAt and not (st.legs and st.legs.kicks) then", 1, true) ~= nil, "spine kick off where kick clips exist")
 
--- 0.38.6: whizby flinches are layers too (not the full-body stick-figure clips any more), not scaled by recoil.
 do
 	local st2 = { vb = true, wkind = "rifle" }
 	local legs2 = { kicks = K, whizby = { { seqN = 21, dur = 1.0 }, { seqN = 22, dur = 1.0 } } }
@@ -99,7 +95,6 @@ do
 	check(sup:find('SetNW2Float("tif_whizby_t", now)', 1, true) and not sup:find("Action.Play", 1, true), "server sends a whizby event, no full-body action")
 end
 
--- 0.36.1: firing from cover, prone, bipods.
 for _, k in ipairs({ "lean_ls", "lean_rs", "lean_lc", "lean_rc", "prone_pr" }) do
 	check((pools[k] or 0) > 0, "kick pool " .. k .. " (" .. tostring(pools[k]) .. ")")
 end

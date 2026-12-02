@@ -80,11 +80,8 @@ def lua_block(gid):
     if not t:
         return ""
     auto = "true" if t["auto"] else "false"
-    dmgNote = ("damage %d, range the base's" % t["dmg"]) if t.get("dmg") else "damage / range stay the base's"
-    return ("-- Handling (gun_tune.py: rpm %d, %s, %d rounds, %.1f s reload; " + dmgNote + ")\n"
-            "SWEP.Primary = { ClipSize = %d, DefaultClip = %d, Automatic = %s, Ammo = SWEP.Primary and SWEP.Primary.Ammo }\n"
+    return ("SWEP.Primary = { ClipSize = %d, DefaultClip = %d, Automatic = %s, Ammo = SWEP.Primary and SWEP.Primary.Ammo }\n"
             "SWEP.GTG.rate = %.4f\nSWEP.GTG.auto = %s\nSWEP.GTG.reload_time = %.2f\n") % (
-        t["rpm"], "full auto" if t["auto"] else "semi-auto", t["mag"], t["reload"],
         t["mag"], t["mag"], auto, 60.0 / t["rpm"], auto, t["reload"]) + (
         # (0.38.2) the semi-auto fire pattern, by range (TIF sv_weapon W.SEMI): "dmr" or "heavy"
         'SWEP.GTG.semi = "%s"\n' % t["semi"] if t.get("semi") else "") + (

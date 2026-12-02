@@ -66,7 +66,6 @@ if SERVER then
 				hit:Fire("Break")
 			end
 
-			-- Carry on through the pane instead of bouncing off it
 			local old = data.OurOldVelocity
 			timer.Simple(0, function()
 				if not IsValid(self) then return end

@@ -1,5 +1,4 @@
-﻿-- Offline run of DTW's CA.Furnish (sv_campaign.lua) on a flat floor.
-local pass, fail = 0, 0
+﻿local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 local DROOT = "K:/SteamLibrary/steamapps/common/GarrysMod/garrysmod/addons/dtw_campaign/lua/dtw/"
 

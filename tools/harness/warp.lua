@@ -1,5 +1,3 @@
--- Offline check of root-path warping in TIF.Action (npc/sv_action.lua): an arrival follows its own curve and
--- ends exactly on the target. ROOT, CLIPS set by the runner.
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 local V = {}
@@ -22,7 +20,6 @@ TIFG = { Clips = {} }
 function TIFG.RegisterClips(pack, clips) TIFG.Clips[pack] = TIFG.Clips[pack] or {} for k, v in pairs(clips) do TIFG.Clips[pack][k] = v end end
 dofile(CLIPS)
 local clips = TIFG.Clips.mw_male
--- The real curve sampler from TIF's GTA layer, simplified (every 3 frames, linear).
 local function curve_at(clip, frame, axis)
 	local c = clip.curve
 	local n = #c / 3
@@ -54,7 +51,6 @@ local clip = clips[name]
 check(clip and (clip.move[1] ~= 0 or clip.move[2] ~= 0 or clip.move[3] ~= 0), "arrival has its own root motion: " .. tostring(clip and table.concat(clip.move, ",")))
 local target = { pos = Vector(130, 120, 0), yaw = 90 }
 local d = Act.Play(npc, name, { root = true, to = target })
--- Halfway: on the clip's own path plus half the (smoothed) correction, not on the straight line.
 local start = Vector(100, 50, 0)
 now = now + d * 0.5
 Act.Tick(npc, now)
@@ -66,7 +62,6 @@ now = now + d * 0.6
 Act.Tick(npc, now)
 check(math.abs(npc.pos.x - target.pos.x) < 0.01 and math.abs(npc.pos.y - target.pos.y) < 0.01, string.format("ends exactly on the node (%.2f, %.2f)", npc.pos.x, npc.pos.y))
 check(math.abs(math.AngleDifference(npc.yaw, target.yaw)) < 0.01, "ends facing the node's yaw: " .. npc.yaw)
--- 2026-11-21: root motion that meets a wall slides along it (a clip clipping a jamb used to hang there)
 do
 	util.TraceHull = function(t)
 		if t.endpos.x <= 188 then return { HitPos = t.endpos, Hit = false } end

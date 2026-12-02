@@ -1608,11 +1608,9 @@ GR.FRESH = 6
 GR.MAX_DZ = 250
 GR.LAND_TOL = 200
 GR.ALLY_PAD = 100
--- Arc flight-time multipliers: normal, lob, quick, flat (through windows/doors), high lob (over walls)
 GR.ARC_SCALE = { 1, 1.35, 0.8, 0.55, 1.7 }
 GR.MIN_T = 0.35
 GR.MAX_SPEED = 1500
--- When the enemy's own position can't be reached, try floor points around it that share its room
 GR.AIM_RINGS = { 110, 220 }
 GR.AIM_MAX = 6
 GR.STEP = 0.06
@@ -1627,7 +1625,6 @@ GR.Stats = GR.Stats or { thrown = 0, aborted = 0, ownHurt = 0, selfHurt = 0, own
 local cvGrenades = CreateConVar("tif_grenades", "1", FCVAR_ARCHIVE, "Soldiers throw frag grenades from cover (MW19 body)")
 local cvCount = CreateConVar("tif_grenade_count", "2", FCVAR_ARCHIVE, "Frag grenades each soldier carries")
 
--- Breakable window glass: the planned arc may pass through it and the grenade smashes it on the way
 function GR.IsGlass(e)
 	if not IsValid(e) then return false end
 
@@ -1746,13 +1743,11 @@ end
 local aimTr = { mask = MASK_SOLID_BRUSHONLY }
 local UP12, UP40G, DOWN60 = Vector(0, 0, 12), Vector(0, 0, 40), Vector(0, 0, 60)
 
--- The blast only matters if nothing solid sits between where the grenade stops and the enemy
 local function blast_reaches(land, want)
 	aimTr.start, aimTr.endpos = land + UP12, want + UP40G
 	return not util.TraceLine(aimTr).Hit
 end
 
--- Floor points around the enemy that are in the same room as them, nearest to the thrower first
 function GR.Aims(npc, target)
 	local from = npc:GetPos()
 	local cands = {}
@@ -1827,7 +1822,6 @@ local function plan_at(npc, aim, srcs, want)
 	return nil, why
 end
 
--- exact: only try the given point (used at release, when the plan's aim point is already chosen)
 function GR.Plan(npc, target, srcs, exact)
 	local plan, why = plan_at(npc, target, srcs, target)
 	if plan or exact then return plan, why end
@@ -1863,7 +1857,6 @@ function GR.Count(npc)
 	return npc.tifGrenades
 end
 
--- Cheap pre-check (no arc planning): has a grenade and no personal/squad cooldown running
 function GR.Ready(npc, now)
 	if not cvGrenades:GetBool() or GR.Count(npc) <= 0 or now < (npc.tifNextGrenade or 0) then return false end
 
@@ -1872,8 +1865,6 @@ function GR.Ready(npc, now)
 end
 
 function GR.Want(npc, c, now, lost, srcs)
-	-- A planner (GOAP flush) that already decided to throw sets tifGrenadeAsk: skip the
-	-- opportunistic timing window and the random roll, keep every safety check.
 	local asked = (npc.tifGrenadeAsk or 0) > now
 	if not cvGrenades:GetBool() or (not asked and (lost < 1.5 or lost > GR.FRESH)) then return false end
 
@@ -1913,7 +1904,6 @@ local OPEN_Z = { [0] = 64, [1] = 44, [2] = 24 }
 function GR.OpenThrow(npc, c, now, lost)
 	local asked = (npc.tifGrenadeAsk or 0) > now
 
-	-- A stop/turn transition clip is not worth aborting a planned throw for
 	if asked and npc.tifAct and npc.tifAct.trans then
 		Act.Clear(npc)
 	end
@@ -1991,7 +1981,6 @@ local function release_plan(npc, target, src, now)
 
 	local srcs = {}
 	local aim = target
-	-- The plan may aim beside the enemy (through a window, around a corner): keep its aim point
 	if p and now - (p.at or 0) < GR.PLAN_FOR and (p.want or p.target):DistToSqr(target) < 1 then
 		srcs[#srcs + 1] = p.src
 		aim = p.target

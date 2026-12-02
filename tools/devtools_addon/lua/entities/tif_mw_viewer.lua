@@ -1,6 +1,3 @@
--- Stage 1 checker for the MW19 host ("mw_male"): plays one clip on the host model and moves it along the clip's
--- root curve exactly like TIF's actions do, so foot sliding and travel can be judged by eye.
--- Spawned by the tif_mw_view command (lua/autorun/tif_mw_view.lua).
 AddCSLuaFile()
 
 ENT.Type = "anim"
@@ -31,7 +28,6 @@ function ENT:Initialize()
 	end
 end
 
--- Root offset (local x forward, y left, yaw) of the clip at time t, counting whole loops for looping clips.
 local function root_at(clip, t)
 	local dur = math.max(0.01, clip.dur)
 	local loops, u = 0, t / dur
@@ -54,7 +50,6 @@ function ENT:Think()
 	self:SetPlaybackRate(0)
 	if SERVER then
 		if self:GetTravel() then
-			-- loops go 3 laps and come back, so the clip stays in view
 			if clip.loop and t > clip.dur * 3 then self:SetStart(CurTime()) end
 			local rad = math.rad(self.yaw)
 			local c, s = math.cos(rad), math.sin(rad)
@@ -78,7 +73,6 @@ if CLIENT then
 		self:InvalidateBoneCache()
 		local pm = self:GetPlayermodel()
 		if pm ~= "" then
-			-- A playermodel bone-merged straight onto the host (same ValveBiped names): the Stage 2 setup.
 			if not IsValid(self.pm) or self.pmModel ~= pm then
 				if IsValid(self.pm) then self.pm:Remove() end
 				self.pm = ClientsideModel(pm, RENDERGROUP_OPAQUE)
@@ -95,7 +89,6 @@ if CLIENT then
 			if IsValid(self.pm) then self.pm:Remove() end
 			self:DrawModel()
 		end
-		-- A stand-in gun on j_gun: the clip's own weapon motion (no grip fitting yet).
 		local b = self:LookupBone("j_gun")
 		local m = b and self:GetBoneMatrix(b)
 		if m then

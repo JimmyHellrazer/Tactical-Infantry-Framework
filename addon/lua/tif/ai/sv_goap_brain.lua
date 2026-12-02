@@ -8,10 +8,8 @@ local tconcat = table.concat
 
 G.REPLAN_INTERVAL = 0.7
 G.GOAL_HYSTERESIS = 6
--- Minimum time a goal is kept before a non-critical replan may replace it
 G.MIN_COMMIT = 1.5
--- A movement action that makes no ground for this long is abandoned (bad path, blocked spot, stuck arrival)
-G.STALL_TIME = 2.5
+G.STALL_TIME = 4.0
 G.STALL_DIST = 40
 
 local function state_of(npc)
@@ -60,7 +58,6 @@ end
 
 local function b(v) return v and 1 or 0 end
 
--- One line per goal/action change: what, from what, why, and the facts the planner saw.
 local function trace(npc, st, world, now)
 	local gName = st.goal and st.plan and st.goal.name or "-"
 	local aName = st.action and st.action.name or "-"
@@ -75,13 +72,14 @@ local function trace(npc, st, world, now)
 
 	local w = world
 	TIF.Event("goap", string.format(
-		"#%s %s[%s] <- %s[%s] why=%s%s p=%d | vis=%d lane=%d lost=%.1f d=%d supp=%.2f hp=%.2f uf=%d aim=%d exp=%d kz=%d ammo=%d gren=%d tcov=%d cov=%s cavail=%d cd=%s sq=%s calm=%d",
+		"#%s %s[%s] <- %s[%s] why=%s%s p=%d | vis=%d lane=%d lost=%.1f d=%d supp=%.2f hp=%.2f uf=%d aim=%d exp=%d kz=%d ammo=%d gren=%d tcov=%d cov=%s cavail=%d cd=%s sq=%s calm=%d reach=%d tgt=%s src=%s",
 		npc.EntIndex and npc:EntIndex() or "?", gName, aName, prevG, prevA, tostring(st.why or "?"),
 		st.note and (" (" .. st.note .. ")") or "", st.priority or 0,
 		b(w.targetVisible), b(w.hasFireLane), math.min(w._lost or 0, 99), w._dist or 0, w._supp or 0, w._hpFrac or 0,
 		b(w.underFire), b(w.aimedAt), b(w.exposed), b(w.inKillzone), b(w.hasAmmo), b(w.hasGrenade), b(w.targetInCover),
 		tostring(npc.tifCov and npc.tifCov.phase or "-"), b(w.coverAvailable),
-		w._coverDist and tostring(math.floor(w._coverDist)) or "?", tostring(w.squadOrder), b(w._recentDanger)))
+		w._coverDist and tostring(math.floor(w._coverDist)) or "?", tostring(w.squadOrder), b(w._recentDanger), b(w._reachable ~= false),
+		tostring(w._tgt), string.gsub(tostring(w._src), " ", "_")))
 	st.note = nil
 end
 
@@ -99,7 +97,6 @@ local function stalled(npc, st, now)
 		return false
 	end
 
-	-- A gap in thinking (reaction clip, hit, downed) is not a stall: start the clock again
 	local gap = now - (st.stallSeen or now)
 	st.stallSeen = now
 
@@ -112,8 +109,6 @@ local function stalled(npc, st, now)
 	return now - st.stallAt >= G.STALL_TIME
 end
 
--- Called from the brain when a higher-priority system (reaction clip, melee, prone, ...) ran instead of GOAP,
--- so the overlay shows what is actually holding the soldier rather than a stale plan.
 function G.NoteBusy(npc, now)
 	local st = npc.tifGoap
 	if not st or st.thinkAt == now then return end
@@ -154,7 +149,6 @@ local function start_step(npc, st, ctx, now)
 			return true
 		end
 
-		-- Action refused to start (e.g. no cover or grenade arc): abort plan and replan next
 		st.action = nil
 		st.plan = nil
 		return false
@@ -169,8 +163,6 @@ local EVADING_ACTIONS = { TakeCover = true, RelocateCover = true, BreakLOS = tru
 local EVASIVE_GOALS = { EscapeDanger = true, Fallback = true }
 G.EVASIVE_GOALS = EVASIVE_GOALS
 
--- "hard": safety-critical, may interrupt anything immediately.
--- "soft": context changed (squad order); re-evaluate but respect hysteresis/commitment.
 local function needs_urgent_replan(st, world)
 	if not st.plan or not st.action then return "hard" end
 
@@ -205,7 +197,6 @@ function G.Think(npc, c, awareState, now)
 	npc.tifMode = A.MODE_AIM
 	f.target = c.ent
 
-	-- Let specialized one-off combat systems (human shield, AT launcher, RVB emplacement, active grenade/prone/bipod) run cleanly
 	if TIF.Shield and TIF.Shield.Try(npc, c, now) then
 		if Prof then Prof.End() end
 		return
@@ -249,8 +240,6 @@ function G.Think(npc, c, awareState, now)
 		if not st.plan or not st.goal or curPrio <= 0 then
 			shouldSwitch = true
 		elseif bestGoal == st.goal then
-			-- Same goal still wins: keep the running plan instead of restarting it
-			-- (restarting re-runs enter(), e.g. a fresh cover search that picks a different spot).
 			shouldSwitch = false
 		elseif urgent == "hard" then
 			shouldSwitch = true
@@ -276,7 +265,6 @@ function G.Think(npc, c, awareState, now)
 			st.lastOrder = world.squadOrder
 
 			if not start_step(npc, st, ctx, now) then
-				-- Immediate one-shot retry after failed enter marked a cooldown
 				local retryGoal, retryPlan, _, retryPrio = RGOAP.Choose(G.Planner, G.Goals, world, npc)
 				if retryGoal and retryPlan then
 					st.goal, st.priority, st.plan, st.step = retryGoal, retryPrio, retryPlan, 1
@@ -311,7 +299,6 @@ function G.Think(npc, c, awareState, now)
 			TIF.Event("goap", "stalled in ", name, ", replanning: ", npc.EntIndex and npc:EntIndex() or "?")
 		end
 
-		-- Replan right away with the stalled action on cooldown
 		local g2, p2, _, pr2 = RGOAP.Choose(G.Planner, G.Goals, world, npc)
 		if g2 and p2 then
 			if g2 ~= st.goal then st.goalSince = now end
@@ -320,7 +307,6 @@ function G.Think(npc, c, awareState, now)
 		end
 	end
 
-	-- Remember when we were last running from danger, so offensive goals don't immediately undo it
 	if st.goal and (EVASIVE_GOALS[st.goal.name] or (st.action and st.action.name == "BreakLOS")) then
 		st.lastEvadeAt = now
 	end
@@ -345,7 +331,6 @@ function G.Think(npc, c, awareState, now)
 			st.nextReplan = 0
 		end
 
-		-- Plan finished or failed: pick the next one now instead of idling until the next think
 		if not st.action then
 			local g2, p2, _, pr2 = RGOAP.Choose(G.Planner, G.Goals, world, npc)
 			if g2 and p2 then

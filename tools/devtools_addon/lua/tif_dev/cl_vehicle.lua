@@ -1,7 +1,3 @@
--- Vehicle overlay (tif_debug 1): each known vehicle's state over it, its route (cyan, done
--- part dimmed), the pursuit target (white), and road classification from tif_roads
--- (yellow = road, grey = drivable, red = not drivable).
-
 local vehs, roads, received = {}, {}, 0
 
 net.Receive("tif_debug_veh", function()

@@ -1,9 +1,6 @@
--- Death clip housekeeping (from tactics/sv_hits_mw.lua, 0.38.11).
-
 local TIF = TIF
 local H = TIF.HitsMW
 
--- Death clip housekeeping (admins / single player).
 local function allowed(ply) return not IsValid(ply) or ply:IsAdmin() or game.SinglePlayer() end
 local function say(ply, msg) if IsValid(ply) then ply:PrintMessage(HUD_PRINTCONSOLE, msg) else print(msg) end end
 

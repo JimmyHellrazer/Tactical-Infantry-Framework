@@ -56,8 +56,6 @@ function TIF.Register(npc)
 	npc.tifTier = 1
 end
 
--- Pull a soldier's next think forward and pin it to the fastest tier for a few seconds.
--- Called on high-urgency stimuli (hit, fired on, near-miss) so reaction isn't gated by tier cadence.
 Sched.WAKE_HOLD = 3
 function TIF.Wake(npc, delay)
 	if not IsValid(npc) or npc.tifDead then return end
@@ -120,6 +118,11 @@ local function update_tiers()
 				tier = 1
 			else
 				tier = nearestDistSqr < 9000000 and 2 or 3
+			end
+
+			local sq = npc.tifSquad
+			if tier > 1 and sq and IsValid(sq.leader) and sq.leader ~= npc and (sq.order.kind == "follow" or sq.order.kind == "regroup") then
+				tier = 1
 			end
 
 			npc.tifTier = tier

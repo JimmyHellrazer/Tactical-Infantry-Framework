@@ -1,5 +1,3 @@
--- Voice test (from sh_voices.lua, 0.38.11).
-
 local TIF = TIF
 local V = TIF.Voice
 

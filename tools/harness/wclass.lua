@@ -1,4 +1,3 @@
--- Offline: TIF.Anim.Legs weapon-class sets (sh_anim.lua) and TIF.GTG.WeaponKind (sh_gtg.lua) on real clip data.
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 TIFG = { Clips = {} }
@@ -12,7 +11,6 @@ SERVER, CLIENT = true, false
 local defs = { weapon_gtg_pumpshotgun = { hold = "pump" }, weapon_gtg_combatshotgun = { hold = "combat_shotgun" },
 	weapon_gtg_mg = { hold = "mg" }, weapon_gtg_combatmg = { hold = "combat_mg" }, weapon_gtg_rpg = { hold = "rpg" },
 	weapon_gtg_pistol = { hold = "pistol" }, weapon_gtg_carbinerifle = { hold = "carbine" }, weapon_gtg_microsmg = { hold = "micro_smg" } }
--- sh_gtg's WeaponKind only needs WeaponDef: pull the KIND block out of the real file.
 local src = io.open(ROOT .. "tif/compat/sh_gtg.lua"):read("*a")
 local block = src:match("(local KIND = %b{}.-function A%.WeaponKind%(class%).-\nend)")
 assert(block, "WeaponKind block not found")
@@ -23,7 +21,6 @@ for c, want in pairs({ weapon_gtg_pumpshotgun = "shotgun", weapon_gtg_combatshot
 	weapon_gtg_microsmg = "smg" }) do
 	check(A.WeaponKind(c) == want, c .. " -> " .. want .. " (got " .. tostring(A.WeaponKind(c)) .. ")")
 end
--- every kind but rifle has its reloads, crouched reloads and cover reloads
 for _, k in ipairs({ "pistol", "shotgun", "rpg", "lmg" }) do
 	check(clips["mw_reload_" .. k] and clips["mw_reload_" .. k].ub, k .. ": standing reload, upper body")
 	check(clips["mw_reload_" .. k .. "_cr"] ~= nil, k .. ": crouched reload")
@@ -33,7 +30,6 @@ check(clips.mw_reload_cr ~= nil, "rifle: crouched reload")
 check(clips.mw_fire_shotgun_1 == nil and clips.mw_fire_rpg_1 == nil, "additive fire gestures not built (arms thrown up)")
 check(clips.lmg_alert_idle == nil, "feet-together LMG idle not built")
 
--- Legs
 TIF = { GTG = { Clips = function(id) return id == "mw_male" and clips or nil end, Clip = function(n) return clips[n] end },
 	Error = print }
 local fn = assert(loadfile(ROOT .. "tif/npc/sh_anim.lua"))
@@ -51,7 +47,6 @@ if L then
 	check(L.smg and L.smg.relaxed.sprint == clips.smg_sprint and L.relaxed.sprint ~= clips.smg_sprint and L.smg.aim == L.aim, "SMG: own sprint, rifle's untouched")
 	check(L.prone.reload == clips.mwp_reload and L.prone.reloadPistol == clips.mwp_reload_pistol, "prone reloads")
 	check(L.prone.bipod and L.prone.bipod.aim.aim9 and L.prone.bipod.aim.aim9.yaw > 60, "prone bipod with its aim blend")
-	-- 0.38.12: the RPG's own sets everywhere (not the rifle's with the launcher in rifle hands)
 	local R = L.rpg
 	local function all_named(set, prefix)
 		if not set or #set < 8 then return false end

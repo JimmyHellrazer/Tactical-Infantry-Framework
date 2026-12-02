@@ -130,7 +130,6 @@ hook.Add("TIF_SoldierKilled", "tif_goap_killzones", function(victim, attacker)
 	G.RecordKillzone(fac, victim:GetPos(), killerPos, CurTime())
 end)
 
--- A squadmate going down tells the squad where the enemy is and that he is covering that approach.
 G.CASUALTY_WINDOW = 14
 G.CASUALTY_NEAR = 900
 
@@ -194,9 +193,6 @@ local function is_enemy_aiming_at(ent, npc)
 	return fwd.x * ux + fwd.y * uy + fwd.z * uz >= G.AIM_AT_DOT
 end
 
--- Enemy-in-cover detection from the baked cover octree (no traces).
--- A baked spot sits HUG units off a wall with normal pointing away from it; if the enemy stands at such a
--- spot and the viewer is on the wall side (normal faces away from viewer), the wall is between them.
 G.TCOVER_RADIUS = 64
 G.TCOVER_CACHE = 0.4
 G.TCOVER_MIN_DIST = 120
@@ -227,7 +223,6 @@ local function nearby_cover_spots(ent, now)
 	for i = 1, #found do
 		local s = found[i]
 		local dz = pos.z - s.pos.z
-		-- Same floor, and on the open (normal) side of the wall rather than behind it
 		if dz > -40 and dz < 40 and (pos.x - s.pos.x) * s.normal.x + (pos.y - s.pos.y) * s.normal.y > -24 then
 			n = n + 1
 			spots[n] = s
@@ -237,9 +232,6 @@ local function nearby_cover_spots(ent, now)
 	return spots
 end
 
--- Returns covered, high, spot, partial for ent as seen from viewerPos.
---   covered: a wall blocks the viewer (high wall, or low wall while ent is crouched/prone)
---   partial: low wall while ent is standing (legs hidden, head/chest exposed)
 function G.TargetCover(ent, viewerPos, now, crouched)
 	if not (IsValid(ent) and viewerPos) then return false, false, nil, false end
 
@@ -258,7 +250,6 @@ function G.TargetCover(ent, viewerPos, now, crouched)
 	local low
 	for i = 1, #spots do
 		local s = spots[i]
-		-- Matches TIF.Cover.StillGood: protected while the threat is >= ~75deg off the open side
 		if s.normal.x * dx + s.normal.y * dy <= -0.25 then
 			if s.high then return true, true, s, false end
 			low = low or s
@@ -307,15 +298,12 @@ function G.ReadEnemy(ent, npc, c, now)
 	local hidden = c and not c.visible and (now - math_max(c.seenAt or 0, c.heardAt or 0)) < 12
 	local crouched = ent.Crouching and ent:Crouching() or (ent.GetTIFStance and ent:GetTIFStance() == 1) or false
 
-	-- Real cover from the octree (relative to this soldier) beats the dwell-time guess
 	local covered, coverHigh, _, partial = false, false, nil, false
 	if IsValid(npc) then
 		covered, coverHigh, _, partial = G.TargetCover(ent, npc:GetPos(), now, crouched)
 	end
 	info.inCover, info.coverHigh, info.partialCover = covered, coverHigh, partial
 
-	-- A target we can plainly see with no wall in the way is just standing there: shoot it,
-	-- don't treat it as dug in (that sent squads into grenade/flank routines against an open target).
 	local exposedInOpen = c and c.visible and not covered and not partial
 	info.entrenched = not exposedInOpen and ((covered and dwell >= G.ENTRENCH_COVER_TIME)
 		or (partial and dwell >= G.ENTRENCH_COVER_TIME * 2)
@@ -416,7 +404,6 @@ function G.FindFlankPoint(from, threat, threatEnt, faction, now)
 					s = s + (1 - dot) * 1.2
 				end
 
-				-- Octree: a flank point only helps if the enemy's wall doesn't also cover that angle
 				if IsValid(threatEnt) then
 					local covered, _, _, partial = G.TargetCover(threatEnt, cand, now)
 					if covered then
@@ -463,15 +450,13 @@ local function squad_threat(sq, now)
 	return best, bestEnt
 end
 
-G.DIRECTIVE_HOLD = 2.0
+G.DIRECTIVE_HOLD = 4.0
 local STICKY_ORDERS = { suppress = true, push = true }
 
 local function set_directive(board, npc, order, goal, reason)
 	local now = CurTime()
 	local prev = board.directives[npc]
 
-	-- Within the same tactic, don't flip a soldier between suppress/push every think
-	-- (CanSuppress flickers with visibility); each flip forces a replan and a direction change.
 	if prev and prev.order ~= order and prev.tactic == board.tactic and STICKY_ORDERS[prev.order] and STICKY_ORDERS[order]
 		and now - (prev.since or 0) < G.DIRECTIVE_HOLD then
 		return
@@ -571,7 +556,6 @@ function G.PlanSquad(sq, now)
 	end
 	avgSupp = avgSupp / #active
 
-	-- 1. Tactical withdraw when badly attrited, pinned in killzone, or morale crumbling
 	if not playerLed and not sq.static and now > board.lastWithdraw then
 		local lostHalf = sq.peakSize >= 3 and #members <= sq.peakSize * 0.5
 		local moraleLow = TIF.Morale and TIF.Morale.Enabled() and TIF.Morale.SquadAverage(sq) < 0.32
@@ -616,7 +600,6 @@ function G.PlanSquad(sq, now)
 		board.tactic = nil
 	end
 
-	-- Static guard / explicit hold / player-led: let individual GOAP optimize cover & suppression locally
 	if sq.static or orderKind == "hold" or playerLed then
 		sq.tactic = { kind = "hold" }
 		board.tactic = "hold"
@@ -626,8 +609,6 @@ function G.PlanSquad(sq, now)
 		return
 	end
 
-	-- 1b. Answer a casualty: someone just died going in, so the enemy's position is known and he is watching
-	-- that approach. Grenade first if anyone can throw, then everyone goes in together; no cooldowns apply.
 	local cas = sq.goapCasualty
 	if cas and now - cas.time > G.CASUALTY_WINDOW then
 		sq.goapCasualty, cas = nil, nil
@@ -670,7 +651,6 @@ function G.PlanSquad(sq, now)
 		end
 	end
 
-	-- 2. Exploit vulnerability: enemy reloading or low HP within push range
 	if enemyInfo.vulnerable and dist < 950 and avgSupp < 0.5 and now > board.lastPush then
 		board.tactic = "push"
 		board.untilT = now + 6
@@ -693,7 +673,6 @@ function G.PlanSquad(sq, now)
 		return
 	end
 
-	-- 3. Flush entrenched enemy with grenade + pinning fire
 	if enemyInfo.entrenched and dist >= 220 and dist <= 900 and now > board.lastFlush then
 		local grenadier
 		for i = 1, #active do
@@ -735,7 +714,6 @@ function G.PlanSquad(sq, now)
 					suppCount = suppCount + 1
 					set_directive(board, m, "suppress", nil, "pin for flush")
 				elseif board.holdForFlush then
-					-- Wait for the bang instead of walking into the same doorway
 					set_directive(board, m, "none", nil, "wait for grenade")
 				else
 					set_directive(board, m, "push", threat, "press flush")
@@ -747,7 +725,6 @@ function G.PlanSquad(sq, now)
 		board.tactic = nil
 		board.holdForFlush = nil
 
-		-- Casualty response, part two: follow the grenade in, all together
 		if cas and cas.stage == "flush" then
 			cas.stage = "push"
 			board.tactic, board.untilT, board.lastPush = "push", now + 8, now + 11
@@ -761,7 +738,6 @@ function G.PlanSquad(sq, now)
 		end
 	end
 
-	-- 4. Suppress-and-Flank handshake (requires >=2 fighters, entrenched or mid-long range, valid concealed flank point)
 	if #active >= 2 and dist > 380 and (enemyInfo.entrenched or enemyInfo.dwell >= 3.0) and now > board.lastFlank then
 		local baseCount, flankers = 0, {}
 		local base = {}
@@ -785,7 +761,6 @@ function G.PlanSquad(sq, now)
 			flankers[1] = table.remove(base, #base)
 		end
 
-		-- Verify base-of-fire actually has fighters ready to pin (ammo + not totally suppressed)
 		for i = 1, #base do
 			local w = base[i].tifWep
 			if (not w or w.ammo > 0) and (base[i].tifSupp or 0) < 0.85 then
@@ -846,7 +821,6 @@ function G.PlanSquad(sq, now)
 		board.tactic = nil
 	end
 
-	-- 4b. Break indoor / close-quarters stalemate: if enemy hides around a corner and we aren't flanking/flushing, push up!
 	local lostTime = now - (k.time or 0)
 	if dist < 900 and (enemyInfo.entrenched or lostTime >= 3.0) and avgSupp < 0.55 and now > board.lastPush then
 		board.tactic = "push"
@@ -868,7 +842,6 @@ function G.PlanSquad(sq, now)
 		return
 	end
 
-	-- 5. Default coordinated engage / bounding advance
 	local obj = orderKind == "advance" and sq.order.pos or nil
 	if obj and from:DistToSqr(obj) < 350 * 350 then
 		obj = nil

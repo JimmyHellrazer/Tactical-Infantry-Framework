@@ -1,7 +1,3 @@
--- Debug overlay: per-soldier state above heads, last known positions, sight lines, view cones,
--- paths, heard sounds, and a performance panel. Draws nothing unless the server is sending data
--- (tif_debug 1).
-
 local TIF = TIF
 local Bd = TIF.Body
 
@@ -73,14 +69,12 @@ hook.Add("PostDrawTranslucentRenderables", "tif_debug", function(depth, sky)
 				for i = 2, #s.path do render.DrawLine(s.path[i - 1], s.path[i], CYAN, true) end
 			end
 			if s.goal then render.DrawWireframeSphere(s.goal, 8, 8, 8, GREEN, true) end
-			-- Squad: line to the leader, in a colour per squad.
 			local sqId = ent:GetNW2Int("tif_squad", 0)
 			local lead = ent:GetNW2Entity("tif_sqlead")
 			if sqId > 0 and IsValid(lead) and lead ~= ent then
 				local col = HSVToColor((sqId * 67) % 360, 0.7, 1)
 				render.DrawLine(eye, lead:GetPos() + Vector(0, 0, 60), col, true)
 			end
-			-- Maneuver goal (bound / flank) as a magenta line and ring.
 			local mg = ent:GetNW2Vector("tif_mgoal", vector_origin)
 			if mg ~= vector_origin and ent:GetNW2String("tif_role", "") == "maneuver" then
 				local mcol = Color(255, 80, 255)
@@ -93,7 +87,6 @@ hook.Add("PostDrawTranslucentRenderables", "tif_debug", function(depth, sky)
 				render.DrawWireframeSphere(s.lkp + Vector(0, 0, 40), 6, 6, 6, col, true)
 				if s.unc and s.unc > 8 then ring(s.lkp, s.unc, col) end
 			end
-			-- View cone edges.
 			local arch = TIF.Archetype(s.arch)
 			local aware = ent:GetTIFAware()
 			local fov = aware >= TIF.AWARE.ALERTED and arch.fov or arch.fovUnaware
@@ -154,7 +147,6 @@ hook.Add("PostDrawTranslucentRenderables", "tif_debug_text", function(depth, sky
 				if s.supp > 0.01 then
 					lines[#lines + 1] = "suppressed " .. string.rep("|", math.ceil(s.supp * 20)) .. string.format(" %d%%", s.supp * 100)
 				end
-				-- What the server asked for vs. what this client is actually drawing.
 				local act = ent:GetNW2String("tif_act", "")
 				if act ~= "" then
 					lines[#lines + 1] = "server clip: " .. act .. (ent:GetNW2Bool("tif_caim", false) and "  [aiming over]" or "")
@@ -172,9 +164,6 @@ hook.Add("PostDrawTranslucentRenderables", "tif_debug_text", function(depth, sky
 		end
 	end
 end)
-
--- Cover points ------------------------------------------------------------------
--- green: usable, can shoot   yellow: usable, hide only   blue: reserved   grey: rejected (reason shown)
 
 local coverPts, coverRays, coverTime = {}, {}, 0
 net.Receive("tif_debug_cover", function()
@@ -194,8 +183,6 @@ net.Receive("tif_debug_cover", function()
 	coverPts, coverRays, coverTime = list, rays, RealTime()
 end)
 
--- Search rays: green = found an obstacle between soldier and threat, orange = obstacle facing the
--- threat (not cover from it), grey = hit nothing.
 local RAY_COLORS = { [0] = Color(120, 120, 120, 120), Color(80, 255, 100), Color(255, 150, 40) }
 
 local GREY, YELLOW, BLUE = Color(140, 140, 140), Color(255, 220, 60), Color(80, 140, 255)
@@ -216,7 +203,6 @@ hook.Add("PostDrawTranslucentRenderables", "tif_debug_cover", function(depth, sk
 		if p.ny then
 			local n = Vector(math.cos(math.rad(p.ny)), math.sin(math.rad(p.ny)), 0)
 			render.DrawLine(p.pos + Vector(0, 0, 20), p.pos + Vector(0, 0, 20) - n * 20, col, true)
-			-- side = wall normal rotated +90 = the "r" lean direction.
 			local side = Vector(-n.y, n.x, 0)
 			if p.edgeR then render.DrawLine(p.pos + Vector(0, 0, h), p.pos + Vector(0, 0, h) + side * 14, col, true) end
 			if p.edgeL then render.DrawLine(p.pos + Vector(0, 0, h), p.pos + Vector(0, 0, h) - side * 14, col, true) end
@@ -233,7 +219,6 @@ hook.Add("PostDrawTranslucentRenderables", "tif_debug_cover", function(depth, sk
 	end
 end)
 
--- Client animation stats, per second.
 local clRate = { overwritten = 0, missing = 0, solveUs = 0 }
 local lastStats = {}
 timer.Create("tif_debug_clstats", 1, 0, function()
@@ -271,7 +256,6 @@ hook.Add("HUDPaint", "tif_debug", function()
 	for _, k in ipairs(TIME_KEYS) do
 		local t = data.times[k]
 		lines[#lines + 1] = string.format("  %-11s %7.2f  (%.2f)", k, t.ms, t.max)
-		-- perception and brain run inside sched, so they aren't added again.
 		if k == "sched" or k == "tick" or k == "events" or k == "path" or k == "suppression" then totalMs = totalMs + t.ms end
 	end
 	lines[#lines + 1] = string.format("  = %.3f ms per tick at %d ticks/s", totalMs / tick, tick)
@@ -289,7 +273,6 @@ hook.Add("HUDPaint", "tif_debug", function()
 end)
 
 
--- tif_aimwhy (server, sv_commands) asks for this: the leg / upper-body clips and the spine bend the client draws.
 concommand.Add("tif_aimwhy_cl", function(_, _, args)
 	local ent = args[1] and Entity(tonumber(args[1]) or -1) or LocalPlayer():GetEyeTrace().Entity
 	local st = IsValid(ent) and TIF.Body and TIF.Body.State and TIF.Body.State(ent)
@@ -309,8 +292,6 @@ concommand.Add("tif_aimwhy_cl", function(_, _, args)
 		local i = ent:LookupBone(b)
 		if i then L[#L + 1] = "  " .. b .. " manip " .. tostring(ent:GetManipulateBoneAngles(i)) end
 	end
-	-- Host skeleton vs the faction model drawn over it (retargeted CoD-rest models can differ): the hands' line
-	-- (right -> left hand, where the gun lies) and the chest, as pitch relative to the soldier (+ = down).
 	local yaw = ent:GetAngles().y
 	local function rel_pitch(v)
 		local l = WorldToLocal(v, angle_zero, vector_origin, Angle(0, yaw, 0))
@@ -322,7 +303,6 @@ concommand.Add("tif_aimwhy_cl", function(_, _, args)
 		local function pos(n) local i = e:LookupBone(n) local m = i and e:GetBoneMatrix(i) return m and m:GetTranslation() end
 		local r, l = pos("ValveBiped.Bip01_R_Hand"), pos("ValveBiped.Bip01_L_Hand")
 		local s1, s4, nk = pos("ValveBiped.Bip01_Spine1") or pos("ValveBiped.Bip01_Spine"), pos("ValveBiped.Bip01_Spine4"), pos("ValveBiped.Bip01_Neck1")
-		-- chest: the spine1 -> neck line's pitch (-90 = upright; -80 = leaning 10 deg forward, -100 = 10 back)
 		L[#L + 1] = string.format("  %s %s | hands line %s | chest %s", label, e:GetModel(),
 			(r and l) and string.format("%+.1f", rel_pitch(l - r)) or "?",
 			(s1 and nk) and string.format("%+.1f", rel_pitch(nk - s1)) or "?")
@@ -336,7 +316,6 @@ concommand.Add("tif_aimwhy_cl", function(_, _, args)
 		L[#L + 1] = string.format("  gun %s pitch %+.1f (+ = down) | jrotW %.2f jgunW %.2f", st.gun:GetModel(),
 			rel_pitch(st.gun:GetForward()), st.jrotW or -1, st.jgunW or -1)
 	end
-	-- The gun-bone tables (tif_mw_anims zz_jgun.lua): without them every clip holds the gun in the hand's frame.
 	local function count(t) local n = 0 for _ in pairs(t or {}) do n = n + 1 end return n end
 	L[#L + 1] = string.format("  client tables: TIFG_JGUN_UNDRIVEN %s (%d)  TIFG_JGUN_HOLD %s (%d)",
 		type(TIFG_JGUN_UNDRIVEN), count(TIFG_JGUN_UNDRIVEN), type(TIFG_JGUN_HOLD), count(TIFG_JGUN_HOLD))

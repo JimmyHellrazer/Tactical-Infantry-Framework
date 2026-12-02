@@ -1,4 +1,3 @@
--- Offline run of tactics/sv_trans_mw.lua + sv_search_mw.lua with real clip data, mock path and box world.
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 
@@ -19,7 +18,6 @@ local rnd = 0.9
 math.random = function(a, b) if a then return a end return rnd end
 MASK_SOLID = 1
 
--- box world (as in smart.lua)
 local function ent(t)
 	t.IsNPC = function() return t.npc == true end
 	t.IsNextBot = function() return t.npc == true end

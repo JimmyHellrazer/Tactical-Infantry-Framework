@@ -1,7 +1,6 @@
 math.Clamp = math.Clamp or function(v, a, b) return math.max(a, math.min(b, v)) end
 CurTime = CurTime or function() return 0 end
 istable = istable or function(v) return type(v) == "table" end
--- Offline run of tactics/sv_trans_mw.lua + sv_search_mw.lua with real clip data, mock path and box world.
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 
@@ -22,7 +21,6 @@ local rnd = 0.9
 math.random = function(a, b) if a then return a end return rnd end
 MASK_SOLID = 1
 
--- box world (as in smart.lua)
 local function ent(t)
 	t.IsNPC = function() return t.npc == true end
 	t.IsNextBot = function() return t.npc == true end
@@ -121,7 +119,6 @@ local function soldier(opts)
 	return s
 end
 
--- Turns
 local a = soldier({ mode = 0 })
 check(not T.Turn(a, 40), "small turn: no clip")
 check(T.Turn(a, 90) and last() == "mwt_turn_calm_4", "calm 90 left: calm turn 4: " .. tostring(last()))
@@ -148,7 +145,6 @@ a.tifCov = {}
 check(not T.Turn(a, 90), "not in cover")
 a.tifCov = nil
 
--- Starts
 local b = soldier({ mode = 0, segs = { Vector(0, 300, 0) } })
 check(T.Start(b, { tag = "post", speed = "walk" }) and last() == "mwt_start_calm_4", "calm, path to the left: calm start 4: " .. tostring(last()))
 b.tifAct = nil
@@ -167,7 +163,6 @@ check(not T.Start(b, { tag = "flee", speed = "run" }), "fleeing: no start")
 b.vel = Vector(80, 0, 0)
 check(not T.Start(b, { tag = "advance", speed = "tactical" }), "already moving: no start")
 
--- Stops
 local c = soldier({ mode = 0, vel = Vector(60, 0, 0), segs = { Vector(30, 0, 0) } })
 local m = { tag = "post", speed = "walk", goal = Vector(200, 0, 0) }
 check(T.Stop(c, m) == nil, "far from the goal: no stop yet")
@@ -188,7 +183,6 @@ check(last():find("^mwt_stop_walk_[lr]_4$"), "strafing left: strafe stop 4: " ..
 c.tifAct = nil
 c.tifPath.segs = { Vector(30, 0, 0), Vector(30, 100, 0) }
 check(T.Stop(c, { tag = "hold", speed = "tactical", goal = Vector(30, 100, 0) }) == nil, "not on the last leg: no stop")
--- Halting short (Move.Stop at a post 80 out)
 local e = soldier({ mode = 0, vel = Vector(60, 0, 0) })
 check(T.StopHere(e, { tag = "post", speed = "walk", goal = Vector(80, 0, 0), faceYaw = 180 }) and last():find("^mwt_stop_calm_[lr]_8$"),
 	"halting at a post facing back: the turning-round stop: " .. tostring(last()))
@@ -196,30 +190,28 @@ e.tifAct = nil
 e.vel = Vector(5, 0, 0)
 check(not T.StopHere(e, { tag = "post", speed = "walk", goal = Vector(80, 0, 0) }), "already still: no stop clip")
 
--- Search looks
 local function world(list) boxes = {} box(Vector(-500, -500, -10), Vector(500, 500, 0)) for _, b in ipairs(list) do box(b[1], b[2]) end end
 local f = soldier()
-world({ { Vector(40, -30, 28), Vector(80, 30, 32) } })   -- a table top ahead (open beneath)
+world({ { Vector(40, -30, 28), Vector(80, 30, 32) } })
 local kinds = {}
 for _, x in ipairs(S.Find(f, 0)) do kinds[x.kind] = kinds[x.kind] or x.yaw end
 check(kinds.under == 0, "table ahead: look under it")
-world({ { Vector(40, -60, 0), Vector(50, 60, 45) } })    -- a low wall ahead
+world({ { Vector(40, -60, 0), Vector(50, 60, 45) } })
 kinds = {}
 for _, x in ipairs(S.Find(f, 0)) do kinds[x.kind] = kinds[x.kind] or x.yaw end
 check(kinds.over == 0 and not kinds.under, "low wall ahead: look over it")
-world({ { Vector(40, -40, 10), Vector(120, 40, 55) } })  -- a car body ahead, a gap under it
+world({ { Vector(40, -40, 10), Vector(120, 40, 55) } })
 kinds = {}
 for _, x in ipairs(S.Find(f, 0)) do kinds[x.kind] = kinds[x.kind] or x.yaw end
 check(kinds.under_low == 0, "car ahead: look under it, low")
-boxes = { { mins = Vector(-500, -500, -10), maxs = Vector(30, 500, 0), ent = WORLD } }  -- floor ends 30 ahead
+boxes = { { mins = Vector(-500, -500, -10), maxs = Vector(30, 500, 0), ent = WORLD } }
 kinds = {}
 for _, x in ipairs(S.Find(f, 0)) do kinds[x.kind] = kinds[x.kind] or x.yaw end
 check(kinds.down == 0, "a drop ahead: look down")
-world({ { Vector(300, -200, 0), Vector(320, 200, 400) } })  -- a tall building ahead, open sky
+world({ { Vector(300, -200, 0), Vector(320, 200, 400) } })
 kinds = {}
 for _, x in ipairs(S.Find(f, 0)) do kinds[x.kind] = kinds[x.kind] or x.yaw end
 check(kinds.high == 0, "tall building ahead under open sky: look up")
--- running one
 world({ { Vector(40, -30, 28), Vector(80, 30, 32) } })
 rnd = 0.01
 local now = 10
@@ -238,7 +230,6 @@ S.Look(f, now, 0)
 f.tifAware = AW.ENGAGED
 check(not S.Busy(f, now + 0.1) and f.tifLook == nil and f.tifAct == nil, "a fight drops the look at once")
 
--- 0.31.1: strafe reversals (AI CQB trans clips), handed back to the path at code_move.
 V.LengthSqr = function(self) return self.x ^ 2 + self.y ^ 2 + self.z ^ 2 end
 local function strafer(vel, seg, cqb)
 	local r = soldier({ vel = vel, segs = { seg } })
@@ -264,7 +255,6 @@ check(not T.Reverse(calm, { goal = Vector(600, 0, 0), speed = "walk" }, 10), "ca
 local slow = strafer(Vector(-20, 0, 0), Vector(300, 0, 0))
 check(not T.Reverse(slow, { goal = Vector(600, 0, 0), speed = "tactical" }, 10), "too slow: no reversal")
 
--- 0.33.1: stance changes in place (mwk_down_* / mwk_up_8).
 local st = soldier({ mode = 1 })
 function st:GetTIFStance() return self.stance end
 TIF.Move.Moving = function() return false end
@@ -284,7 +274,6 @@ check(not T.Stance(mov, 0, 1), "moving: no stance clip (the legs blend)")
 local ps = soldier({ mode = 1, wep = "pistol" })
 check(T.Stance(ps, 0, 1) and last() == "mwk_down_pstl", "pistol: its own crouch (" .. tostring(last()) .. ")")
 
--- 0.34.0: flashlight sets and pistol run starts / stops.
 local fl = soldier({ mode = 0, vel = Vector(0, 0, 0) })
 fl.nw = { tif_light = true }
 played = {}

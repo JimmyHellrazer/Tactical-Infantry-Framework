@@ -1,4 +1,3 @@
--- Offline run of tactics/sv_hits_mw.lua with the real generated clip data. ROOT, CLIPS set by the runner.
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 local V = {}
@@ -38,7 +37,7 @@ do local mt = getmetatable(Vector(0, 0, 0)); local idx = mt and mt.__index
 	if type(idx) == "table" and not idx.Cross then idx.Cross = function(a, b) return Vector(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x) end end
 	if type(idx) == "table" and not idx.Normalize then idx.Normalize = function(v) local l = math.sqrt(v.x ^ 2 + v.y ^ 2 + v.z ^ 2) if l > 0 then v.x, v.y, v.z = v.x / l, v.y / l, v.z / l end end end end
 DMG_CLUB, DMG_SLASH, DMG_BURN = 128, 4, 8
-ledgeMode = nil -- nil: solid ground everywhere; "norail" / "rail": a drop in front
+ledgeMode = nil
 util = { TraceHull = function() return { Fraction = traceFrac } end,
 	TraceLine = function(t)
 		local horiz = math.abs(t.start.z - t.endpos.z) < 1
@@ -48,7 +47,7 @@ util = { TraceHull = function() return { Fraction = traceFrac } end,
 			if ledgeMode == "rail" then return { Hit = z > 30 and z < 50 } end
 			return { Hit = false }
 		end
-		return { Hit = false } -- nothing below: a drop
+		return { Hit = false }
 	end }
 timer = { Simple = function(_, f) f() end }
 util.Effect = function(n, e) effects[#effects + 1] = n end
@@ -112,7 +111,6 @@ local function dmg(force, amount, explosion)
 		GetAttacker = function() return nil end }
 end
 
--- Pools from the clip names
 local P = H.Pools("mw_male")
 local n = 0
 for _ in pairs(P.death.stand or {}) do n = n + 1 end
@@ -120,7 +118,6 @@ check(P.death.stand and P.death.stand.torso and #P.death.stand.torso >= 20, "sta
 check(P.death.run and P.death.run.any and #P.death.run.any >= 20, "running deaths (3 MW19 + 19 friend set)")
 check(P.death.cover_ls and P.death.prone and P.death.explode and P.pain.stand and P.pain.run, "cover / prone / explosion deaths and stand / run pains present")
 
--- Shot from the front (push backward): a death that falls backward; the ragdoll comes mid-fall.
 math.randomseed(1)
 local backward = 0
 for i = 1, 30 do
@@ -134,7 +131,6 @@ for i = 1, 30 do
 end
 check(backward >= 27, "shots from the front fall backward: " .. backward .. "/30")
 
--- Situations
 local s = soldier()
 s.tifLastHitGroup = HITGROUP_HEAD
 s.tifCov = { mw = true, t = "ls", phase = "idle" }
@@ -166,7 +162,6 @@ H.Death(s, dmg(Vector(1000, 0, 0)))
 local f = clips[played[#played]].from
 check(f:find("run_death") or f:find("DeathRunning"), "running death: " .. f)
 
--- Mid-fall handoff with bone velocities
 s = soldier()
 H.Death(s, dmg(Vector(-1000, 0, 0)))
 local untilT = s.tifDying.untilT
@@ -181,7 +176,6 @@ s.bones[1] = Vector(11, 0, 35)
 now = untilT + 0.01
 H.DyingThink(s, now)
 check(s.finished and s.finished[1] and s.finished[1].x > 50 and s.finished[1].z < 0, "ragdoll gets the bones' animated velocity")
--- 0.38.9: measured over ~H.VEL_WINDOW of ticks, not the last one (a hitch on that tick doubled it)
 do
 	local s2 = soldier()
 	H.Death(s2, dmg(Vector(-1000, 0, 0)))
@@ -192,15 +186,14 @@ do
 		s2.bones[1] = Vector(x, 0, 40)
 		H.DyingThink(s2, t)
 		t = t + 0.015
-		x = x + 3 -- 200 u/s steady
+		x = x + 3
 	end
-	s2.bones[1] = Vector(x + 12, 0, 40) -- a 4x jump on the last tick
+	s2.bones[1] = Vector(x + 12, 0, 40)
 	H.DyingThink(s2, u2 + 0.01)
 	local v = s2.finished and s2.finished[1]
 	check(v and v.x > 150 and v.x < 400, "a hitch on the last tick barely shows (" .. tostring(v and v.x) .. ", one-tick was ~1000)")
 end
 
--- Pains
 local p = soldier()
 p.tifLastHitGroup = HITGROUP_LEFTLEG
 local hits = 0
@@ -245,7 +238,6 @@ do
 end
 
 
--- Explosion deaths only for real blasts; bans; recent list.
 local blastOnly = dmg(Vector(-100, 0, 0), 20, true)
 check(not H.RealBlast(blastOnly), "a light blast (under 30) isn't a real blast")
 local bulletBlast = { GetDamage = function() return 60 end, IsExplosionDamage = function() return true end, IsBulletDamage = function() return true end }
@@ -256,7 +248,6 @@ local first = P.death.stand.torso[1].name
 H.Banned[first] = true
 local P2 = (function() for k in pairs(H.Banned) do end return nil end)()
 
--- 0.31.1: long deaths (MW19 SP AI): enter -> crawl / wounded idle -> death, all three on the body.
 math.Rand = math.Rand or function(a, b) return a + (b - a) * math.random() end
 TIF.GTG.Clip = TIF.GTG.Clip or function(n, id) return id == "mw_male" and clips[n] or nil end
 local seenKinds = {}
@@ -271,8 +262,6 @@ for i = 1, 40 do
 end
 local nk = 0 for _ in pairs(seenKinds) do nk = nk + 1 end
 check(nk >= 1, "long death kinds available (" .. nk .. ")")
-
--- 0.32.2: situational deaths (most specific pool first).
 
 local function death_from(setup, d)
 	local s = soldier()
@@ -311,7 +300,6 @@ check(f:find("firing_into_air"), "killed mid-burst: firing into the air (" .. f 
 H.FIREAIR_CHANCE = 0.35
 f = death_from(function(s) s.nw.tif_cqb = true s.vel = 80 end)
 check(f:find("sdr_cqb_walk_death"), "CQB, walking gun-up: CQB walk death (" .. f .. ")")
--- 0.35.2: killed by fire: MW19's burning deaths (standing / crouched / prone).
 for i = 1, 6 do
 	f = death_from(function() melee = DMG_BURN end)
 	check(f:find("^sdr_com_molotov_reactions_"), "burned to death standing: " .. f)
@@ -320,7 +308,6 @@ f = death_from(function(s) melee = DMG_BURN s.stance = 1 end)
 check(f:find("^sdr_com_molotov_crouch_reaction"), "burned to death crouched: " .. f)
 f = death_from(function(s) melee = DMG_BURN s.tifProne = {} end)
 check(f:find("^sdr_com_molotov_prone_reaction"), "burned to death lying: " .. f)
--- Set alight and surviving: the sling reactions (on his feet), rolling when prone.
 TIF.Say = TIF.Say or function() end
 for _, pr in ipairs({ false, true }) do
 	local b = soldier()
@@ -337,7 +324,6 @@ for name, c in pairs(clips) do
 end
 H.LONG_CHANCE = oldLong
 
--- 0.34.0: knockdowns: how a ragdoll lies, and every recovery clip measured.
 local function rag(bones)
 	local r = {}
 	function r:LookupBone(n) return bones[n] and n or nil end
@@ -351,7 +337,6 @@ local function lie(head, l, r)
 		["ValveBiped.Bip01_L_UpperArm"] = l, ["ValveBiped.Bip01_R_UpperArm"] = r }
 	return H.LieOf(rag(b))
 end
--- Lying along +x, head at +x, face up: his left shoulder is on -y (left = head x face = x x z = -y).
 local s1, _, yaw1 = lie(Vector(30, 0, 6), Vector(20, -8, 6), Vector(20, 8, 6))
 check(s1 == "back" and math.abs(yaw1) < 1, "on his back, head along +x (" .. tostring(s1) .. ", " .. tostring(yaw1) .. ")")
 local s2 = lie(Vector(30, 0, 6), Vector(20, 8, 6), Vector(20, -8, 6))
@@ -361,7 +346,6 @@ check(s3 == "left", "right shoulder up: on his left side (" .. tostring(s3) .. "
 local s4 = lie(Vector(30, 0, 6), Vector(20, 0, 14), Vector(20, 0, 2))
 check(s4 == "right", "left shoulder up: on his right side (" .. tostring(s4) .. ")")
 for name in pairs(H.KnockPose) do check(clips[name] ~= nil, "recovery clip built: " .. name) end
--- 0.38.16: shooting a long death ends it early (bullets checked against the bones; any damage too)
 do
 	HITS_LONG = true
 	local oldChance = H.LONG_CHANCE
@@ -378,7 +362,6 @@ do
 	end
 	local s, ok = long_dier()
 	check(ok and s.tifDying and s.tifDying.chain and H.DyingLong[s], "a long death started, listed")
-	-- a round aimed at his chest from 300 away: ends it this tick, with its own push
 	local shooter = {}
 	function shooter:EyePos() return Vector(-100, 0, 10) end
 	hooks.tif_long_death_shot(shooter, { Src = Vector(-100, 0, 10), Dir = Vector(1, 0, 0), Damage = 30, Distance = 8000 })
@@ -387,17 +370,14 @@ do
 	local ut = s.tifDying.untilT
 	H.DyingThink(s, now + 0.02)
 	check(s.finished ~= nil and s.tifDying == nil and not H.DyingLong[s], "ragdoll on the next think, off the list")
-	-- a round going well past him: nothing
 	local s2 = long_dier()
 	hooks.tif_long_death_shot(shooter, { Src = Vector(-100, 60, 10), Dir = Vector(1, 0, 0), Damage = 30 })
 	check(not s2.tifDying.shotEnd, "a miss (60 to the side): it goes on")
-	-- a wall in between: nothing
 	local oldTL = util.TraceLine
 	util.TraceLine = function() return { Hit = true } end
 	hooks.tif_long_death_shot(shooter, { Src = Vector(-100, 0, 10), Dir = Vector(1, 0, 0), Damage = 30 })
 	util.TraceLine = oldTL
 	check(not s2.tifDying.shotEnd, "a wall in the way: it goes on")
-	-- the stage doesn't move on after a shot (the hand-over can't be pushed back)
 	s2.tifDying.stageEnd = now - 1
 	hooks.tif_long_death_hit(s2, { GetDamage = function() return 20 end, GetDamagePosition = function() return Vector(220, 0, 10) end,
 		GetDamageForce = function() return Vector(3000, 0, 0) end })
@@ -408,7 +388,6 @@ do
 	local stage = s2.tifDying.stage
 	H.DyingThink(s2, now + 0.02)
 	check(s2.finished ~= nil, "handed over, no next stage")
-	-- a normal (short) death clip isn't cut by shots
 	H.LONG_CHANCE = 0
 	local s3 = soldier()
 	s3.tifLastHitGroup = HITGROUP_CHEST

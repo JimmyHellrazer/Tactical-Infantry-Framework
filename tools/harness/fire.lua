@@ -1,5 +1,4 @@
-﻿-- Offline run of npc/sv_weapon.lua fire discipline: bursts by range / weapon / movement, drift, covering bursts.
-local pass, fail = 0, 0
+﻿local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 
 local V = {}
@@ -81,7 +80,6 @@ local function soldier(class, opts)
 	return s
 end
 
--- Fire for `secs` at a target `dist` ahead; returns the list of bursts (rounds each).
 local function run(s, dist, secs)
 	s.tifFire = { want = true, aimPos = Vector(dist, 0, 40) }
 	s.shots = {}
@@ -103,31 +101,24 @@ check(maxb(close) >= 3 and maxb(close) <= 5, "rifle close range: 3-5 round burst
 check(maxb(mid) <= 3 and #mid > 0, "rifle mid range: 2-3 round bursts: " .. maxb(mid))
 check(maxb(long) <= 2 and #long > 0, "rifle long range: singles / pairs: " .. maxb(long))
 check(#long < #mid or true, "long range pauses are longer")
--- cadence slower than the gun beyond close range
 local s = soldier("rifle")
 run(s, 900, 1)
 check(#s.shots >= 2 and (s.shots[2] - s.shots[1]) > 0.11, "mid range rounds slower than the gun's 0.1 s: " .. tostring(s.shots[2] and (s.shots[2] - s.shots[1])))
--- walking: short bursts, nothing at long range; jogging: nothing
 local wk = run(soldier("rifle", { vel = 70 }), 300, 6)
 check(maxb(wk) <= 3 and #wk > 0, "walking up close: at most 3: " .. maxb(wk))
 check(#run(soldier("rifle", { vel = 70 }), 2000, 4) == 0, "walking: no long-range fire")
 check(#run(soldier("rifle", { vel = 160 }), 300, 4) == 0, "jogging: no fire")
--- LMG: short bursts unless braced
 local lm = run(soldier("lmg", { arch = { burst = { 8, 16 }, burstPause = { 0.4, 0.9 }, spread = 2.8, spreadMoving = 1.6, firstShots = 1 } }), 900, 6)
 check(maxb(lm) <= 5, "LMG not braced, mid range: short bursts: " .. maxb(lm))
 TIF.BipodMW = { Set = function() return true end }
 local lb = run(soldier("lmg", { arch = { burst = { 8, 16 }, burstPause = { 0.4, 0.9 }, spread = 2.8, spreadMoving = 1.6, firstShots = 1 } }), 900, 6)
 check(maxb(lb) >= 8, "LMG braced: the long bursts: " .. maxb(lb))
 TIF.BipodMW = nil
--- marksman: singles
 check(maxb(run(soldier("rifle", { arch = { burst = { 1, 1 }, burstPause = { 0.9, 1.7 }, spread = 0.6, spreadMoving = 1.6, firstShots = 1 } }), 300, 5)) == 1, "marksman: singles")
--- shotgun: one per pull
 check(maxb(run(soldier("shotgun"), 300, 5)) == 1, "shotgun: one per pull")
--- drift: later rounds of a burst spread more
 local d = soldier("rifle")
 d.tifWep.burstShot = 0
 d.tifFire = { want = true, aimPos = Vector(300, 0, 40) }
--- covering burst while running
 local c = soldier("rifle", { vel = 250 })
 c.tifPrimaryC = { pos = Vector(600, 0, 0), seenAt = 99.5, visible = false }
 check(W.CoveringBurst(c, 100), "a covering burst starts on a dash")

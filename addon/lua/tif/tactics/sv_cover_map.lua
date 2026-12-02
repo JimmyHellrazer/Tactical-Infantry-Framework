@@ -76,7 +76,6 @@ local function u16(data, offset)
 	return bor(b0, lshift(b1, 8))
 end
 
--- Parse Source .ain v37 nodegraph for ground AI nodes
 function CM.ReadAIN(mapName)
 	if not (MDL and file and file.Read) then return {} end
 
@@ -95,7 +94,7 @@ function CM.ReadAIN(mapName)
 	local nodes = {}
 	for i = 0, numNodes - 1 do
 		local o = 12 + i * AIN_NODE_STRIDE
-		local nodeType = sbyte(data, o + 57) -- byte offset +56 (1-based +57)
+		local nodeType = sbyte(data, o + 57)
 		if nodeType == NODE_GROUND then
 			local x = MDL.Float(data, o)
 			local y = MDL.Float(data, o + 4)
@@ -145,7 +144,6 @@ local function probe_wall(seedPos, dir, source, traces)
 
 	if not wallOk then return nil end
 
-	-- Ignore movable physics props in the static map bake; dynamic props are checked live in C.Find
 	local ent = IsValid(w.Entity) and w.Entity or nil
 	if ent and ent:GetClass() == "prop_physics" then return nil end
 
@@ -193,7 +191,6 @@ local function probe_wall(seedPos, dir, source, traces)
 	local sR = origin + tR * EDGE_STEP + probeZ
 	local edgeR = not line(sR, sR - wallBack).Hit
 
-	-- Skip dead-flat high wall middles that have neither a peek edge nor low cover (useless hide-only walls)
 	if high and not edgeL and not edgeR and source ~= "ain_hint" then
 		return nil
 	end
@@ -268,7 +265,6 @@ local function collect_seeds()
 
 	local ainHints, ainCount, navCount = 0, 0, 0
 
-	-- 1. Author-placed hint nodes (if still present in entity list)
 	if ents and ents.FindByClass then
 		for _, cls in ipairs({ "info_node_hint", "info_hint" }) do
 			for _, e in ipairs(ents.FindByClass(cls) or {}) do
@@ -280,14 +276,12 @@ local function collect_seeds()
 		end
 	end
 
-	-- 2. Source .ain ground AI nodes
 	local ainNodes = CM.ReadAIN()
 	for i = 1, #ainNodes do
 		push_seed(ainNodes[i].pos, "ain")
 		ainCount = ainCount + 1
 	end
 
-	-- 3. Navmesh areas (fills maps without .ain or areas uncovered by AI nodes)
 	if navmesh and navmesh.GetAllNavAreas then
 		local areas = navmesh.GetAllNavAreas() or {}
 		for i = 1, #areas do
@@ -297,7 +291,6 @@ local function collect_seeds()
 				push_seed(c, "nav")
 				navCount = navCount + 1
 
-				-- Sample corners of large open areas so walls/planters on their perimeter are found
 				local sx, sy = a:GetSizeX(), a:GetSizeY()
 				if sx > 200 or sy > 200 then
 					for ci = 0, 3 do
@@ -376,7 +369,6 @@ function CM.Rebuild()
 	end
 end
 
--- On-demand local bake when a fight starts before background baking reaches that room
 function CM.BakeAround(center, radius, maxSeeds)
 	if not CM.Enabled() then return 0 end
 	if not CM.Tree then CM.Rebuild() end
@@ -438,7 +430,6 @@ if concommand and concommand.Add then
 	end, nil, "Rebuild the precomputed Octree cover map")
 end
 
--- Debug visualization snapshot collector (walks rtxlib.spatial.Octree around center)
 local MAX_DBG_NODES = 256
 local MAX_DBG_SPOTS = 320
 

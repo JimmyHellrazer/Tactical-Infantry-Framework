@@ -542,6 +542,18 @@ function SQ.Duty(npc, now)
 		return false
 	end
 
+	npc.tifFollowSettled = nil
+
+	if TIF.Follow and (o.kind == "follow" or o.kind == "regroup") then
+		local handled, settled = TIF.Follow.Think(npc, now)
+		if handled then
+			npc.tifFollowSettled = settled
+			return true
+		end
+
+		return false
+	end
+
 	local slot, yaw, carrot = SQ.Slot(npc)
 	if not slot then return false end
 
@@ -582,10 +594,6 @@ function SQ.Duty(npc, now)
 		npc.tifFormationLook = npc.tifFormationLook or math.Rand(-35, 35)
 		local r = math.rad((yaw or 0) + npc.tifFormationLook)
 		npc.tifFace = npc:GetPos() + Vector(math.cos(r), math.sin(r), 0) * 300 + Vector(0, 0, 60)
-
-		if o.kind == "regroup" and now - o.time > 4 then
-			SQ.SetOrder(sq, "follow")
-		end
 	end
 
 	return true
@@ -662,6 +670,7 @@ function SQ.ForPlayer(ply)
 
 	local sq = SQ.Create(TIF.FactionOf(ply), {}, nil)
 	SQ.SetLeader(sq, ply)
+	sq.playerLed = true
 	sq.order = { kind = "follow", time = CurTime() }
 	return sq
 end
@@ -678,13 +687,17 @@ timer.Create("tif_squad_gc", 1, 0, function()
 
 		if #members == 0 and not (IsValid(sq.leader) and sq.leader:IsPlayer()) then
 			drop_squad(sq, "empty (all dead or removed)")
-		elseif not is_valid_leader(sq.leader) then
-			local old = sq.leader
+		elseif not is_valid_leader(sq.leader) and not (IsValid(sq.leader) and sq.leader:IsPlayer()) then
+			local playerLeft = sq.playerLed and not IsValid(sq.leader)
 			SQ.SetLeader(sq, best_leader(sq))
 
-			if IsValid(old) and old:IsPlayer() and IsValid(sq.leader) then
-				sq.order = { kind = "hold", pos = sq.leader:GetPos(), yaw = sq.leader:GetAngles().y, time = CurTime() }
-				publish(sq)
+			if playerLeft then
+				sq.playerLed = nil
+
+				if IsValid(sq.leader) then
+					sq.order = { kind = "hold", pos = sq.leader:GetPos(), yaw = sq.leader:GetAngles().y, time = CurTime() }
+					publish(sq)
+				end
 			end
 		end
 	end

@@ -130,24 +130,47 @@ function TOOL:Reload(tr)
 	return true
 end
 
+local function add_reset(form, convars)
+	local btn = form:Button("Reset")
+	btn.DoClick = function()
+		for i = 1, #convars do
+			local cv = GetConVar(convars[i])
+			if cv then
+				RunConsoleCommand(convars[i], cv:GetDefault())
+			end
+		end
+	end
+end
+
 function TOOL.BuildCPanel(panel)
-	panel:Help("Pick a soldier (left click) to task his squad, then:")
+	panel:Help("Left click a soldier to select his squad. Reload clears his task.")
 
-	local mode = panel:ComboBox("Mode", "tif_tasking_mode")
-	mode:AddChoice("Guard post: click where they hold", "post")
-	mode:AddChoice("Route: click points, right click to give it", "route")
+	local taskForm = vgui.Create("DForm", panel)
+	taskForm:SetName("Tasking")
+	taskForm:SetExpanded(true)
+	panel:AddItem(taskForm)
 
-	panel:CheckBox("Post: man an RVB emplacement within 600 units", "tif_tasking_gun")
+	local mode = taskForm:ComboBox("Mode", "tif_tasking_mode")
+	mode:AddChoice("Guard post", "post")
+	mode:AddChoice("Patrol route", "route")
 
-	local ends = panel:ComboBox("Route end", "tif_tasking_ends")
+	taskForm:CheckBox("Man nearby RVB emplacement", "tif_tasking_gun")
+	add_reset(taskForm, { "tif_tasking_mode", "tif_tasking_gun" })
+
+	local routeForm = vgui.Create("DForm", panel)
+	routeForm:SetName("Route Options")
+	routeForm:SetExpanded(true)
+	panel:AddItem(routeForm)
+
+	local ends = routeForm:ComboBox("Route end", "tif_tasking_ends")
 	ends:AddChoice("Loop", "loop")
 	ends:AddChoice("There and back", "back")
-	ends:AddChoice("Stop and hold at the end", "hold")
+	ends:AddChoice("Stop and hold", "hold")
 
-	local pace = panel:ComboBox("Route pace", "tif_tasking_pace")
-	pace:AddChoice("Patrol walk", "walk")
+	local pace = routeForm:ComboBox("Route pace", "tif_tasking_pace")
+	pace:AddChoice("Walk", "walk")
 	pace:AddChoice("Careful", "careful")
 	pace:AddChoice("Run", "run")
 
-	panel:Help("Reload on a soldier clears his squad's task. Untasked squads walk an automatic patrol (tif_auto_patrol).")
+	add_reset(routeForm, { "tif_tasking_ends", "tif_tasking_pace" })
 end

@@ -1,6 +1,4 @@
--- (0.38.21: sv_flashbangs makes tif_flash_friendly at load)
 CreateConVar = CreateConVar or function() return { GetFloat = function() return 0.3 end, GetBool = function() return true end, GetInt = function() return 1 end } end
--- Offline: TIF.FlashAt (compat/sv_flashbangs.lua) and TIF.Squad.AdvancePace (squad/sv_squad.lua).
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 local V = {}
@@ -45,7 +43,6 @@ check(stunned[away] and stunned[away] < 5, "looking away: shorter: " .. tostring
 check(stunned[behind] == nil, "behind a wall: not stunned")
 check(stunned[out] == nil and n == 3, "out of range: not stunned")
 
--- AdvancePace
 local src = io.open(ROOT .. "tif/squad/sv_squad.lua"):read("*a")
 local block = src:match("(SQ%.PACE = %b{}.-function SQ%.AdvancePace%(.-\nend)")
 assert(block, "AdvancePace not found")

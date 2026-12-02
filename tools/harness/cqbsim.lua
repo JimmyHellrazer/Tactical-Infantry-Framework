@@ -1,5 +1,3 @@
--- Offline (0.38.24): the whole sv_clear.lua driven through a clear of a closed single door: stack -> door -> entry ->
--- hold, every method. Catches runtime errors (an error in the tick releases the team: "they idle then lose interest").
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 local V = {}
@@ -37,7 +35,6 @@ function GetConVar() return nil end
 local timers = {}
 timer = { Create = function(n, _, _, fn) timers[n] = fn end, Simple = function() end }
 hook = { Run = function() end, Add = function() end }
--- the world: a wall at x -8..8 with a 48-wide opening (y -24..24) up to 110 high, the floor below z 0
 local function in_wall(p) return p.x > -8 and p.x < 8 and (math.abs(p.y) > 24 or p.z > 110) end
 local function seg_hits(a, b)
 	for k = 0, 40 do
@@ -52,7 +49,6 @@ util = { AddNetworkString = function() end,
 		local function boxhit(p) for _, dx in ipairs({ -10, 10 }) do for _, dy in ipairs({ -10, 10 }) do
 			if in_wall(Vector(p.x + dx, p.y + dy, p.z + 30)) then return true end end end return false end
 		if boxhit(t.start) then return { Fraction = 0, StartSolid = true } end
-		-- (a sweep: hit where the box first meets the wall)
 		if t.start.x ~= t.endpos.x or t.start.y ~= t.endpos.y then
 			for k = 1, 40 do
 				local u = k / 40
@@ -99,7 +95,6 @@ local door = { center = Vector(0, 0, 0), normal = Vector(1, 0, 0), width = 48, s
 	GetNumBodyGroups = function() return 1 end, GetBodygroup = function() return 0 end, SetNoDraw = function(e, v) e.hidden = v end,
 	SetNotSolid = function(e, v) e.notSolid = v end,
 		GetInternalVariable = function() return false end, WorldSpaceCenter = function() return Vector() end } }
--- clips: the real table
 TIFG = { Clips = {} }
 TIFG.RegisterClips = function(pack, clips) TIFG.Clips[pack] = TIFG.Clips[pack] or {} for k, v in pairs(clips) do TIFG.Clips[pack][k] = v end end
 dofile(CLIPS)
@@ -110,7 +105,6 @@ TIF = { AWARE = {}, Error = function(...) errors[#errors + 1] = table.concat({ .
 	Squad = { List = {}, Log = function() end, Publish = function() end },
 	Move = { SPRINT_DIST = 600, Snap = function(p) return p end },
 	GTG = { Clip = function(n) return clips[n] end },
-	-- (the real curve: an x, y, yaw triple every 3 frames)
 	Action = { RootAt = function(c, u)
 		local cv = c.curve
 		if not cv or #cv == 0 then return 0, 0, 0 end
@@ -166,7 +160,6 @@ for _, method in ipairs({ "open", "kick", "hammer", "grenade", false }) do
 	local ok = CQB.Start(sq, Vector(300, 0, 0), true, method and { method = method } or nil)
 	check(ok and sq.cqb, tostring(method) .. ": started")
 	local cq = sq.cqb
-	-- everyone walks onto their stack spot (whatever the plan asks for); go clips run through the brain's steps
 	local phases = {}
 	local went, skipped = 0, 0
 	for step = 1, 200 do
@@ -197,7 +190,6 @@ for _, method in ipairs({ "open", "kick", "hammer", "grenade", false }) do
 	end
 	if sq.cqb then TIF.CQB.Stop(sq, "test end") end
 end
--- 0.38.25: the second man's paired clip starts so he sets off just after the door gives (not after it: double wait)
 do
 	doorOpen = false
 	local team = { soldier(Vector(-200, 50, 0)), soldier(Vector(-200, -50, 0)) }
@@ -217,7 +209,6 @@ do
 	check(doorAt and delay and delay < doorAt + 0.25 - 1, "kick: the 2nd man's clip starts well before the door gives (" .. tostring(delay) .. " vs door " .. tostring(doorAt) .. ")")
 	TIF.CQB.Stop(sq, "t")
 end
--- 0.38.25: a team that hasn't got through the doorway isn't called clear after 5 s
 do
 	doorOpen = false
 	local team = { soldier(Vector(-200, 50, 0)), soldier(Vector(-200, -50, 0)) }
@@ -229,7 +220,6 @@ do
 	local holdAt, endAt
 	for step = 1, 200 do
 		now = now + 0.25
-		-- they reach the stack, but never step inside
 		for _, m in ipairs(team) do local t = m.tifCQB if t and t.goal and t.goal.x < 0 then m.pos = Vector(t.goal) end end
 		timers.tif_cqb_tick()
 		if sq.cqb and sq.cqb.phase == "hold" and not holdAt then holdAt = now end
@@ -237,7 +227,6 @@ do
 	end
 	check(holdAt and endAt and endAt - holdAt >= CQB.HOLD_ENTER_MAX - 0.5, "stuck outside: the hold waits " .. CQB.HOLD_ENTER_MAX .. " s for them to get in (" .. tostring(endAt and holdAt and endAt - holdAt) .. ")")
 end
--- 2026-11-20 (log_sv squad 23 "1/3 stacked"): men still walking to the stack are waited for; a stuck one isn't
 for _, stuck in ipairs({ false, true }) do
 	doorOpen = false
 	local team = { soldier(Vector(-60, 50, 0)), soldier(Vector(-500, 50, 0)), soldier(Vector(-520, -50, 0)) }
@@ -252,7 +241,6 @@ for _, stuck in ipairs({ false, true }) do
 		for i, m in ipairs(team) do
 			local t = m.tifCQB
 			if t and t.goal then
-				-- the point man is there at once; the other two walk 30 u/s (the far one not at all when stuck)
 				local d = t.goal - m.pos
 				local L = math.sqrt(d.x ^ 2 + d.y ^ 2)
 				local sp = (i == 1 or cq.phase ~= "stack") and 1e9 or ((stuck and i == 3) and 0 or 7.5)
@@ -270,8 +258,6 @@ for _, stuck in ipairs({ false, true }) do
 	end
 	if sq.cqb then TIF.CQB.Stop(sq, "t") end
 end
--- 2026-11-21 (log: "opening door 2 (kick)" and nothing after): the breach clips carry the two breachers off their
--- spots: the door still swings and they go in
 for _, method in ipairs({ "kick", "open", "grenade" }) do
 	doorOpen = false
 	errors = {}
@@ -287,7 +273,6 @@ for _, method in ipairs({ "kick", "open", "grenade" }) do
 		if cq.opening and not openAt then openAt = now end
 		for i, m in ipairs(team) do
 			local t = m.tifCQB
-			-- (once the breach is under way the two breachers are wherever their clips took them: off their spots)
 			if cq.opening and i <= 2 then m.pos = Vector(20, i == 1 and 30 or -30, 0)
 			elseif t and t.goal then m.pos = Vector(t.goal) end
 		end
@@ -300,7 +285,6 @@ for _, method in ipairs({ "kick", "open", "grenade" }) do
 	check(entryAt and openAt and entryAt - openAt < 8, method .. ": ... and go in straight after, not a stall timeout later (" .. tostring(entryAt and openAt and entryAt - openAt) .. " s)")
 	if sq.cqb then TIF.CQB.Stop(sq, "t") end
 end
--- a breacher 30 in off his spot: his go clip is blended onto the planned path, aimed as planned, checked from there
 do
 	doorOpen = false
 	local team = { soldier(Vector(-200, 50, 0)), soldier(Vector(-200, -50, 0)) }
@@ -326,7 +310,6 @@ do
 	check(item and item.check(team[1], b.yaw), "path checked from the planned spot: clear")
 	if sq.cqb then TIF.CQB.Stop(sq, "t") end
 end
--- 2026-11-21: the last stretch onto a spot is slid there (no stop-start shuffle); not through a wall
 do
 	TIF.Move = TIF.Move or {}
 	local oldStop = TIF.Move.Stop
@@ -336,7 +319,6 @@ do
 	local goal = Vector(30, 10, 0)
 	local t = 0
 	local ok = CQB.Glide(m, goal, t)
-	-- (the brain re-asks every 0.2 s; the slide steps every tick)
 	for k = 1, 60 do
 		t = t + 0.015
 		if k % 13 == 0 then CQB.Glide(m, goal, t) end
@@ -349,7 +331,6 @@ do
 	check(not CQB.Glide(m3, Vector(30, 0, 0), 0), "glide: not from far off")
 	TIF.Move.Stop = oldStop
 end
--- 2026-11-21: a kicked door comes off (a loose prop, the door hidden); with an area portal on it it stays, not colliding
 do
 	local e = door.ent
 	spawnedProps = {}
@@ -368,7 +349,6 @@ do
 	check(#spawnedProps == 0 and e.group == 1, "opened by hand: kept, not colliding")
 	e.group, e.hidden, e.notSolid = nil, nil, nil
 end
--- 2026-11-21: the kick lands square and centred on the door; men across the door go via its front and slide through
 do
 	doorOpen = false
 	local team = { soldier(Vector(-200, 50, 0)), soldier(Vector(-200, -50, 0)) }
@@ -388,7 +368,6 @@ do
 		check(math.abs(at.y - want.y) < 1 and math.abs(at.x - want.x) < 1, string.format("at the kick: centred on the door, %d back (%.1f %.1f)", CQB.KICK_BACK, at.x, at.y))
 		check(math.abs(math.AngleDifference(b.yaw + r, math.deg(math.atan2(cq.inward.y, cq.inward.x)))) < 1, "... square to it")
 	end
-	-- (open the door for the routing check)
 	doorOpen = true
 	TIF.Move.Stop = TIF.Move.Stop or function() end
 	TIF.Move.Snap = TIF.Move.Snap or function(p) return p end
@@ -405,8 +384,6 @@ do
 	TIF.Building.Closed = closedWas
 	if sq.cqb then TIF.CQB.Stop(sq, "t") end
 end
--- 2026-11-21 ("door opener tends to have trouble with clearance"): each breacher's go clip, from where the plan
--- starts him, crosses the doorway at its middle (not by the jamb)
 for _, method in ipairs({ "open", "grenade", "kick", "nodoor" }) do
 	doorOpen = method == "nodoor"
 	local team = { soldier(Vector(-200, 50, 0)), soldier(Vector(-200, -50, 0)) }
@@ -436,7 +413,6 @@ for _, method in ipairs({ "open", "grenade", "kick", "nodoor" }) do
 	if n > 0 then check(worst < 3, method .. ": go clips cross the doorway at its middle (worst " .. string.format("%.1f", worst) .. " off, " .. n .. " clips)") end
 	if sq.cqb then TIF.CQB.Stop(sq, "t") end
 end
--- regression: 0.38.23's straight-segment hull check on the same clips from the stack spots (dropped them: the bug)
 local function old_check(pos, c, yaw)
 	local r = math.rad(yaw)
 	local cs, sn = math.cos(r), math.sin(r)

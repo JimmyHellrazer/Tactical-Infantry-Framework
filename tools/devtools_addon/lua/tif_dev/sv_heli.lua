@@ -1,9 +1,5 @@
--- Helicopter test commands (from air/sv_air.lua, 0.38.11).
-
 local TIF = TIF
 local Air = TIF.Air
-
--- Test commands --------------------------------------------------------------------------
 
 local function dev(name, fn, help)
 	concommand.Add(name, function(ply, _, args)
@@ -22,9 +18,6 @@ local function aim(ply)
 	return IsValid(ply) and ply:GetEyeTrace().HitPos or Vector()
 end
 
--- Test command arguments in any order: a helicopter type (blackhawk, littlebird, mi8; default: any installed), a
--- mode (auto, land, rope, flyby), a seat set (land, rappel, bench, rope...: after the mode), an exit style (run,
--- ready, patrol), a number (count; with tif_heli: the yaw it comes from), anything else = faction.
 local MODES = { auto = true, land = true, rope = true, flyby = true }
 local STYLES = { run = true, ready = true, patrol = true }
 local function parse(args)

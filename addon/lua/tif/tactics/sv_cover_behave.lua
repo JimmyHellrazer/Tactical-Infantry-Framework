@@ -268,8 +268,6 @@ end
 CB.PROSPECT_EVERY = 2.0
 CB.PROSPECT_FRESH = 3.5
 
--- Look for cover ahead of deciding to use it, so a planner knows whether any exists and how far it is.
--- The result is cached on the soldier and handed to the next Seek, so the search isn't paid for twice.
 function CB.Prospect(npc, threat, now)
 	local pr = npc.tifCoverProspect
 	if pr and now < pr.next then return pr end

@@ -1,4 +1,3 @@
--- Offline run of tactics/sv_smart_mw.lua + its sv_passive_mw.lua wiring, with box geometry and real clip data.
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 local function near(a, b, e) return math.abs(a - b) <= (e or 0.6) end
@@ -26,13 +25,12 @@ math.Rand = function(a, b) return (a + b) / 2 end
 math.AngleDifference = function(a, b) return (a - b + 180) % 360 - 180 end
 local rolls = {}
 math.random = function(a, b)
-	if a then return a end           -- first entry of any list
+	if a then return a end
 	return table.remove(rolls, 1) or 0.1
 end
 function IsValid(x) return x ~= nil and x ~= false end
 MASK_SOLID, COLLISION_GROUP_DEBRIS, COLLISION_GROUP_NONE = 1, 1, 0
 
--- World: axis-aligned boxes, each owned by an entity (world or a prop).
 local function ent(t)
 	t.IsNPC = function() return t.npc == true end
 	t.IsNextBot = function() return t.npc == true end
@@ -131,7 +129,6 @@ local function soldier(pos, yaw)
 end
 local function reset() boxes = {} props = {} box(Vector(-500, -500, -10), Vector(500, 500, 0)) end
 
--- A wall ahead: a shoulder lean along it, the right distance off it.
 reset()
 box(Vector(40, -200, 0), Vector(60, 200, 120))
 local a = soldier()
@@ -143,13 +140,11 @@ if w then
 	local d = SM.WALL_DIST[w.prefix:sub(-1)]
 	check(near(w.pos.x, 40 - d) and near(w.pos.z, 0), "lean spot " .. d .. " off the wall: " .. tostring(w.pos))
 	check(near(math.abs(math.AngleDifference(w.yaw, 0)), 90), "standing along the wall: yaw " .. w.yaw)
-	-- wall on the left side (l) faces so that the wall's normal points to his right
 	local side = w.prefix:sub(-1)
 	local right = Vector(math.cos(math.rad(w.yaw - 90)), math.sin(math.rad(w.yaw - 90)), 0)
 	local towall = right.x * 1 > 0 and "r" or "l"
 	check(side == towall, "lean side matches where the wall is: " .. side .. " vs " .. towall)
 end
--- another soldier's box is not a wall
 reset()
 local other = soldier(Vector(30, 0, 0))
 box(Vector(20, -16, 0), Vector(40, 16, 72), other)
@@ -157,7 +152,6 @@ local n = 0
 for _, s in ipairs(SM.Find(a, a:GetPos(), 0)) do if s.kind == "wall" then n = n + 1 end end
 check(n == 0, "no lean on another soldier")
 
--- A table ahead, 32 high: the 30 set, hand spot at the edge.
 reset()
 box(Vector(30, -20, 0), Vector(60, 20, 32))
 local t
@@ -169,14 +163,12 @@ if t then
 	check(near(t.pos.x, 30 - SM.TABLE[hand].edge), "table spot off the edge: " .. tostring(t.pos))
 	check(near(math.AngleDifference(t.yaw, SM.TABLE[hand].turn), 0), "table facing for hand " .. hand .. ": " .. t.yaw)
 end
--- too high (a 50 shelf) and a counter with a wall above: nothing
 reset()
 box(Vector(30, -20, 0), Vector(60, 20, 50))
 n = 0
 for _, s in ipairs(SM.Find(a, a:GetPos(), 0)) do if s.kind == "table" then n = n + 1 end end
 check(n == 0, "no table lean on a 50 high shelf")
 
--- A chair 60 to the left, backrest at -x: sit facing +x.
 reset()
 local chair = ent({ center = Vector(0, 60, 20), cg = 0, motion = true })
 function chair:GetClass() return "prop_physics" end
@@ -206,7 +198,6 @@ n = 0
 for _, s in ipairs(SM.Find(a, a:GetPos(), 90)) do if s.kind == "sit" then n = n + 1 end end
 check(n == 1, "a crate isn't a seat")
 
--- Spawned by the chair: starts seated, chair frozen and out of the way; startled: stands up toward the threat.
 local now = 10
 local b = soldier(Vector(0, 0, 0), 90)
 b.created = now - 1
@@ -222,14 +213,12 @@ b.tifPrimaryC = { pos = Vector(300, 60, 0) }
 check(P.Busy(b, now + 1) and last():find("^mws_sit_%a+_react$") ~= nil, "startled while seated: stands up: " .. tostring(last()))
 check(b.tifActivity == nil and b.tifPassiveBusy and b.tifPassiveBusy.kind == "away", "busy while getting up")
 check(chair.tifSeatTaken == nil and chair.motion == true and chair.cg == 0, "chair given back")
--- a sitter that vanished frees its chair on the next search
 claimed = SM.Start(c2, seat, now, true)
 c2.tifActivity = claimed
 c2.tifActivity = nil
 SM.Find(a, a:GetPos(), 90)
 check(chair.tifSeatTaken == nil and chair.motion == true, "stale claim released")
 
--- Leaning on a wall at a post: enter (warped onto the spot), loop, calm exit, cooldown.
 reset()
 box(Vector(40, -200, 0), Vector(60, 200, 120))
 local d = soldier()
@@ -247,7 +236,6 @@ P.Duty(d, now, true)
 check(d.tifActivity.phase == "exit" and last():find("_exit$") ~= nil, "loop -> calm exit")
 now = d.tifActivity.untilT + 0.01
 check(not P.Duty(d, now, true) and d.tifActivity == nil and d.tifNextActivity > now, "done, cooldown")
--- startled while leaning: the 4-way react toward the threat (behind -> 2)
 now = now + 200
 P.Duty(d, now, true)
 now = now + 40
@@ -257,7 +245,6 @@ P.Duty(d, now, true)
 d.tifAware = AW.SUSPICIOUS
 d.tifStim = { pos = d.pos - Vector(math.cos(math.rad(d.yaw)), math.sin(math.rad(d.yaw)), 0) * 300 }
 check(P.Busy(d, now) and last():find("_react_2$") ~= nil, "noise behind while leaning: startle to the back: " .. tostring(last()))
--- walking off mid-lean: calm exit
 d.tifPassiveBusy, d.tifAware = nil, AW.UNAWARE
 now = now + 200
 P.Duty(d, now, true)
@@ -267,7 +254,6 @@ now = d.tifActivity.untilT + 0.01
 P.Duty(d, now, true)
 check(P.Duty(d, now, false) and last():find("_exit$") ~= nil and d.tifActivity == nil, "ordered off: calm exit first")
 
--- Sitting back down later: the stand-up clip reversed, slowed, onto the seat.
 reset()
 props = { chair }
 box(Vector(-10, 50, 0), Vector(10, 70, 18), chair)

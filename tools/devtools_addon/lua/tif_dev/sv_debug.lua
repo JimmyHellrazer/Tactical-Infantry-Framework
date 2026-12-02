@@ -1,6 +1,3 @@
--- Debug snapshot sender. Off by default; when tif_debug is 0 the only cost is one convar check
--- every 0.2 s. Only sent to the server console's listen host and superadmins.
-
 local TIF = TIF
 util.AddNetworkString("tif_debug")
 
@@ -16,7 +13,6 @@ local COUNT_KEYS = { "thinks", "trace", "trace_denied", "path", "path_denied", "
 util.AddNetworkString("tif_debug_cover")
 local cvCover = CreateConVar("tif_debug_cover", "0", FCVAR_ARCHIVE, "Show evaluated cover points in the debug overlay")
 
--- Cover points evaluated in the last 12 s near each viewer.
 timer.Create("tif_debug_cover_send", 0.5, 0, function()
 	if not (cvDebug:GetBool() and cvCover:GetBool()) then return end
 	local now = CurTime()

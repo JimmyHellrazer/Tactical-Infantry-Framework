@@ -1,5 +1,4 @@
-﻿-- Offline run of tactics/sv_hits_mw.lua with the real generated clip data. ROOT, CLIPS set by the runner.
-local pass, fail = 0, 0
+﻿local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 local V = {}
 V.__index = V
@@ -30,7 +29,7 @@ do local mt = getmetatable(Vector(0, 0, 0)); local idx = mt and mt.__index
 	if type(idx) == "table" and not idx.Cross then idx.Cross = function(a, b) return Vector(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x) end end
 	if type(idx) == "table" and not idx.Normalize then idx.Normalize = function(v) local l = math.sqrt(v.x ^ 2 + v.y ^ 2 + v.z ^ 2) if l > 0 then v.x, v.y, v.z = v.x / l, v.y / l, v.z / l end end end end
 DMG_CLUB, DMG_SLASH, DMG_BURN = 128, 4, 8
-ledgeMode = nil -- nil: solid ground everywhere; "norail" / "rail": a drop in front
+ledgeMode = nil
 util = { TraceHull = function() return { Fraction = traceFrac } end,
 	TraceLine = function(t)
 		local horiz = math.abs(t.start.z - t.endpos.z) < 1
@@ -40,7 +39,7 @@ util = { TraceHull = function() return { Fraction = traceFrac } end,
 			if ledgeMode == "rail" then return { Hit = z > 30 and z < 50 } end
 			return { Hit = false }
 		end
-		return { Hit = false } -- nothing below: a drop
+		return { Hit = false }
 	end }
 timer = { Simple = function(_, f) f() end }
 
@@ -92,7 +91,6 @@ local function dmg(force, amount, explosion)
 		GetAttacker = function() return nil end }
 end
 
--- Pools from the clip names
 local P = H.Pools("mw_male")
 local n = 0
 for _ in pairs(P.death.stand or {}) do n = n + 1 end
@@ -100,7 +98,6 @@ check(P.death.stand and P.death.stand.torso and #P.death.stand.torso >= 20, "sta
 check(P.death.run and P.death.run.any and #P.death.run.any >= 20, "running deaths (3 MW19 + 19 friend set)")
 check(P.death.cover_ls and P.death.prone and P.death.explode and P.pain.stand and P.pain.run, "cover / prone / explosion deaths and stand / run pains present")
 
--- Shot from the front (push backward): a death that falls backward; the ragdoll comes mid-fall.
 math.randomseed(1)
 local backward = 0
 for i = 1, 30 do
@@ -114,7 +111,6 @@ for i = 1, 30 do
 end
 check(backward >= 27, "shots from the front fall backward: " .. backward .. "/30")
 
--- Situations
 local s = soldier()
 s.tifLastHitGroup = HITGROUP_HEAD
 s.tifCov = { mw = true, t = "ls", phase = "idle" }
@@ -146,7 +142,6 @@ H.Death(s, dmg(Vector(1000, 0, 0)))
 local f = clips[played[#played]].from
 check(f:find("run_death") or f:find("DeathRunning"), "running death: " .. f)
 
--- Mid-fall handoff with bone velocities
 s = soldier()
 H.Death(s, dmg(Vector(-1000, 0, 0)))
 local untilT = s.tifDying.untilT
@@ -163,7 +158,6 @@ H.DyingThink(s, now)
 print("DBG", s.finished and s.finished[1] and (s.finished[1].x .. "," .. s.finished[1].z), untilT)
 check(s.finished and s.finished[1] and s.finished[1].x > 50 and s.finished[1].z < 0, "ragdoll gets the bones' animated velocity")
 
--- Pains
 local p = soldier()
 p.tifLastHitGroup = HITGROUP_LEFTLEG
 local hits = 0
@@ -179,7 +173,6 @@ q.tifCov = {}
 check(not H.Pain(q, dmg(Vector(-1000, 0, 0), 60)), "no stagger in cover (cover has its own flinch)")
 
 
--- Explosion deaths only for real blasts; bans; recent list.
 local blastOnly = dmg(Vector(-100, 0, 0), 20, true)
 check(not H.RealBlast(blastOnly), "a light blast (under 30) isn't a real blast")
 local bulletBlast = { GetDamage = function() return 60 end, IsExplosionDamage = function() return true end, IsBulletDamage = function() return true end }
@@ -190,7 +183,6 @@ local first = P.death.stand.torso[1].name
 H.Banned[first] = true
 local P2 = (function() for k in pairs(H.Banned) do end return nil end)()
 
--- 0.31.1: long deaths (MW19 SP AI): enter -> crawl / wounded idle -> death, all three on the body.
 math.Rand = math.Rand or function(a, b) return a + (b - a) * math.random() end
 TIF.GTG.Clip = TIF.GTG.Clip or function(n, id) return id == "mw_male" and clips[n] or nil end
 local seenKinds = {}
@@ -205,8 +197,6 @@ for i = 1, 40 do
 end
 local nk = 0 for _ in pairs(seenKinds) do nk = nk + 1 end
 check(nk >= 1, "long death kinds available (" .. nk .. ")")
-
--- 0.32.2: situational deaths (most specific pool first).
 
 local function death_from(setup, d)
 	local s = soldier()
@@ -245,7 +235,6 @@ check(f:find("firing_into_air"), "killed mid-burst: firing into the air (" .. f 
 H.FIREAIR_CHANCE = 0.35
 f = death_from(function(s) s.nw.tif_cqb = true s.vel = 80 end)
 check(f:find("sdr_cqb_walk_death"), "CQB, walking gun-up: CQB walk death (" .. f .. ")")
--- 0.35.2: killed by fire: MW19's burning deaths (standing / crouched / prone).
 for i = 1, 6 do
 	f = death_from(function() melee = DMG_BURN end)
 	check(f:find("^sdr_com_molotov_reactions_"), "burned to death standing: " .. f)
@@ -254,7 +243,6 @@ f = death_from(function(s) melee = DMG_BURN s.stance = 1 end)
 check(f:find("^sdr_com_molotov_crouch_reaction"), "burned to death crouched: " .. f)
 f = death_from(function(s) melee = DMG_BURN s.tifProne = {} end)
 check(f:find("^sdr_com_molotov_prone_reaction"), "burned to death lying: " .. f)
--- Set alight and surviving: the sling reactions (on his feet), rolling when prone.
 TIF.Say = TIF.Say or function() end
 for _, pr in ipairs({ false, true }) do
 	local b = soldier()
@@ -271,7 +259,6 @@ for name, c in pairs(clips) do
 end
 H.LONG_CHANCE = oldLong
 
--- 0.34.0: knockdowns: how a ragdoll lies, and every recovery clip measured.
 local function rag(bones)
 	local r = {}
 	function r:LookupBone(n) return bones[n] and n or nil end
@@ -285,7 +272,6 @@ local function lie(head, l, r)
 		["ValveBiped.Bip01_L_UpperArm"] = l, ["ValveBiped.Bip01_R_UpperArm"] = r }
 	return H.LieOf(rag(b))
 end
--- Lying along +x, head at +x, face up: his left shoulder is on -y (left = head x face = x x z = -y).
 local s1, _, yaw1 = lie(Vector(30, 0, 6), Vector(20, -8, 6), Vector(20, 8, 6))
 check(s1 == "back" and math.abs(yaw1) < 1, "on his back, head along +x (" .. tostring(s1) .. ", " .. tostring(yaw1) .. ")")
 local s2 = lie(Vector(30, 0, 6), Vector(20, 8, 6), Vector(20, -8, 6))

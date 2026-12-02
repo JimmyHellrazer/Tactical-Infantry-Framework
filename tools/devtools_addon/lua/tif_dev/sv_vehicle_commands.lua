@@ -1,13 +1,3 @@
--- Vehicle commands (Phase 6). Dev only.
---   tif_vehicle [class]      spawn a Glide vehicle at your crosshair, facing where you look
---                            (default: the first installed MW car, TIF.Mounted.DefaultCar)
---   tif_mount                the squad you look at (or lead, or the nearest) boards the vehicle you
---                            look at, or the nearest one within 2000 units of the squad
---   tif_drive [stay]         that squad drives to your crosshair and gets out (stay = keep riding)
---   tif_vpatrol              that squad drives back and forth between where it is and your crosshair
---   tif_dismount             everyone out now
---   tif_roads [radius]       show which nav areas count as road (yellow) / drivable (grey) for 30 s
-
 local TIF = TIF
 local SQ = TIF.Squad
 local V = TIF.Vehicle
@@ -27,8 +17,6 @@ local function say(ply, ...)
 	if IsValid(ply) then ply:ChatPrint("[TIF] " .. msg) end
 end
 
--- The squad to command: looked-at soldier's, then one the player leads, then the nearest with a
--- vehicle, then the nearest at all.
 local function pick_squad(ply, wantMounted)
 	local tr = ply:GetEyeTrace()
 	local e = tr.Entity
@@ -51,7 +39,7 @@ end
 
 dev("tif_vehicle", function(ply, args)
 	if not IsValid(ply) then return end
-	local class = args[1] -- (nil: TIF.Mounted.DefaultCar)
+	local class = args[1]
 	local veh, err = MT.SpawnVehicle(class, ply:GetEyeTrace().HitPos, ply:EyeAngles().y)
 	if not veh then say(ply, "Couldn't spawn: ", err) return end
 	undo.Create("TIF Vehicle")
@@ -111,12 +99,6 @@ dev("tif_dismount", function(ply)
 	MT.Dismount(sq, nil, "ordered")
 	say(ply, "Squad ", sq.id, " getting out")
 end, "tif_dismount: the mounted squad gets out")
-
--- Convoys ----------------------------------------------------------------------------------------
---   tif_convoy [count] [faction] [class]   a column of vehicles at your crosshair (facing your view),
---                                          each with a squad of 4 that boards it
---   tif_convoy_drive [stay]                the nearest convoy drives to your crosshair and gets out
---   tif_convoy_patrol                      it loops between where its lead is and your crosshair
 
 local CV = TIF.Convoy
 local CREW = { "rifleman", "leader", "rifleman", "rpg" }
@@ -186,8 +168,6 @@ dev("tif_convoy_patrol", function(ply)
 	CV.Patrol(cv, { lead:GetPos(), ply:GetEyeTrace().HitPos })
 	say(ply, "Convoy ", cv.id, " patrolling between its position and your crosshair")
 end, "tif_convoy_patrol: the nearest convoy loops between where it is and your crosshair")
-
--- Debug data ------------------------------------------------------------------------------------
 
 util.AddNetworkString("tif_debug_veh")
 local roadsShow = { untilT = 0, list = {} }

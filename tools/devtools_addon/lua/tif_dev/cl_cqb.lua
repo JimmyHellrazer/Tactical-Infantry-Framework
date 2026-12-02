@@ -1,9 +1,3 @@
--- Room-clearing overlay (tif_debug 1):
---   doorways  a bar across the opening and an arrow pointing indoors. Green = exterior,
---             blue = interior; door entities get a box
---   active clears: stack slots (yellow, numbered), entry points (magenta, numbered), the room
---             being cleared (its nav areas outlined in orange), the target (white), phase text
-
 local doors, clears, received = {}, {}, 0
 
 net.Receive("tif_debug_cqb", function()

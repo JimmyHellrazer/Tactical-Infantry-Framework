@@ -436,23 +436,59 @@ if CLIENT then
 		return out
 	end
 
-	local function list_field(parent, label, choices, value)
-		local row = vgui.Create("DPanel", parent)
-		row:Dock(TOP)
-		row:SetTall(46)
-		row:DockMargin(0, 2, 0, 2)
+	local ROLE_NAMES = {
+		default = "Default",
+		leader = "Leader",
+		rifleman = "Rifleman",
+		support = "Support",
+		marksman = "Marksman",
+		assault = "Assault",
+		rpg = "RPG / Anti-Tank",
+		breacher = "Breacher",
+	}
+
+	local function make_form(parent, title, expanded)
+		local form = parent:Add("DForm")
+		form:Dock(TOP)
+		form:DockMargin(0, 0, 4, 6)
+		form:SetName(title)
+		form:SetExpanded(expanded and true or false)
+		return form
+	end
+
+	local function add_reset_btn(form, fn)
+		local btn = form:Button("Reset")
+		btn.DoClick = fn
+		return btn
+	end
+
+	local function list_field(form, label, choices, value, tip)
+		local row = vgui.Create("DPanel", form)
+		row:SetTall(44)
 		row.Paint = nil
+
 		local l = vgui.Create("DLabel", row)
 		l:SetText(label)
-		l:Dock(TOP)
 		l:SetDark(true)
+		l:Dock(TOP)
+		l:DockMargin(0, 0, 0, 2)
+		l:SizeToContentsY()
+
 		local bottom = vgui.Create("DPanel", row)
 		bottom:Dock(FILL)
 		bottom.Paint = nil
+
+		local clr = vgui.Create("DButton", bottom)
+		clr:Dock(RIGHT)
+		clr:SetWide(48)
+		clr:DockMargin(4, 0, 0, 0)
+		clr:SetText("Clear")
+
 		local add = vgui.Create("DComboBox", bottom)
 		add:Dock(RIGHT)
-		add:SetWide(170)
-		add:SetValue("+ add")
+		add:SetWide(175)
+		add:DockMargin(4, 0, 0, 0)
+		add:SetValue("+ Add")
 
 		for _, c in ipairs(choices) do
 			if istable(c) then
@@ -465,17 +501,26 @@ if CLIENT then
 		local txt = vgui.Create("DTextEntry", bottom)
 		txt:Dock(FILL)
 		txt:SetValue(table.concat(value or {}, ", "))
-		add.OnSelect = function(_, _, label, data)
-			local v = isstring(data) and data or label
+		if tip then
+			txt:SetTooltip(tip)
+		end
+
+		add.OnSelect = function(_, _, lbl, data)
+			local v = isstring(data) and data or lbl
 			local cur = split(txt:GetValue())
 			if not table.HasValue(cur, v) then
 				cur[#cur + 1] = v
 			end
 
 			txt:SetValue(table.concat(cur, ", "))
-			add:SetValue("+ add")
+			add:SetValue("+ Add")
 		end
 
+		clr.DoClick = function()
+			txt:SetValue("")
+		end
+
+		form:AddItem(row)
 		return txt
 	end
 
@@ -486,128 +531,224 @@ if CLIENT then
 
 		local f = vgui.Create("DFrame")
 		FE.Frame = f
-		f:SetTitle("Tactical Infantry: factions")
-		f:SetSize(math.min(ScrW() - 80, 980), math.min(ScrH() - 80, 720))
+		f:SetTitle("Tactical Infantry - Faction Editor")
+		f:SetSize(math.min(ScrW() - 80, 1020), math.min(ScrH() - 80, 740))
 		f:Center()
 		f:MakePopup()
-		local left = vgui.Create("DListView", f)
-		left:Dock(LEFT)
-		left:SetWide(220)
+
+		local sidebar = vgui.Create("DPanel", f)
+		sidebar:Dock(LEFT)
+		sidebar:SetWide(260)
+		sidebar:DockMargin(0, 0, 6, 0)
+		sidebar.Paint = nil
+
+		local search = vgui.Create("DTextEntry", sidebar)
+		search:Dock(TOP)
+		search:SetTall(24)
+		search:DockMargin(0, 0, 0, 4)
+		search:SetPlaceholderText("Filter factions...")
+		search:SetUpdateOnType(true)
+
+		local newBtn = vgui.Create("DButton", sidebar)
+		newBtn:Dock(BOTTOM)
+		newBtn:SetTall(26)
+		newBtn:DockMargin(0, 4, 0, 0)
+		newBtn:SetText("+ New faction")
+
+		local left = vgui.Create("DListView", sidebar)
+		left:Dock(FILL)
+		left:SetMultiSelect(false)
 		left:AddColumn("Faction")
-		left:AddColumn("Side")
-		local right = vgui.Create("DScrollPanel", f)
+		left:AddColumn("ID"):SetFixedWidth(85)
+		left:AddColumn("Side"):SetFixedWidth(52)
+
+		local main = vgui.Create("DPanel", f)
+		main:Dock(FILL)
+		main.Paint = nil
+
+		local footer = vgui.Create("DPanel", main)
+		footer:Dock(BOTTOM)
+		footer:SetTall(30)
+		footer:DockMargin(0, 6, 0, 0)
+		footer.Paint = nil
+
+		local right = vgui.Create("DScrollPanel", main)
 		right:Dock(FILL)
-		right:DockMargin(8, 0, 0, 0)
+		right:SetPaintBackground(true)
+		right:SetBackgroundColor(Color(245, 245, 245))
+		right:DockPadding(4, 4, 4, 4)
+
 		local guns, cars = gtg_weapons(), glide_vehicles()
+		local currentDef
+
+		local function select_choice(box, want)
+			for i = 1, #box.Choices do
+				if box.Data[i] == want or box.Choices[i] == want then
+					box:ChooseOptionID(i)
+					return
+				end
+			end
+		end
 
 		local function edit(def)
+			currentDef = def
 			right:Clear()
+			footer:Clear()
+
 			def = def or { id = "", name = "New faction", side = "enemy", models = {}, voice = "mercenary", loadouts = {}, vehicles = {} }
+			local status = def.id == "" and "New" or (def.custom and (def.builtin and "Modified built-in" or "Custom") or "Built-in")
+			f:SetTitle("Faction Editor - " .. (def.name or def.id or "New faction") .. " (" .. status .. ")")
+
 			local fields = {}
-			local function text(label, value)
-				local l = right:Add("DLabel")
-				l:SetText(label)
-				l:Dock(TOP)
-				l:SetDark(true)
-				local t = right:Add("DTextEntry")
-				t:Dock(TOP)
-				t:SetValue(value or "")
-				return t
-			end
-
-			fields.id = text("Id (a-z, 0-9, _): soldiers are tif_soldier with this faction", def.id)
-
-			if def.id ~= "" then
-				fields.id:SetEnabled(false)
-			end
-
-			fields.name = text("Name", def.name)
-			local l = right:Add("DLabel")
-			l:SetText("Side (for menus; who fights whom: allies below)")
-			l:Dock(TOP)
-			l:SetDark(true)
-			fields.side = right:Add("DComboBox")
-			fields.side:Dock(TOP)
-
-			for _, s in ipairs({ "enemy", "ally", "neutral" }) do
-				fields.side:AddChoice(s, nil, s == def.side)
-			end
 
 			local packIds = {}
 			for k in SortedPairs((TIF.Voice and TIF.Voice.PACKS) or { mercenary = true }) do
 				packIds[#packIds + 1] = k
 			end
 
-			fields.voices = list_field(right, "Voice packs (several for variety: each soldier gets one of them)", packIds,
-				def.voices or { def.voice })
+			local alliesInit = {}
+			for k in pairs(def.allies or {}) do
+				alliesInit[#alliesInit + 1] = k
+			end
+			table.sort(alliesInit)
 
+			local facIds = {}
+			for k in pairs(TIF.Factions) do
+				facIds[#facIds + 1] = k
+			end
+			table.sort(facIds)
+
+			-- 1. General
+			local gen = make_form(right, "General", true)
+			fields.id = gen:TextEntry("Faction ID")
+			fields.id:SetValue(def.id or "")
+			fields.id:SetTooltip("Lowercase letters, numbers, and underscores")
+			if def.id ~= "" then
+				fields.id:SetEnabled(false)
+			end
+
+			fields.name = gen:TextEntry("Name")
+			fields.name:SetValue(def.name or "")
+
+			fields.side = gen:ComboBox("Side")
+			for _, s in ipairs({ "enemy", "ally", "neutral" }) do
+				fields.side:AddChoice(s, s, s == def.side)
+			end
+
+			fields.voices = list_field(gen, "Voice packs", packIds, def.voices or { def.voice })
+			fields.allies = list_field(gen, "Allied factions", facIds, alliesInit)
+			add_reset_btn(gen, function()
+				if def.id == "" then fields.id:SetValue("") end
+				fields.name:SetValue(def.name or "")
+				select_choice(fields.side, def.side or "enemy")
+				fields.voices:SetValue(table.concat(def.voices or { def.voice }, ", "))
+				fields.allies:SetValue(table.concat(alliesInit, ", "))
+			end)
+
+			-- 2. Models & Camo
+			local mdl = make_form(right, "Models & Camo", true)
 			if def.variants then
-				local lc = right:Add("DLabel")
-				lc:SetText("Camo (" .. #def.variants .. " variants)")
-				lc:Dock(TOP)
-				lc:SetDark(true)
-				fields.variantMode = right:Add("DComboBox")
-				fields.variantMode:Dock(TOP)
+				fields.variantMode = mdl:ComboBox("Camo (" .. #def.variants .. " variants)")
 				local cur = def.variantMode or "squad"
 				fields.variantMode:AddChoice("One camo per squad", "squad", cur == "squad")
-				fields.variantMode:AddChoice("Mixed (any camo per soldier)", "mixed", cur == "mixed")
+				fields.variantMode:AddChoice("Mixed", "mixed", cur == "mixed")
 
 				for _, v in ipairs(def.variants) do
 					fields.variantMode:AddChoice("Only " .. v.name .. " (" .. #v.models .. ")", v.id, cur == v.id)
 				end
 			end
 
-			local lm = right:Add("DLabel")
-			lm:SetText(def.variants and "Models (from the camo variants; edit them in the pack)" or "Models (one per line; a random one per soldier)")
-			lm:Dock(TOP)
+			local mdlBox = vgui.Create("DPanel", mdl)
+			mdlBox:SetTall(132)
+			mdlBox.Paint = nil
+
+			local lm = vgui.Create("DLabel", mdlBox)
+			lm:SetText(def.variants and "Models (managed by camo variants)" or "Models (one per line)")
 			lm:SetDark(true)
-			fields.models = right:Add("DTextEntry")
-			fields.models:Dock(TOP)
-			fields.models:SetTall(70)
-			fields.models:SetMultiline(true)
-			fields.models:SetValue(table.concat(def.models or {}, "\n"))
-			local addPM = right:Add("DButton")
-			addPM:Dock(TOP)
-			addPM:SetText("Add the model I'm wearing")
+			lm:Dock(TOP)
+			lm:DockMargin(0, 0, 0, 2)
+			lm:SizeToContentsY()
+
+			local mdlBtns = vgui.Create("DPanel", mdlBox)
+			mdlBtns:Dock(BOTTOM)
+			mdlBtns:SetTall(24)
+			mdlBtns:DockMargin(0, 4, 0, 0)
+			mdlBtns.Paint = nil
+
+			local addPM = vgui.Create("DButton", mdlBtns)
+			addPM:Dock(LEFT)
+			addPM:SetWide(170)
+			addPM:SetText("Add current playermodel")
 			addPM.DoClick = function()
 				local m = LocalPlayer():GetModel()
 				fields.models:SetValue(string.Trim(fields.models:GetValue() .. "\n" .. m))
 			end
 
-			fields.loadouts = {}
+			local clrMdl = vgui.Create("DButton", mdlBtns)
+			clrMdl:Dock(LEFT)
+			clrMdl:SetWide(60)
+			clrMdl:DockMargin(4, 0, 0, 0)
+			clrMdl:SetText("Clear")
+			clrMdl.DoClick = function()
+				fields.models:SetValue("")
+			end
 
+			fields.models = vgui.Create("DTextEntry", mdlBox)
+			fields.models:Dock(FILL)
+			fields.models:SetMultiline(true)
+			fields.models:SetValue(table.concat(def.models or {}, "\n"))
+			mdl:AddItem(mdlBox)
+
+			add_reset_btn(mdl, function()
+				fields.models:SetValue(table.concat(def.models or {}, "\n"))
+				if fields.variantMode and def.variants then
+					select_choice(fields.variantMode, def.variantMode or "squad")
+				end
+			end)
+
+			-- 3. Weapons & Loadouts (one collapsible DForm per role, no nesting issues)
+			fields.loadouts = {}
 			for _, role in ipairs(FE.ROLES) do
 				local lo = (def.loadouts or {})[role] or {}
+				local hasAny = (istable(lo.primary) and #lo.primary > 0) or (istable(lo.secondary) and #lo.secondary > 0)
+				local roleLabel = "Weapons - " .. (ROLE_NAMES[role] or role)
+				local rf = make_form(right, roleLabel, role == "default" or hasAny)
+
 				fields.loadouts[role] = {
-					primary = list_field(right, role .. ": primary weapons", guns, lo.primary),
-					secondary = list_field(right, role .. ": secondary (pistol / small SMG doubles as drive-by gun)", guns, lo.secondary),
+					primary = list_field(rf, "Primary", guns, lo.primary),
+					secondary = list_field(rf, "Secondary", guns, lo.secondary, "Pistol or compact SMG"),
 				}
+				add_reset_btn(rf, function()
+					local fl = fields.loadouts[role]
+					fl.primary:SetValue(table.concat(lo.primary or {}, ", "))
+					fl.secondary:SetValue(table.concat(lo.secondary or {}, ", "))
+				end)
 			end
 
-			fields.vehicles = list_field(right, "Vehicles (Glide; the campaign's convoys and backup use these)", cars, def.vehicles)
-			local allies = {}
+			-- 4. Vehicles
+			local hasVeh = istable(def.vehicles) and #def.vehicles > 0
+			local veh = make_form(right, "Vehicles", hasVeh)
+			fields.vehicles = list_field(veh, "Glide vehicles", cars, def.vehicles)
+			add_reset_btn(veh, function()
+				fields.vehicles:SetValue(table.concat(def.vehicles or {}, ", "))
+			end)
 
-			for k in pairs(def.allies or {}) do
-				allies[#allies + 1] = k
-			end
-
-			local facIds = {}
-			for k in pairs(TIF.Factions) do
-				facIds[#facIds + 1] = k
-			end
-
-			table.sort(facIds)
-			fields.allies = list_field(right, "Allied factions", facIds, allies)
-
-			local save = right:Add("DButton")
-			save:Dock(TOP)
-			save:DockMargin(0, 10, 0, 0)
-			save:SetTall(30)
+			-- Footer buttons
+			local save = vgui.Create("DButton", footer)
+			save:Dock(LEFT)
+			save:SetWide(130)
 			save:SetText("Save faction")
 			save.DoClick = function()
-				local out = { id = fields.id:GetValue(), name = fields.name:GetValue(), side = fields.side:GetSelected() or def.side,
-					voices = split(fields.voices:GetValue()), models = split(fields.models:GetValue()), vehicles = split(fields.vehicles:GetValue()),
-					allies = split(fields.allies:GetValue()), loadouts = {} }
+				local out = {
+					id = fields.id:GetValue(),
+					name = fields.name:GetValue(),
+					side = fields.side:GetSelected() or def.side,
+					voices = split(fields.voices:GetValue()),
+					models = split(fields.models:GetValue()),
+					vehicles = split(fields.vehicles:GetValue()),
+					allies = split(fields.allies:GetValue()),
+					loadouts = {},
+				}
 				out.bodygroups, out.bodyRules, out.noBlank = def.bodygroups, def.bodyRules, def.noBlank
 				out.modular = def.modular
 
@@ -624,11 +765,20 @@ if CLIENT then
 				rtxlib.net.SendLarge("tif_faction_save", util.TableToJSON(out))
 			end
 
+			local resetAll = vgui.Create("DButton", footer)
+			resetAll:Dock(LEFT)
+			resetAll:SetWide(100)
+			resetAll:DockMargin(6, 0, 0, 0)
+			resetAll:SetText("Reset all")
+			resetAll.DoClick = function()
+				edit(currentDef)
+			end
+
 			if def.custom then
-				local del = right:Add("DButton")
-				del:Dock(TOP)
-				del:DockMargin(0, 4, 0, 0)
-				del:SetText(def.builtin and "Reset to the built-in defaults" or "Delete this faction")
+				local del = vgui.Create("DButton", footer)
+				del:Dock(RIGHT)
+				del:SetWide(140)
+				del:SetText(def.builtin and "Reset to default" or "Delete faction")
 				del.DoClick = function()
 					net.Start("tif_faction_delete")
 					net.WriteString(def.id)
@@ -639,26 +789,27 @@ if CLIENT then
 
 		function f:Refresh()
 			left:Clear()
+			local q = string.lower(string.Trim(search:GetValue() or ""))
 
 			for id, def in SortedPairs(FE.List) do
-				local line = left:AddLine((def.name or id) .. (def.custom and " *" or ""), def.side or "")
-				line.def = def
+				local name = def.name or id
+				if q == "" or string.find(string.lower(name), q, 1, true) or string.find(string.lower(id), q, 1, true) then
+					local line = left:AddLine(name .. (def.custom and " *" or ""), id, def.side or "")
+					line.def = def
+				end
 			end
-
-			left:AddLine("+ New faction", "")
 		end
 
+		search.OnValueChange = function() f:Refresh() end
+		newBtn.DoClick = function()
+			left:ClearSelection()
+			edit(nil)
+		end
 		left.OnRowSelected = function(_, _, line) edit(line.def) end
+
 		f:Refresh()
 		edit(nil)
 	end
 
-	concommand.Add("tif_factions", FE.Open, nil, "Open the faction editor (models, weapons, vehicles)")
-	hook.Add("PopulateToolMenu", "tif_factions", function()
-		spawnmenu.AddToolMenuOption("Utilities", "Tactical Infantry", "tif_factions_menu", "Factions", "", "", function(panel)
-			panel:Help("Make factions or change the built-in ones: models, voices, weapons by role, vehicles.")
-			local b = panel:Button("Open the faction editor")
-			b.DoClick = FE.Open
-		end)
-	end)
+	concommand.Add("tif_factions", FE.Open, nil, "Open the faction editor")
 end

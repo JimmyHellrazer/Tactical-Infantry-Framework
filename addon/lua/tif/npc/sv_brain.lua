@@ -223,8 +223,6 @@ local function update_awareness(npc, c, now)
 		local fix = math.max(c.seenAt, c.heardAt)
 		if c.visible then
 			if st ~= AW.ENGAGED then
-				-- Already hit or fired on: the threat was announced by the bullet, so react much faster.
-				-- Same when a squadmate just died nearby: they are keyed up and expecting contact.
 				local urgent = now - (npc.tifHurtAt or -99) < 1 or (npc.tifSupp or 0) > 0.3 or (npc.tifExpectEnemy or 0) > now
 				npc.tifReactUntil = now + math.Rand(arch.reaction[1], arch.reaction[2]) * (urgent and 0.35 or 1) * TIF.ReactionScale()
 				npc.tifEngagedAt = now
@@ -332,7 +330,7 @@ local function duty(npc, now)
 	local PM = TIF.PassiveMW
 
 	if TIF.Squad.Duty(npc, now) then
-		if PM and PM.Duty(npc, now, not Move.Moving(npc)) then
+		if PM and PM.Duty(npc, now, not Move.Moving(npc) and npc.tifFollowSettled ~= false) then
 			Move.Stop(npc)
 		end
 
@@ -1141,6 +1139,22 @@ function B.Think(npc, dt)
 		end
 
 		cqb(npc, c, now)
+	elseif TIF.Follow and TIF.Follow.Pull(npc, c, st, now) then
+		if TIF.GOAP then
+			TIF.GOAP.Clear(npc)
+		end
+
+		if TIF.CoverBehave.In(npc) then
+			TIF.CoverBehave.Leave(npc, "rejoining leader")
+		end
+
+		if st == AW.SEARCHING and npc.tifSearch then
+			npc.tifSearch.start = now - 9999
+		end
+
+		npc.tifMode = A.MODE_AIM
+		npc.tifStance = A.STANCE_STAND
+		TIF.Follow.Think(npc, now, { hurry = true })
 	elseif st == AW.ENGAGED and c then
 		if TIF.GOAP and TIF.GOAP.Enabled() then
 			TIF.GOAP.Think(npc, c, st, now)
@@ -1156,7 +1170,18 @@ function B.Think(npc, dt)
 			alerted(npc, c, now)
 		end
 	elseif st == AW.SUSPICIOUS then
-		investigate(npc, now)
+		local stim = npc.tifStim
+		local held = TIF.Follow and TIF.Follow.Follows(npc)
+
+		if held then
+			npc.tifMode = A.MODE_AIM
+			npc.tifStance = A.STANCE_STAND
+			held = TIF.Follow.Think(npc, now, { face = stim and stim.pos and (stim.pos + UP40) or nil })
+		end
+
+		if not held then
+			investigate(npc, now)
+		end
 	else
 		duty(npc, now)
 	end

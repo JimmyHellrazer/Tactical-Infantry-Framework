@@ -1,4 +1,3 @@
--- Offline test for experimental F.E.A.R.-style GOAP AI (rtxlib.goap + tif/ai/*_goap*.lua)
 local pass, fail = 0, 0
 local function check(c, what)
 	if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end
@@ -41,7 +40,7 @@ end
 local hooks = {}
 hook = { Add = function(ev, id, fn) hooks[ev .. ":" .. id] = fn end }
 
-local walls = {} -- list of { x0, x1, y0, y1 } blocking LOS
+local walls = {}
 util = {
 	TraceLine = function(t)
 		local hit = false
@@ -128,14 +127,12 @@ assert(loadfile(ROOT .. "tif/ai/sv_goap_brain.lua"))()
 
 local G = TIF.GOAP
 
--- 1. Defaults: off by default!
 check(cvarsMap.tif_exp_goap.v == "0", "tif_exp_goap defaults to 0 (off)")
 check(G.Enabled() == false and G.SquadEnabled() == false and G.KillzonesEnabled() == false, "all GOAP features disabled when master toggle is 0")
 
 cvarsMap.tif_exp_goap.v = "1"
 check(G.Enabled() == true and G.SquadEnabled() == true and G.KillzonesEnabled() == true, "turning on tif_exp_goap enables subfeatures")
 
--- 2. Generic rtxlib.goap multi-step chaining
 do
 	local planner = rtxlib.goap.Planner({
 		rtxlib.goap.Action({ name = "TakeCover", eff = { atCover = true }, cost = 2 }),
@@ -200,7 +197,6 @@ local function make_enemy(pos, opts)
 	return e
 end
 
--- 3. Dry in the open -> plans TakeCover -> ReloadInCover
 do
 	local s = make_soldier(Vector(0, 0, 0), { ammo = 0 })
 	local enemy = make_enemy(Vector(600, 0, 0))
@@ -211,7 +207,6 @@ do
 	check(plan and #plan == 2 and plan[1].name == "TakeCover" and plan[2].name == "ReloadInCover",
 		"empty mag in open chains TakeCover -> ReloadInCover (got " .. (plan and #plan or 0) .. " steps)")
 
-	-- No cover available -> falls back to ReloadExposed
 	s._noCover = true
 	s.tifCoverSearchFailed = true
 	s.tifNextCoverSearch = now + 10
@@ -221,7 +216,6 @@ do
 		"empty mag with no cover falls back to ReloadExposed")
 end
 
--- 4. Killzone avoidance & EscapeDanger
 do
 	G.ClearKillzones()
 	local deadAlly = make_soldier(Vector(10, 0, 0))
@@ -237,12 +231,10 @@ do
 	local goal, plan = rtxlib.goap.Choose(G.Planner, G.Goals, w, s)
 	check(goal and goal.name == "EscapeDanger" and plan and plan[1].name == "TakeCover", "standing in fresh killzone triggers EscapeDanger")
 
-	-- After TTL expires, killzone clears
 	check(G.InKillzone("usmc", Vector(40, 0, 0), now + G.KILLZONE_TTL + 1) == false, "killzone expires after TTL")
 	G.ClearKillzones()
 end
 
--- 5. Enemy state reading: entrenched -> FlushEnemy (grenade), reloading -> ExploitPush, aiming at exposed -> EscapeDanger
 do
 	local enemy = make_enemy(Vector(550, 0, 0), { crouch = true })
 	local s = make_soldier(Vector(0, 0, 0), { grenades = 2 })
@@ -257,7 +249,6 @@ do
 	check(goal and goal.name == "FlushEnemy" and plan and plan[1].name == "ThrowGrenadeFlush",
 		"entrenched enemy + grenade triggers FlushEnemy -> ThrowGrenadeFlush")
 
-	-- Enemy reloading -> ExploitPush
 	local enemy2 = make_enemy(Vector(500, 0, 0), { clip = 0, aim = Vector(0, 1, 0) })
 	local s2 = make_soldier(Vector(0, 0, 0), { agg = 0.7 })
 	local c2 = { ent = enemy2, pos = enemy2.pos, visible = true, seenAt = now, heardAt = now }
@@ -266,7 +257,6 @@ do
 	local g2, p2 = rtxlib.goap.Choose(G.Planner, G.Goals, w2, s2)
 	check(g2 and g2.name == "ExploitPush" and p2 and p2[1].name == "PushAttack", "reloading enemy triggers ExploitPush -> PushAttack")
 
-	-- Enemy aiming straight at exposed & hurt soldier -> EscapeDanger
 	local enemy3 = make_enemy(Vector(500, 0, 0), { aim = Vector(-1, 0, 0) })
 	local s3 = make_soldier(Vector(0, 0, 0), { hp = 55 })
 	local c3 = { ent = enemy3, pos = enemy3.pos, visible = true, seenAt = now, heardAt = now }
@@ -276,9 +266,7 @@ do
 	check(g3 and g3.name == "EscapeDanger", "exposed wounded soldier under enemy crosshair triggers EscapeDanger")
 end
 
--- 6. Concealed flank route preference & Squad Blackboard handshake
 do
-	-- Wall blocking the +Y approach midpoint, open on -Y: concealed flanker should pick +Y!
 	walls = { { 150, 350, 150, 380 } }
 	local enemy = make_enemy(Vector(600, 0, 0), { aim = Vector(-1, 0, 0), crouch = true })
 	local fp = G.FindFlankPoint(Vector(0, 0, 0), enemy.pos, enemy, "usmc", now)
@@ -291,7 +279,6 @@ do
 		knowledge = { [enemy] = { pos = enemy.pos, time = now } },
 	}
 	m1.tifSquad, m2.tifSquad = sq, sq
-	-- Prime entrenchment for enemy
 	G.ReadEnemy(enemy, m1, { pos = enemy.pos, visible = false, seenAt = now, heardAt = now }, now)
 	now = now + 5
 	sq.knowledge[enemy].time = now
@@ -303,7 +290,6 @@ do
 	walls = {}
 end
 
--- 7. End-to-end GOAP.Think multi-step plan execution (TakeCover -> ReloadInCover)
 do
 	local s = make_soldier(Vector(0, 0, 0), { ammo = 0 })
 	local enemy = make_enemy(Vector(700, 0, 0))
@@ -311,13 +297,11 @@ do
 	cvarsMap.tif_exp_goap_debug.v = "1"
 	local reloadsBefore = reloads
 
-	-- Tick 1: starts TakeCover (CoverBehave.Seek -> phase moves to idle -> TakeCover completes -> advances to ReloadInCover!)
 	G.Think(s, c, TIF.AWARE.ENGAGED, now)
 	check(s.tifGoap and s.tifGoap.goal and s.tifGoap.goal.name == "ReloadSafely", "Think selected ReloadSafely")
 	check(reloads == reloadsBefore + 1, "TakeCover completed and chained directly into ReloadInCover")
 	check(s.nw.tif_goap_dbg ~= nil and s.nw.tif_goap_dbg:find("ReloadSafely", 1, true) ~= nil, "debug overlay NW2 string published")
 
-	-- Finish reload -> next tick replans into PeekAttack!
 	now = now + 3
 	s.tifWep.ammo, s.tifWep.reloadEnd = 30, 0
 	G.Think(s, c, TIF.AWARE.ENGAGED, now)
@@ -325,9 +309,7 @@ do
 		"after reload finishes in cover, transitions cleanly to PeekAttack")
 end
 
--- 8. Anti-wall-suppression, suppression fatigue, and corner push escalation
 do
-	-- Wall directly in front of the soldier at x = 60..80 (indoor hallway corner)
 	walls = { { 60, 80, -200, 200 } }
 	local enemy = make_enemy(Vector(400, 0, 0))
 	local s = make_soldier(Vector(0, 0, 0), { agg = 0.6 })
@@ -343,7 +325,6 @@ do
 	check(goal and goal.name == "ExploitPush" and plan and plan[1].name == "PushAttack",
 		"soldier with sq:suppress behind a wall pushes up instead of shooting drywall (got " .. tostring(goal and goal.name) .. ")")
 
-	-- Even with a fresh sightline, SuppressOpen runs once then fatigues out so they push up instead of suppressing forever
 	walls = {}
 	local cVis = { ent = enemy, pos = enemy.pos, visible = true, seenAt = now, heardAt = now }
 	local s2 = make_soldier(Vector(0, 0, 0), { agg = 0.6 })
@@ -359,7 +340,7 @@ do
 		"with clear fire lane, starts SuppressOpen")
 	now = now + 2.5
 	cVis.seenAt, cVis.heardAt = now, now
-	G.Think(s2, cVis, TIF.AWARE.ENGAGED, now) -- completes SuppressOpen, sets fatigue + cooldown
+	G.Think(s2, cVis, TIF.AWARE.ENGAGED, now)
 	now = now + 0.8
 	cVis.seenAt, cVis.heardAt = now, now
 	G.Think(s2, cVis, TIF.AWARE.ENGAGED, now)
@@ -367,7 +348,6 @@ do
 		"after suppression burst finishes, fatigue switches away from SuppressEnemy (got " .. tostring(s2.tifGoap.goal and s2.tifGoap.goal.name) .. ")")
 end
 
--- 9. Settings UI check: dedicated experimental Spawnmenu category exists
 do
 	local uiSrc = io.open(ROOT .. "tif/ui/cl_settings.lua"):read("*a")
 	check(uiSrc:find('spawnmenu.AddToolCategory("Options", CATEGORY_EXP, "Tactical Infantry (Experimental)")', 1, true) ~= nil,

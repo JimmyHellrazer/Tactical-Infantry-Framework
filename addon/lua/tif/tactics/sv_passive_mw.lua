@@ -21,6 +21,7 @@ P.TAKE_CHANCE = 0.65
 P.SMART_CHANCE = 0.75
 P.REACT_DELAY = { 0.05, 0.5 }
 P.URGENT_DELAY = { 0, 0.08 }
+P.FAR_REACT = 900
 local URGENT_STIM = { hit = true, fired_on = true, explosion = true }
 P.CALM_DELAY = { 0.4, 2.5 }
 P.LOOP_FOR = { 15, 45 }
@@ -361,7 +362,8 @@ function P.OnAware(npc, old, new, now)
 		later(P.REACT_DELAY, function(t) react(npc, t, GRADE[kind] or "sm", pos, posture) end)
 	elseif new == AW.ALERTED and (old == AW.UNAWARE or old == AW.SUSPICIOUS) then
 		local pos = c and c.pos or (stim and stim.pos)
-		later(P.REACT_DELAY, function(t) react(npc, t, "lg", pos, posture) end)
+		local far = pos and npc:GetPos():DistToSqr(pos) > P.FAR_REACT * P.FAR_REACT
+		later(P.REACT_DELAY, function(t) react(npc, t, far and "sm" or "lg", pos, posture, far and { rate = 1.3 } or nil) end)
 	elseif new == AW.ENGAGED and old == AW.UNAWARE and calm then
 		npc.tifPendingReact = nil
 

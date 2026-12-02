@@ -1,4 +1,3 @@
--- 2026-11-20: soldier foley (sh_foley + cl_foley) on the real clip data and the packed sound folders.
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 local SND = ROOT:gsub("lua/$", "sound/")
@@ -51,7 +50,6 @@ dofile(ROOT .. "tif/npc/sh_foley.lua")
 dofile(ROOT .. "tif/npc/cl_foley.lua")
 local F, C = TIF.Foley, TIF.FoleyCL
 
--- every surface row's sets are packed (step walk / run / sprint, land, falls, prone)
 local missing = {}
 for name, row in pairs(F.ROW) do
 	for _, g in ipairs({ "walk", "run", "sprint" }) do
@@ -65,7 +63,6 @@ for name, row in pairs(F.ROW) do
 end
 check(#missing == 0, "every surface has its sets packed (" .. table.concat(missing, ", ") .. ")")
 
--- the notetracks of a walk loop and a run loop
 local walk, run = clips.aim_walk_8 or clips.mstg_walk_8, nil
 for n, c in pairs(clips) do
 	if not walk and c.loop and (c.speed or 0) > 50 and (c.speed or 0) < 80 then walk = c end
@@ -77,7 +74,6 @@ local steps, gear = 0, 0
 for _, e in ipairs(ew) do if e[2] == "step" then steps = steps + 1 elseif e[2] == "gear" then gear = gear + 1 end end
 check(steps >= 2, "walk loop: at least two foot plants (" .. steps .. ")")
 
--- play it through: sounds at each plant, the right surface, files on disk
 local played = {}
 local ent = { pos = Vector(100, 0, 0) }
 function ent:GetPos() return self.pos end
@@ -102,7 +98,6 @@ for _, p in ipairs(played) do
 end
 check(stepSnd >= steps * 2 - 1, "two walk loops: a concrete walk step per plant (" .. stepSnd .. " for " .. steps .. " a loop)")
 check(onDisk and #played > 0, "every sound played is a packed file (" .. #played .. ")")
--- run on grass, gear and rattle with it
 played = {}
 floorMat, floorProp = MAT_GRASS, "grass"
 local st2 = { speed2d = run.speed, wkind = "lmg" }
@@ -114,13 +109,11 @@ for _, p in ipairs(played) do
 end
 check(grass > 0, "run on grass: grass run steps (" .. grass .. ")")
 check(#C.EventsOf(run) == 0 or mv > 0 or gear == 0, "LMG gunner: heavy-vest gear with the run steps (" .. mv .. ")")
--- far away: nothing
 played = {}
 ent.pos = Vector(9000, 0, 0)
 run_clip({ speed2d = walk.speed }, walk, 1)
 check(#played == 0, "beyond RANGE: silent")
 ent.pos = Vector(100, 0, 0)
--- a death clip's body falls
 local death
 for n, c in pairs(clips) do
 	for _, e in ipairs(C.EventsOf(c)) do if e[2] == "fall" then death = c break end end
@@ -137,11 +130,9 @@ if death then
 	for _, p in ipairs(played) do if p.s:find("^tif/foley/fall/concrete_dry/") and exists(p.s) then falls = falls + 1 end end
 	check(falls > 0, "death clip: concrete body falls on its notes (" .. falls .. ")")
 end
--- a puddle over concrete
 water = 4
 check(F.SurfaceAt(Vector(0, 0, 0)) == "puddle", "shallow water over the floor: puddle")
 water = nil
--- 2026-11-21: paired fights: body hits on their beat cues, the gun drop, the fall
 do
 	local fa, fd = clips.mwm_fight_aw_att, clips.mwm_fight_aw_def
 	check(fa and fd, "fight clips")
@@ -166,7 +157,6 @@ do
 		check(drops == 1 and falls >= 1, "fight: the gun knocked away, the loser down (" .. drops .. " drop, " .. falls .. " fall)")
 	end
 end
--- a civilian walking (server-played sequence): cloth gear, steps, no weapon rattle
 do
 	local cwalk = clips.civ_walk
 	check(cwalk ~= nil, "civ_walk clip")

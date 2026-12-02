@@ -1,6 +1,3 @@
--- Offline (0.38.2): semi-auto patterns per gun (sv_weapon W.SEMI): DMRs / FAL string shots up close and space them
--- out far away, the Rytec stays heavy and spaced, whoever carries them. Runs sv_weapon's own burst_size / cadence /
--- pause on a shot loop and measures the gaps.
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 math.Rand = function(a, b) return a + (b - a) * math.random() end
@@ -12,7 +9,6 @@ local env = setmetatable({ W = W, TIF = { GTG = { WeaponKind = function(c) retur
 local fn = assert(load(block .. "\nreturn burst_size, cadence, pause", "fire", "t", env))
 local burst_size, cadence, pause = fn()
 local ARCH = { marksman = { burst = { 1, 1 }, burstPause = { 0.9, 1.7 } }, rifleman = { burst = { 3, 7 }, burstPause = { 0.3, 0.8 } } }
--- shots over 60 s of fire at a distance; returns mean gap, min gap, mean string length
 local function run(def, archId, dist)
 	local npc = { tifArch = ARCH[archId] }
 	local w = { class = "dmr" }
@@ -61,7 +57,6 @@ for _, a in ipairs({ "marksman", "rifleman" }) do
 	check(r.close.len == 1 and r.close.min >= 1.79, "Rytec (" .. a .. "): single shots, >= 1.8 s up close")
 	check(r.long.min >= 2.69, "Rytec (" .. a .. "): >= 2.7 s far out")
 end
--- guns without a pattern are untouched (a rifleman's AK still bursts)
 local npc = { tifArch = ARCH.rifleman }
 local n = 0
 for i = 1, 50 do n = n + burst_size(npc, { class = "ak" }, { rate = 0.1, auto = true }, 900, false, false) end

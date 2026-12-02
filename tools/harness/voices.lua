@@ -1,5 +1,3 @@
--- 2026-11-25: the default factions' voice packs (mercenary, bf3marine) ship in the base: every event of theirs finds
--- lines in the base's own sound folder (nothing from other addons).
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 local SND = ROOT:gsub("lua/$", "")
@@ -41,7 +39,6 @@ for _, id in ipairs({ "mercenary", "bf3marine", "specops", "tif_arab_rebel", "ti
 	if pack then
 		local set = V.Build(id)
 		local missing, n = {}, 0
-		-- (the pack's own gaps: tif_arab_operative has no "cover me" lines anywhere; TIF skips the call)
 		local KNOWN = { tif_arab_operative = { cover_me = true } }
 		for ev in pairs(pack.events) do
 			n = n + 1

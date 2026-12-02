@@ -1,5 +1,3 @@
--- Offline harness for tif/air + entities/tif_heli (server side) on a stub GMod: flat ground at z=0, sky at
--- WORLD.sky, optional box obstacles. Run through lupa (heli_harness.py).
 local ROOT = ...
 local fails, passes = 0, 0
 local function check(ok, label, detail)
@@ -7,7 +5,6 @@ local function check(ok, label, detail)
 	else fails = fails + 1 print("[FAIL] " .. label .. (detail and ("  -- " .. detail) or "")) end
 end
 
--- Vector / Angle ----------------------------------------------------------------
 local V = {}
 V.__index = V
 function Vector(x, y, z) return setmetatable({ x = x or 0, y = y or 0, z = z or 0 }, V) end
@@ -54,10 +51,8 @@ function math.Rand(a, b) return a + (b - a) * math.random() end
 function math.Round(v) return math.floor(v + 0.5) end
 function table.insert(t, v) t[#t + 1] = v end
 
--- World ---------------------------------------------------------------------------
 WORLD = { sky = 4000, ground = 0, boxes = {} }
 local function in_box(p, b) return p.x >= b.lo.x and p.x <= b.hi.x and p.y >= b.lo.y and p.y <= b.hi.y and p.z >= b.lo.z and p.z <= b.hi.z end
--- Swept sample trace (cheap and good enough here): steps along the line, a hull is sampled at its corners + centre.
 local function sweep(start, endpos, mins, maxs)
 	local n = 400
 	local offs = { Vector() }
@@ -105,12 +100,11 @@ function IsValid(e) return e ~= nil and e ~= NULL and (type(e) ~= "table" or not
 NULL = {}
 function SafeRemoveEntityDelayed(e) e.removed = true end
 function EffectData() return setmetatable({}, { __index = function() return function() end end }) end
-function pcall(f, ...) return true, f(...) end -- surface errors
+function pcall(f, ...) return true, f(...) end
 game = { GetWorld = function() return {} end }
 
 TIF = { Log = function(...) end, CanUseDev = function() return true end }
 
--- Entities ------------------------------------------------------------------------
 ENT = {}
 local function load(rel) local f = assert(loadfile(ROOT .. rel)) f() end
 load("lua/entities/tif_heli.lua")
@@ -155,7 +149,6 @@ load("lua/tif/air/sh_air.lua")
 load("lua/tif/air/sv_air.lua")
 local Air = TIF.Air
 
--- Fly one helicopter to the end; record the phases.
 local function fly(opts, maxT)
 	HOOKS = {}
 	NOW = 0
@@ -176,7 +169,6 @@ local function fly(opts, maxT)
 			last = heli.phase
 		end
 		if heli.phase == "hold" then holdPos = heli.p end
-		-- On the slope: how far off the line (height for the distance left) it flies.
 		local r = heli.route
 		if heli.phase == "approach" and r and r.glideD then
 			local top = r.hub.z + (r.settle or 0)
@@ -200,7 +192,6 @@ local function fly(opts, maxT)
 		roll = maxRoll, hold = holdPos, t0 = t0, hooks = table.concat(HOOKS, ","), slopeOff = slopeOff, descZ = descZ }
 end
 
--- 1. Open field: land.
 local r, why = fly({ pos = Vector(0, 0, 0), mode = "auto", fromYaw = 0 })
 check(r ~= nil, "open field: helicopter sent", why or (r and r.mode))
 if r then
@@ -223,7 +214,6 @@ if r then
 		r.t0.approach or -1, r.t0.descend or -1, r.t0.hold or -1, r.t0.climb or -1, r.t0.depart or -1, r.t))
 end
 
--- 2. Rope: a 300-high block in the middle of the LZ.
 WORLD.boxes = { { lo = Vector(-100, -100, 0), hi = Vector(100, 100, 300) } }
 local lz = Air.CheckLZ(Vector(150, 0, 0), "blackhawk", "auto")
 check(lz and lz.mode == "rope", "cluttered LZ: hover instead of land", lz and lz.mode)
@@ -232,7 +222,6 @@ r, why = fly({ pos = Vector(150, 0, 0), mode = "auto", fromYaw = 90 })
 check(r and r.phases == "inbound>approach>descend>hold>climb>depart", "cluttered LZ: phases", r and r.phases or why)
 check(r and r.hold and math.abs(r.hold.z - lz.hubZ) < 20, "cluttered LZ: hovers at the hub height", r and r.hold and string.format("%.0f vs %.0f", r.hold.z, lz.hubZ))
 
--- 3. Land refused under a low ceiling; flyby works.
 WORLD.boxes = {}
 WORLD.sky = 400
 local x, w = Air.CheckLZ(Vector(0, 0, 0), "blackhawk", "land")
@@ -241,14 +230,12 @@ WORLD.sky = 4000
 r, why = fly({ pos = Vector(0, 0, 0), mode = "flyby", fromYaw = 180 })
 check(r and r.phases == "inbound>depart", "flyby: passes over and leaves", r and r.phases or why)
 
--- 4. Walls: only one clear way in (a corridor along +x).
 WORLD.boxes = { { lo = Vector(-20000, 600, 0), hi = Vector(20000, 900, 5000) }, { lo = Vector(-20000, -900, 0), hi = Vector(20000, -600, 5000) },
 	{ lo = Vector(-2500, -900, 0), hi = Vector(-2200, 900, 5000) } }
 local route = Air.PlanRoute(Air.CheckLZ(Vector(0, 0, 0), "blackhawk", "rope") or {}, Air.Type("blackhawk"), { fromYaw = 90 })
 check(route and route.entry.x > 1000 and math.abs(route.entry.y) < 50, "corridor: comes in along the open way", route and tostring(route.entry))
 WORLD.boxes = {}
 
--- 5. Held until released.
 r = nil
 NOW = 0
 local heli = Air.Call({ pos = Vector(0, 0, 0), mode = "land", holdUntilRelease = true, fromYaw = 45 })
@@ -258,7 +245,6 @@ heli:Release()
 for _ = 1, 8000 do NOW = NOW + 0.015 if not heli.removed then heli:Think() end end
 check(heli.removed, "hold until release: leaves after Release()")
 
--- 6. Shot down mid-flight.
 NOW = 0
 heli = Air.Call({ pos = Vector(0, 0, 0), mode = "land", fromYaw = 0 })
 for _ = 1, 300 do NOW = NOW + 0.015 heli:Think() end
@@ -267,14 +253,12 @@ check(heli.crashing and heli:GetDying(), "crash: goes down")
 for _ = 1, 1000 do NOW = NOW + 0.015 if not heli.removed then heli:Think() end end
 check(heli.removed and heli.exploded, "crash: explodes within 14 s even with no collision")
 
--- 7. Slope blocked: a tall block on the way in makes it steeper; a wall right beside the LZ on every side, straight down.
-WORLD.boxes = { { lo = Vector(-2600, -500, 0), hi = Vector(-2300, 500, 600) } } -- under a 12 deg slope coming from -x
+WORLD.boxes = { { lo = Vector(-2600, -500, 0), hi = Vector(-2300, 500, 600) } }
 local lz7 = Air.CheckLZ(Vector(0, 0, 0), "blackhawk", "land")
 local rt7 = Air.PlanRoute(lz7, Air.Type("blackhawk"), { fromYaw = 180 })
 check(rt7 and rt7.glideAng and rt7.glideAng > 12, "slope blocked: steeper slope instead", rt7 and tostring(rt7.glideAng))
 WORLD.boxes = {}
 
--- 8. Out along the longest way to the edge of the map: walls 6000 out everywhere but +y.
 WORLD.boxes = { { lo = Vector(6000, -40000, 0), hi = Vector(6300, 40000, 9000) }, { lo = Vector(-6300, -40000, 0), hi = Vector(-6000, 40000, 9000) },
 	{ lo = Vector(-40000, -6300, 0), hi = Vector(40000, -6000, 9000) } }
 local lz8 = Air.CheckLZ(Vector(0, 0, 0), "blackhawk", "land")

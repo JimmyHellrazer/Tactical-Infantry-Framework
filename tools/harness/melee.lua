@@ -1,5 +1,4 @@
 timer = timer or { Create = function() end, Simple = function() end }
--- Offline (0.38.14): close-range melee (tactics/sv_melee_mw.lua) on the real clip table.
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 TIFG = { Clips = {} }
@@ -33,7 +32,6 @@ function IsValid(x) return x ~= nil and x ~= false and not (type(x) == "table" a
 local hooks = {}
 hook = { Add = function(ev, id, fn) hooks[ev] = fn end }
 sound = { GetProperties = function() return nil end }
--- (vertical traces hit the floor at z 0; level ones (0.38.28: the fight spot's line) are clear; hulls fit)
 util = { TraceLine = function(t)
 	if math.abs(t.start.z - t.endpos.z) > 1 then return { Hit = true, HitPos = Vector(t.endpos.x, t.endpos.y, 0) } end
 	return { Hit = false, HitPos = t.endpos, Fraction = 1 }
@@ -100,13 +98,11 @@ local function ent(pos, yaw, o)
 	return e
 end
 
--- clips and their notes
 check(clips.mwm_melee_1 and clips.mwm_pmelee_1 and clips.mwm_to_melee_1 and clips.mwm_run_to_melee_1, "strike / step-in clips built")
 local hits1 = M.Events(clips.mwm_melee_1, "fire")
 check(#hits1 == 2 and hits1[1] < hits1[2], "melee01 strikes twice (" .. #hits1 .. ")")
 check(#M.Events(clips.mwm_fight_aw_def, "melee_death") == 1 and #M.Events(clips.mwm_fight_dw_att, "melee_death") == 1, "fight death notes")
 
--- A player right there: a butt hit, damage at each strike, never a fight
 local now = 100
 local s = ent(Vector(0, 0, 0), 0, { soldier = true, side = "a" })
 local ply = ent(Vector(50, 0, 0), 180, { player = true, side = "b" })
@@ -122,34 +118,28 @@ check(ply.punched, "player's view punched")
 check(s.tifMelee == nil and s.tifNextMelee > t, "done, then a cooldown")
 check(M.Try(s, { visible = true, ent = ply }, t + 0.1) == false, "cooldown holds")
 
--- Pistol: the pistol whip
 dmgLog = {}
 local ps = ent(Vector(0, 0, 0), 0, { soldier = true, side = "a", wep = "pistol" })
 M.Try(ps, { visible = true, ent = ply }, 200)
 check(played[#played][2]:find("^mwm_pmelee_") ~= nil, "pistol: pistol whip")
 
--- A bit further: the step-in first, then the strike
 local s2 = ent(Vector(0, 0, 0), 0, { soldier = true, side = "a" })
 local p2 = ent(Vector(90, 0, 0), 180, { player = true, side = "b" })
 check(M.Try(s2, { visible = true, ent = p2 }, 300) and s2.tifMelee.phase == "step" and played[#played][2]:find("^mwm_to_melee_"), "90 away: step in")
 M.Busy(s2, 300 + s2.tifMelee.dur + 0.01)
 check(s2.tifMelee and s2.tifMelee.phase == "strike", "then the strike")
--- Running at him from further: the charge
 local s3 = ent(Vector(0, 0, 0), 0, { soldier = true, side = "a", vel = Vector(200, 0, 0) })
 local p3 = ent(Vector(150, 0, 0), 180, { player = true, side = "b" })
 check(M.Try(s3, { visible = true, ent = p3 }, 400) and played[#played][2]:find("^mwm_run_to_melee_"), "running, 150 away: charge in")
--- RPG: none; too far: none
 local r = ent(Vector(0, 0, 0), 0, { soldier = true, side = "a", wep = "rpg" })
 check(M.Try(r, { visible = true, ent = ply }, 500) == false, "RPG: no melee")
 local far = ent(Vector(400, 0, 0), 180, { player = true })
 check(M.Try(ent(Vector(0, 0, 0), 0, { soldier = true, side = "a" }), { visible = true, ent = far }, 500) == false, "too far: none")
--- Players never get a fight even at fight range
 local s4 = ent(Vector(0, 0, 0), 0, { soldier = true, side = "a" })
 local p4 = ent(Vector(100, 0, 0), 180, { player = true, side = "b" })
 M.Try(s4, { visible = true, ent = p4 }, 600)
 check(not (s4.tifMelee and s4.tifMelee.fight), "player at 100: no fight")
 
--- Enemy soldier ~105 away: a paired fight (RND 0.1 < chance), attacker on his scene spot
 played = {}
 local A = ent(Vector(0, 0, 0), 0, { soldier = true, side = "a" })
 local D = ent(Vector(105, 0, 0), 180, { soldier = true, side = "b" })
@@ -160,7 +150,6 @@ local off = A.pos - D.pos
 check(math.abs(off:Length2D() - math.sqrt(F.x ^ 2 + F.y ^ 2)) < 1, "attacker on his scene spot (" .. off:Length2D() .. ")")
 check(math.abs(((A.yaw - D.yaw + 180) % 360) - 180) > 179 or math.abs(((A.yaw - D.yaw) % 360) - 180) < 1, "facing each other")
 check(A.group == COLLISION_GROUP_DEBRIS and D.group == COLLISION_GROUP_DEBRIS, "no pushing while locked together")
--- (2026-11-20) both halves locked: nothing else (a reaction, a turn) replaces one man's clip mid fight
 check(A.tifActLock == "melee" and D.tifActLock == "melee", "both locked to their fight clips")
 check(TIF.Action.Play(A, "mwm_melee_1", { root = true }) == nil and A.tifAct.name == A.tifMelee.clipName, "another clip is refused mid fight")
 local loser = A.tifMelee.loser
@@ -172,7 +161,6 @@ check(winner.hp == 100 and not winner.tifDead, "the winner unhurt")
 check(winner.tifMelee == nil and winner.group == 0, "the winner played it out and let go")
 check(winner.tifActLock == nil, "the winner's lock off after the fight")
 check(winner.shot ~= nil, "the winner's finishing shot")
--- An outsider shoots one mid-fight: off for both
 local A2 = ent(Vector(0, 0, 0), 0, { soldier = true, side = "a" })
 local D2 = ent(Vector(105, 0, 0), 180, { soldier = true, side = "b" })
 M.Try(A2, { visible = true, ent = D2 }, 800)
@@ -182,12 +170,10 @@ local d = DamageInfo() d:SetDamage(10) d:SetAttacker(outsider) d:SetDamageType(2
 D2:TakeDamageInfo(d)
 check(A2.tifMelee == nil and D2.tifMelee == nil and A2.group == 0 and D2.group == 0, "an outsider's shot ends it for both")
 check(A2.tifActLock == nil and D2.tifActLock == nil, "locks off when an outsider ends it")
--- Friendly soldier: never
 local F1 = ent(Vector(0, 0, 0), 0, { soldier = true, side = "a" })
 local F2 = ent(Vector(105, 0, 0), 180, { soldier = true, side = "a" })
 M.Try(F1, { visible = true, ent = F2 }, 900)
 check(not (F1.tifMelee and F1.tifMelee.fight), "allies don't fight")
--- (0.38.28) a fight from 60 in apart, the defender crouched: allowed now
 do
 	local A3 = ent(Vector(0, 0, 0), 0, { soldier = true, side = "a" })
 	local D3 = ent(Vector(60, 0, 0), 180, { soldier = true, side = "b" })
@@ -196,7 +182,6 @@ do
 	local ok = M.Try(A3, { visible = true, ent = D3 }, 500)
 	check(ok and A3.tifMelee and A3.tifMelee.fight ~= nil, "60 in apart, defender crouched: a paired fight")
 end
--- (0.38.31) close 1-on-1s: the scanner starts the fight, a step / turn clip in the way or not
 do
 	local P1 = ent(Vector(0, 3000, 0), 0, { soldier = true, side = "a" })
 	local P2 = ent(Vector(100, 3000, 0), 180, { soldier = true, side = "b" })

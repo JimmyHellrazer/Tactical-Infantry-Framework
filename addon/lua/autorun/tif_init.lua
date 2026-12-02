@@ -86,6 +86,7 @@ local MANIFEST = {
 	"tactics/sv_civilian.lua",
 
 	"squad/sv_squad.lua",
+	"squad/sv_follow.lua",
 	"squad/sv_squad_tactics.lua",
 	"squad/sv_chatter.lua",
 	"squad/sv_radio.lua",

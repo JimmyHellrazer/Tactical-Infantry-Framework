@@ -1,4 +1,3 @@
--- Offline (0.38.18): TIF.Crowd (npc/sv_crowd.lua) - steering round bodies ahead, overlap ghosting, side points.
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 local V = {}
@@ -29,7 +28,7 @@ hook = { Add = function(ev, id, fn) hooks[ev .. ":" .. id] = fn end }
 function CurTime() return 300 end
 local timers = {}
 timer = { Create = function(n, _, _, fn) timers[n] = fn end }
-local walls = {}   -- x/y boxes { x0, x1, y0, y1 }
+local walls = {}
 util = { TraceHull = function(t)
 	local f = 1
 	for _, w in ipairs(walls) do
@@ -63,39 +62,33 @@ local C = TIF.Crowd
 local now = 100
 local fwd = Vector(1, 0, 0)
 
--- someone standing in the lane ahead: eased past on the right (-y), nobody in the way: nothing
 local me = body(Vector(0, 0, 0), Vector(100, 0, 0))
 local st = body(Vector(50, 0, 0))
 TIF.Soldiers = { me, st }
 local pace, p = C.Steer(me, fwd, 100, Vector(400, 0, 0), now)
 check(p ~= nil and p.y < -10 and p.x > 0, "standing ahead: eased past on his right")
 check(profN > 0, "timed under the profiler")
--- already to my right: past on the left
 C.Invalidate() me.tifCrowd = nil
 st.pos = Vector(50, -12, 0)
 pace, p = C.Steer(me, fwd, 100, Vector(400, 0, 0), now)
 check(p and p.y > 10, "blocker already to my right: past on the left")
--- right side walled: left
 C.Invalidate() me.tifCrowd = nil
 st.pos = Vector(50, 0, 0)
 walls = { { -10, 60, -60, -14 } }
 pace, p = C.Steer(me, fwd, 100, Vector(400, 0, 0), now)
 check(p and p.y > 10, "right side walled: past on the left")
 walls = {}
--- head-on: both keep their own right (mirror: they pass)
 C.Invalidate() me.tifCrowd = nil
 st.vel = Vector(-100, 0, 0)
 pace, p = C.Steer(me, fwd, 100, Vector(400, 0, 0), now)
 st.tifCrowd = nil
 local pace2, p2 = C.Steer(st, Vector(-1, 0, 0), 100, Vector(-400, 0, 0), now)
 check(p and p2 and p.y < 0 and p2.y > 0, "head-on: each to his own right, so they pass")
--- walking my way ahead: behind him at his pace, no passing
 C.Invalidate() me.tifCrowd = nil
 st.vel = Vector(60, 0, 0)
 st.pos = Vector(45, 0, 0)
 pace, p = C.Steer(me, fwd, 120, Vector(400, 0, 0), now)
 check(p == nil and math.abs(pace - 60) < 1, "file: kept behind at his pace (" .. pace .. ")")
--- past my goal / behind me / off the lane: ignored
 C.Invalidate() me.tifCrowd = nil
 st.vel = Vector()
 pace, p = C.Steer(me, fwd, 100, Vector(20, 0, 0), now)
@@ -108,21 +101,18 @@ C.Invalidate() me.tifCrowd = nil
 st.pos = Vector(50, 60, 0)
 pace, p = C.Steer(me, fwd, 100, Vector(400, 0, 0), now)
 check(p == nil, "off to the side, out of my lane: ignored")
--- rescans only every SCAN_T
 C.Invalidate() me.tifCrowd = nil
 st.pos = Vector(50, 0, 0)
 C.Steer(me, fwd, 100, Vector(400, 0, 0), now)
 local n0 = profN
 C.Steer(me, fwd, 100, Vector(400, 0, 0), now + 0.05)
 check(profN == n0, "no rescan inside SCAN_T")
--- off: nothing
 cvOn = "0"
 me.tifCrowd = nil
 pace, p = C.Steer(me, fwd, 100, Vector(400, 0, 0), now + 1)
 check(p == nil and pace == 100, "tif_crowd 0: no steering")
 cvOn = "1"
 
--- ghosting
 local a = body(Vector(0, 300, 0))
 local b = body(Vector(10, 305, 0))
 TIF.Soldiers = { a, b }
@@ -132,31 +122,26 @@ C.Tick(200)
 check(a.group == COLLISION_GROUP_NPC, "overlap just started: not yet")
 C.Invalidate() C.Tick(200.6)
 check(a.group == COLLISION_GROUP_NPC_SCRIPTED and b.group == COLLISION_GROUP_NPC_SCRIPTED, "overlapping 0.5 s+: both pass through each other")
--- still close: kept; apart and the minimum passed: back
 b.pos = Vector(40, 300, 0)
 C.Invalidate() C.Tick(200.9)
 check(a.group == COLLISION_GROUP_NPC_SCRIPTED, "apart but under GHOST_MIN: kept")
 C.Invalidate() C.Tick(201.4)
 check(a.group == COLLISION_GROUP_NPC and b.group == COLLISION_GROUP_NPC, "apart: normal collisions back")
--- root-motion clip into someone: at once
 b.pos = Vector(8, 300, 0)
 a.tifAct = { root = true }
 C.Invalidate() C.Tick(210)
 check(a.group == COLLISION_GROUP_NPC_SCRIPTED and b.group == COLLISION_GROUP_NPC_SCRIPTED, "root-motion clip into someone: ghosted at once")
 a.tifAct = nil
--- someone else changed the group meanwhile (vehicle / death): left alone
 b.group = COLLISION_GROUP_DEBRIS
 b.pos = Vector(200, 300, 0)
 C.Invalidate() C.Tick(212)
 check(b.group == COLLISION_GROUP_DEBRIS and a.group == COLLISION_GROUP_NPC, "a group set by something else isn't overwritten")
--- vehicle riders / other groups never ghosted
 local c1 = body(Vector(0, 600, 0))
 local c2 = body(Vector(5, 600, 0))
 c2.group = COLLISION_GROUP_DEBRIS
 TIF.Soldiers = { c1, c2 }
 C.Invalidate() C.Tick(220) C.Invalidate() C.Tick(221)
 check(c2.group == COLLISION_GROUP_DEBRIS, "a debris-group body isn't ghosted")
--- off: restores
 c2.group = COLLISION_GROUP_NPC
 C.Invalidate() C.Tick(222) C.Invalidate() C.Tick(223)
 check(c1.group == COLLISION_GROUP_NPC_SCRIPTED, "(ghosted)")
@@ -165,16 +150,14 @@ cbs.tif_crowd(nil, "1", "0")
 check(c1.group == COLLISION_GROUP_NPC and c2.group == COLLISION_GROUP_NPC, "tif_crowd 0: ghosts restored")
 cvOn = "1"
 
--- side point
 local s = body(Vector(0, 900, 0))
-walls = { { -50, 50, 850, 890 } }   -- wall on his right (-y)
+walls = { { -50, 50, 850, 890 } }
 local sp = C.SidePoint(s, fwd, 44)
 check(sp and sp.y > 900, "side point: the open side")
 walls = { { -50, 50, 850, 890 }, { -50, 50, 910, 950 } }
 check(C.SidePoint(s, fwd, 44) == nil, "hemmed in: none")
 walls = {}
 
--- 0.38.26: stuck pressed together -> through each other for 1.5 s; an idle soldier steps out of the line
 do
 	local a = body(Vector(0, 1500, 0))
 	local b = body(Vector(25, 1500, 0))
@@ -189,7 +172,6 @@ do
 	cvOn = "0"
 	check(not C.GhostPair(a, b, 1.5, 302), "tif_crowd 0: no")
 	cvOn = "1"
-	-- make way: standing soldier ahead and a little to the mover's right steps further right
 	local mover = body(Vector(0, 2000, 0))
 	local stand = body(Vector(30, 1995, 0))
 	stand.TIFSoldier, stand.tifMove = true, {}
@@ -209,7 +191,6 @@ do
 	check(mv:find("C.GhostPair(npc, b, M.PASS_T, now)", 1, true) and mv:find("C.MakeWay(b, npc, fwd, now)", 1, true), "unstick: pass through + make way on TIF bodies")
 	check(mv:find("bestP = me - fwd * M.BACKOFF", 1, true) and mv:find("m.avoid = {", 1, true) and mv:find("cost = cost + dist * 6", 1, true), "unstick: back off further and path round the spot otherwise")
 end
--- hooked into soldier movement and civilians
 local mv = io.open(ROOT .. "tif/npc/sv_move.lua"):read("*a")
 check(mv:find("want, steer = TIF.Crowd.Steer(npc, fwd, want, m.goal, now)", 1, true) and mv:find("npc.loco:Approach(steer, TIF.Crowd.WEIGHT)", 1, true), "soldier path following steers")
 local cv = io.open(ROOT .. "entities/tif_civilian.lua"):read("*a")

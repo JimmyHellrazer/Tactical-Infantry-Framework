@@ -1,11 +1,3 @@
--- tif_bench <count> [battle|patrol|mixed] [seconds] [keep]
---   battle: two equal groups (side A at your crosshair, side B around you) fighting each other
---   patrol: every soldier unaware on duty, spread out far away
---   mixed:  half fighting, half idle
--- You are set to notarget for the run. Soldiers get extra health so the fight lasts.
--- Sides: tif_bench_a (insurgents) and tif_bench_b (usmc), any installed faction.
--- Writes data/tif/reports/bench_<count>_<mode>_<version>_<monthday>_<time>.txt
-
 local TIF = TIF
 util.AddNetworkString("tif_bench_start")
 util.AddNetworkString("tif_bench_query")
@@ -21,7 +13,6 @@ local COUNTS = { "thinks", "trace", "trace_denied", "path", "path_denied", "sche
 
 local run
 
--- Real time between server ticks (engine.ServerFrameTime doesn't exist in every build).
 local tickStats = { last = nil, sum = 0, n = 0, max = 0 }
 hook.Add("Tick", "tif_bench_ticktime", function()
 	if not run then tickStats.last = nil return end
@@ -167,7 +158,6 @@ local function sample()
 			s.tiers[npc.tifTier or 2] = (s.tiers[npc.tifTier or 2] or 0) + 1
 		end
 	end
-	-- Average and worst real time between ticks over the last second (singleplayer: tied to client fps).
 	s.frame = tickStats.n > 0 and tickStats.sum / tickStats.n * 1000 or 0
 	s.frameMax = tickStats.max * 1000
 	tickStats.sum, tickStats.n, tickStats.max = 0, 0, 0
@@ -236,7 +226,6 @@ concommand.Add("tif_bench", function(ply, _, args)
 
 	net.Start("tif_bench_start")
 	net.Send(ply)
-	-- Skip the first 3 seconds (spawning, first paths) before sampling.
 	timer.Simple(3, function()
 		if not run then return end
 		timer.Create("tif_bench_sample", 1, seconds, function()
@@ -272,7 +261,6 @@ concommand.Add("tif_bench_stop", function(ply)
 		TIF.Log("Benchmark stopped (no samples yet, no report)")
 		return
 	end
-	-- Still collect the client's numbers before writing the report.
 	if IsValid(run.ply) then
 		net.Start("tif_bench_query")
 		net.Send(run.ply)

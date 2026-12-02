@@ -1,10 +1,6 @@
--- Offline run of tactics/sv_cover_mw.lua with the real generated clip data (tif_mw_anims) and a mock world:
--- a wall along the line x = 0 (solid for x < 0) from y = -200 to y = 40, so a spot at (20, 0) has its left
--- edge (facing the wall, i.e. facing -x, left is -y... see below) checked by traces. ROOT, CLIPS set by runner.
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 
--- Vector / Angle -----------------------------------------------------------------------------------------
 local V = {}
 V.__index = V
 function Vector(x, y, z) return setmetatable({ x = x or 0, y = y or 0, z = z or 0 }, V) end
@@ -33,7 +29,6 @@ function isstring(x) return type(x) == "string" end
 local now = 100
 function CurTime() return now end
 
--- World: wall face at x = 0 between y = -200 and y = 40 (the wall body is x < 0) --------------------------
 util = {}
 function util.TraceLine(t)
 	local a, b = t.start, t.endpos
@@ -50,7 +45,6 @@ end
 
 function util.TraceHull(t) local r = util.TraceLine({ start = t.start + Vector(0, 0, 20), endpos = t.endpos + Vector(0, 0, 20) }) return r end
 
--- TIF mocks ------------------------------------------------------------------------------------------------
 TIFG = { Clips = {} }
 function TIFG.RegisterClips(pack, clips) TIFG.Clips[pack] = TIFG.Clips[pack] or {} for k, v in pairs(clips) do TIFG.Clips[pack][k] = v end end
 dofile(CLIPS)
@@ -92,7 +86,6 @@ TIF.CoverBehave = {
 	end,
 	Leave = function(npc, why) left = why npc.tifCov = nil end,
 }
--- grenade bits
 FCVAR_ARCHIVE = 0
 function CreateConVar() return { GetBool = function() return true end } end
 GetConVar = GetConVar or function() return nil end
@@ -124,10 +117,9 @@ local fn, err = loadfile(ROOT .. "tif/tactics/sv_cover_mw.lua")
 if not fn then error(err) end
 fn()
 local MW = TIF.CoverBehave.MW
-MW.CROUCH_CORNER = -1 -- standing corners unless a test asks (0.33: crouched corners are a random share)
-MW.SIDE_CHANCE = 0    -- no beside-cover fights unless a test asks (2026-11-20)
+MW.CROUCH_CORNER = -1
+MW.SIDE_CHANCE = 0
 
--- A soldier ------------------------------------------------------------------------------------------------
 local npc = { tifHomeHost = "mw_male", pos = Vector(200, -60, 0), yaw = 180, nw = {}, tifFire = {},
 	tifArch = { coverPause = { 1, 2 }, coverBurst = { 1.5, 2.5 }, loseContact = 6, aggression = 0.6 },
 	tifMove = {}, tifWep = { ammo = 30, clip = 30 }, vel = 200 }
@@ -139,12 +131,9 @@ function npc:GetNW2Float(k, d) return self.nw[k] or d end
 function npc:GetNW2Bool(k, d) if self.nw[k] ~= nil then return self.nw[k] end return d end
 function npc:SetNW2Float(k, v) self.nw[k] = v end
 npc.loco = { GetVelocity = function() return Vector(npc.vel, 0, 0) end }
-npc.tifGrenades = 0 -- (the cover frags have their own test below; none here, they broke the flash step)
+npc.tifGrenades = 0
 
 check(MW.Use(npc), "MW cover used on the MW body")
--- Cover spot 20 in front of the wall (normal +x, ny = 0), 36 short of the left... edge test below.
--- Facing the wall means facing -x (yaw 180); its left is -y... TIF: edge "l" is along ny - 90 = -90 => -y.
--- The wall ends at y = 40, i.e. along +y = ny + 90 = TIF's "r" side. So the soldier should take the right corner.
 local pt = { pos = Vector(20, 0, 0), ny = 0, normal = Vector(1, 0, 0), high = true, edgeL = false, edgeR = true, canShoot = true }
 local cov = { pt = pt, origin = pt.pos, ny = 0, high = true, side = "l", canShoot = true }
 npc.tifCov = cov
@@ -155,7 +144,6 @@ check(math.abs(cov.origin.x - 16) < 0.01, "node 16 from the wall: " .. cov.origi
 check(math.abs(cov.origin.y - (cov.edgeR - 10)) < 0.01, "node 10 short of the right edge: " .. cov.origin.y)
 check(cov.hy == 90, "rs hide faces along the wall toward the corner (ny + 90): " .. cov.hy)
 
--- Arrive: the soldier comes from behind-left of the node (away from the wall, toward -y).
 local function enemy(visible) return { pos = Vector(-600, 300, 0), ent = { WorldSpaceCenter = function() return Vector(-600, 300, 40) end },
 	seenAt = visible and now or now - 3, heardAt = visible and now or now - 3, visible = visible } end
 cov.phase = "move"
@@ -170,7 +158,6 @@ now = now + 5
 MW.Update(npc, enemy(false), now)
 check(cov.phase == "idle" and played[#played] == "mwc_rs_hide", "hide idle after arriving: " .. tostring(played[#played]))
 
--- Enemy out of sight: a peek (look in -> look loop).
 now = now + 0.1
 MW.Update(npc, enemy(false), now)
 check(cov.phase == "look_in", "peeks while the enemy is unseen: " .. cov.phase)
@@ -178,7 +165,6 @@ now = now + 2
 MW.Update(npc, enemy(false), now)
 check(cov.phase == "look" and played[#played] == "mwc_rs_look", "look loop")
 
--- Enemy visible: lean in -> aim with the blend, firing, aim yaw networked, body anchored toward the threat.
 now = now + 3
 MW.Update(npc, enemy(true), now)
 check(cov.phase == "aim_in" and played[#played] == "mwc_rs_lean_in", "leans out to shoot: " .. cov.phase .. " " .. tostring(played[#played]))
@@ -198,7 +184,6 @@ now = now + 2
 MW.Update(npc, enemy(false), now)
 check(cov.phase == "idle", "back in hiding")
 
--- Low ammo: the cover reload.
 npc.tifWep.ammo = 3
 now = now + 0.1
 MW.Update(npc, enemy(false), now)
@@ -207,7 +192,6 @@ npc.reloading, npc.tifWep.ammo = false, 30
 now = now + 5
 MW.Update(npc, enemy(false), now)
 check(cov.phase == "idle", "back to hide after reloading")
--- A shotgunner reloads with the shotgun cover clip.
 npc.tifWep.class, npc.tifWep.ammo = "shotgun", 3
 now = now + 0.1
 MW.Update(npc, enemy(false), now)
@@ -215,7 +199,6 @@ check(cov.phase == "reload" and played[#played] == "mwc_rs_reload_shotgun", "sho
 npc.reloading, npc.tifWep.ammo, npc.tifWep.class = false, 30, nil
 now = now + 5
 MW.Update(npc, enemy(false), now)
--- Hit in cover: hidden = a flinch in place; leaning out = knocked back into hiding.
 check(cov.phase == "idle" and MW.Pain(npc, "torso", "f", false, now) and played[#played] == "mwc_rs_pain_torso_md_f" and cov.phase == "pain",
 	"hit while hidden: flinch in cover: " .. tostring(played[#played]))
 now = cov.phaseEnd + 0.01
@@ -229,12 +212,10 @@ cov.phase = "pain"
 now = cov.phaseEnd + 0.01
 MW.Update(npc, enemy(false), now)
 
--- A perception blackout (tifBlindUntil only) is not a flashbang: no reaction.
 npc.tifBlindUntil = now + 4
 now = now + 0.1
 MW.Update(npc, enemy(false), now)
 check(cov.phase ~= "flash", "a blackout doesn't trigger the flash reaction")
--- Flashbanged (TIF.API.Stun sets tif_stun_until): the flash reaction.
 npc.nw.tif_stun_until = now + 4
 now = now + 0.1
 MW.Update(npc, enemy(false), now)
@@ -242,7 +223,6 @@ check(cov.phase == "flash" and played[#played] == "mwc_rs_flash", "flash reactio
 now = now + 6
 MW.Update(npc, enemy(false), now)
 
--- Heavy suppression: blindfire, firing only mid-clip.
 npc.tifSupp = 0.8
 cov.nextAim = 0
 now = now + 0.1
@@ -257,10 +237,8 @@ now = cov.phaseEnd + 0.1
 npc.tifSupp = 0
 MW.Update(npc, enemy(false), now)
 
--- Calm exit (0.35.2): nowhere to go next: the gun-up walk exit away from the wall, ended a bit early.
 local leaving = MW.Exit(npc, "fight over")
 check(leaving and cov.phase == "exit" and played[#played]:find("^mwc_rs_cexit_") and cov.exitCut, "exit clip, nowhere to go: " .. tostring(played[#played]))
--- His squad leader off along the wall normal: the jog exit heading there, played out in full (commits).
 do
 	local saveP, saveC, saveE = cov.phase, cov.phaseEnd, cov.exitCut
 	cov.phase = "idle"
@@ -275,13 +253,11 @@ do
 	cov.phase, cov.phaseEnd, cov.exitCut = saveP, saveC, saveE
 end
 
--- Low cover: crouch type, node 16 from the wall, hide facing ny + 90.
 local pt2 = { pos = Vector(20, -100, 0), ny = 0, normal = Vector(1, 0, 0), high = false, canShoot = true }
 local cov2 = { pt = pt2, origin = pt2.pos, ny = 0, high = false, side = "l", canShoot = true }
 MW.Prepare(npc, cov2)
 check(cov2.t == "cr" and math.abs(cov2.origin.x - 16) < 0.01 and cov2.origin.y == -100 and cov2.hy == 90, "low wall -> cr node")
 
--- Flashbanged in the open: MW19's exposed reaction; nothing again for the same stun.
 local R = TIF.ReactMW
 local s = { tifHomeHost = "mw_male", pos = Vector(300, 300, 0), yaw = 0, nw = {}, tifFire = {}, tifMove = {}, stance = 0 }
 function s:GetNW2Float(k, d) return self.nw[k] or d end
@@ -299,7 +275,6 @@ s.stance = 1
 s.nw.tif_stun_until = now + 12
 check(R.Think(s, now + 10) and played[#played]:find("exposed_crouch_flashbang_srt_react"), "short crouch reaction for a 2 s stun")
 
--- Grenades from cover: enemy known but out of sight a few seconds -> throw clip, release on its frame.
 local wallTop = 48
 local function lowWorld(t)
 	local a, b = t.start, t.endpos
@@ -336,7 +311,6 @@ check(#grenades == 0 and rel > now, "not before the release frame")
 MW.Update(gnpc, hidden, rel + 0.01)
 local g = grenades[1]
 check(g and g.cls == "tif_grenade" and g.kind == "frag" and g.owner == gnpc and gnpc.said == "grenade_out", "released on the grenade_throw frame, called out")
--- the arc lands on the target: x(T) = src + v*T, fuse a bit after
 local T = g.fuse - 0.5
 local land = Vector(g.pos.x + g.vel.x * T, g.pos.y + g.vel.y * T, g.pos.z + g.vel.z * T - 0.5 * 600 * T * T)
 check(math.abs(land.x - tgt.x) < 1 and math.abs(land.y - tgt.y) < 1 and math.abs(land.z - tgt.z) < 1, string.format("lands on the target (%.0f %.0f %.0f)", land.x, land.y, land.z))
@@ -394,7 +368,6 @@ check(nadeSrc:find("GR.Tally(self, owner, own)", 1, true) ~= nil, "frag blasts t
 util.TraceLine, util.TraceHull = oldLine, oldHull
 
 
--- 0.33.0: crouched corners, stand cover (chest-high wall), pistol sets, shuffles into the new types.
 local function prep(ptOpts, wep)
 	local p = { pos = Vector(20, 0, 0), ny = 0, normal = Vector(1, 0, 0), canShoot = true, edgeL = false, edgeR = true }
 	for k, v in pairs(ptOpts) do p[k] = v end
@@ -418,11 +391,9 @@ check(c2.t == "st", "chest-high wall: stand cover st (" .. tostring(c2.t) .. ")"
 check(c2.hy == 90, "st hide faces along the wall like cr (" .. tostring(c2.hy) .. ")")
 local s3, c3 = prep({ high = false, mid = false })
 check(c3.t == "cr", "low wall: still crouch cover (" .. tostring(c3.t) .. ")")
--- st: crouched while hidden, standing while it fires over
 c2.phase = "idle"
 MW.Update(s2, nil, now)
 check(s2.tifStance == 1, "st hidden crouched")
--- pistol: the type's pistol set where MW19 has it, the rifle's otherwise
 local s4, c4 = prep({ high = false }, "pistol")
 check(c4.pstl == true and MW.Role(c4, "hide") == "mwc_crp_hide", "pistol in low cover: its pistol hide (" .. MW.Role(c4, "hide") .. ")")
 check(MW.Role(c4, "blind1") == "mwc_cr_blind1", "pistol: no pistol blindfire, the rifle role name (" .. MW.Role(c4, "blind1") .. ")")
@@ -430,20 +401,16 @@ check(MW.Role(c4, "aim") == "mwc_crp_aim", "pistol aim blend (" .. MW.Role(c4, "
 local s5, c5 = prep({ high = false, mid = true }, "pistol")
 check(MW.Role(c5, "lean_in") == "mwc_stp_lean_in", "pistol in stand cover: its pistol rise (" .. MW.Role(c5, "lean_in") .. ")")
 check(MW.Role(c1, "hide") == "mwc_rc_hide", "rifle stays on the rifle set")
--- every role the cover code plays exists for the new types
 for _, t in ipairs({ "st", "lc", "rc" }) do
 	for _, r in ipairs({ "hide", "lean_in", "aim", "lean_out", "exit_2" }) do
 		check(clips["mwc_" .. t .. "_" .. r] ~= nil, t .. " has " .. r)
 	end
 end
--- shuffles into / out of the new types
 for _, n in ipairs({ "mwc_st_to_shuf_l", "mwc_st_to_shuf_r", "mwc_lc_to_shuf_r", "mwc_rc_to_shuf_l", "mwc_shuf_l_to_st",
 	"mwc_shuf_r_to_st", "mwc_shuf_l_to_lc", "mwc_shuf_r_to_rc" }) do
 	check(clips[n] ~= nil, "shuffle clip " .. n)
 end
 
--- 2026-11-20: beside-cover fight: out past the corner / low wall's end, crouched, firing; back in with the
--- hand-plant into-cover clip (mwc_<t>_xin_cr_<k>), turning first when far off its start facing.
 MW.SIDE_CHANCE = 1
 do
 	local s6, c6 = prep({ high = true })
@@ -477,7 +444,6 @@ do
 	now = now + 0.5
 	MW.Update(s6, enemy(true), now)
 	check(c6.phase == "aim_in", "while waiting: the normal lean (" .. c6.phase .. ")")
-	-- low wall: past its end (the wall ends at y = 40), and a turn first (no cr clip starts facing the threat)
 	local s7, c7 = prep({ high = false })
 	function s7:GetTIFStance() return self.tifStance or 0 end
 	s7.pos, s7.yaw = c7.origin, c7.hy
@@ -495,7 +461,6 @@ do
 	now = now + 0.2
 	MW.Update(s7, enemy(true), now)
 	check(c7.phase == "enter" and played[#played]:find("^mwc_cr_xin_cr_"), "then the low-cover into-cover clip: " .. tostring(played[#played]))
-	-- no room / no shot: leans as before
 	local s8, c8 = prep({ high = false, pos = Vector(20, -100, 0) })
 	function s8:GetTIFStance() return 0 end
 	s8.pos, s8.yaw = c8.origin, c8.hy

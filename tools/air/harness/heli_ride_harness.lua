@@ -1,5 +1,3 @@
--- Offline: a Black Hawk flies a squad in, they ride on its tags, get out with the real clip data and TIF's real
--- action code, and are handed back moving; the helicopter leaves once it's empty. Run via heli_ride_harness.py.
 local TIFDIR, ADDONS, TAGS = ...
 local fails, passes = 0, 0
 local function check(ok, label, detail)
@@ -7,7 +5,6 @@ local function check(ok, label, detail)
 	else fails = fails + 1 print("[FAIL] " .. label .. (detail and ("  -- " .. detail) or "")) end
 end
 
--- Vector / Angle ------------------------------------------------------------------------
 local V = {}
 V.__index = V
 function Vector(x, y, z) return setmetatable({ x = x or 0, y = y or 0, z = z or 0 }, V) end
@@ -56,14 +53,12 @@ function isvector(v) return getmetatable(v) == V end
 function istable(t) return type(t) == "table" end
 function isstring(s) return type(s) == "string" end
 function isfunction(f) return type(f) == "function" end
--- (yaw only: enough for the harness)
 function WorldToLocal(pos, ang, opos, oang)
 	local d = pos - opos
 	d:Rotate(Angle(0, -oang.y, 0))
 	return d, Angle(0, ang.y - oang.y, 0)
 end
 
--- World: flat ground at 0, sky at 6000 ---------------------------------------------------
 WORLD = { sky = 6000, ground = 0, boxes = {} }
 local function sweep(start, endpos, mins, maxs)
 	local n = 300
@@ -109,7 +104,6 @@ local TIMERS = {}
 timer = { Create = function(name, d, r, fn) TIMERS[name] = { d = d, fn = fn, next = 0 } end, Simple = function(d, fn) fn() end }
 concommand = { Add = function() end }
 NULL = {}
--- (rawget: stub objects answer any missing method with a function, which would read as "removed")
 function IsValid(e) return e ~= nil and e ~= NULL and type(e) == "table" and not rawget(e, "removed") end
 function SafeRemoveEntityDelayed(e) e.removed = true end
 function EffectData() return setmetatable({}, { __index = function() return function() end end }) end
@@ -126,7 +120,6 @@ game = { GetWorld = function() return {} end }
 TIF = { Log = function() end, Warn = function(...) print("WARN", ...) end, Error = function(...) print("ERR", ...) end,
 	CanUseDev = function() return true end }
 
--- Clip data (the real build) and TIF's real action code ------------------------------------------
 local CLIPS
 TIFG = { RegisterClips = function(pack, t) CLIPS = t end }
 assert(loadfile(ADDONS .. "tif_mw_anims/lua/tif/gta/clips/mw_male.lua"))()
@@ -147,7 +140,6 @@ TIF.Factions = { pmc = { host = "mw_male" } }
 local function load(rel) assert(loadfile(TIFDIR .. rel))() end
 load("lua/tif/npc/sv_action.lua")
 
--- Soldiers (stubs) ------------------------------------------------------------------------------
 local SOLDIERS = {}
 local ORDERS = {}
 local GOALS = {}
@@ -204,7 +196,6 @@ TIF.Move = { Stop = function() end, Snap = function(p) return p end,
 TIF.CoverBehave = { In = function() return false end }
 TIF.FreeSpot = function(p) return p end
 
--- Helicopter (the real entity) ----------------------------------------------------------------
 ENT = {}
 load("lua/entities/tif_heli.lua")
 local HELI = ENT
@@ -231,7 +222,6 @@ local function make_heli()
 	e.SetAngles = function(s, a) s.ang = a end
 	e.Spawn = function(s) s:Initialize() end
 	e.Remove = function(s) s.removed = true end
-	-- (attachments = the type's tags, from its model's skeleton)
 	e.LookupAttachment = function(s, name)
 		s.att = s.att or {}
 		for i, n in ipairs(s.att) do if n == name then return i end end
@@ -254,14 +244,12 @@ load("lua/tif/air/sv_air.lua")
 load("lua/tif/air/sv_air_ride.lua")
 local Air, Ride = TIF.Air, TIF.AirRide
 
--- One drop, flown to the end -------------------------------------------------------------------------
 local function drop(mode, yaw, typeId, set, style, count)
 	SOLDIERS, ORDERS, GOALS, FIRED = {}, {}, {}, {}
 	NOW = 0
 	local heli, res = Air.Call({ type = typeId, pos = Vector(0, 0, 0), mode = mode, fromYaw = yaw,
 		passengers = { faction = "pmc", set = set, style = style, count = count } })
 	if not heli then return nil, res end
-	-- (0.30.1) passengers are made at the helicopter, never on the LZ under the player's crosshair
 	local far = 0
 	for _, p in ipairs(SPAWN_AT) do far = math.max(far, (p - heli:GetPos()):Length()) end
 	SPAWN_AT = {}
@@ -291,7 +279,6 @@ local function drop(mode, yaw, typeId, set, style, count)
 				if was then Ride.Think(n, NOW) end
 				local H = n.tifHeli
 				if was and H and H.state == "out" then out.clip = out.clip or {} out.clip[i] = H.clip end
-				-- handed back: off the helicopter for good, or holding the LZ crouched
 				if was and not out.released[i] and (not H or H.state == "hold") then
 					out.released[i] = { t = NOW, pos = n:GetPos(), vel = n.vel, mt = n.mt, cg = n.cg, hold = H ~= nil }
 				end
@@ -313,18 +300,16 @@ local function drop(mode, yaw, typeId, set, style, count)
 	return out
 end
 
--- Every drop of every helicopter ------------------------------------------------------------------------
--- clear: where a man counts as clear of the airframe (helicopter frame): |y| past the side, or behind / ahead of it.
 local CLEAR = {
-	blackhawk = { side = 60, rear = -130, nose = 200 },  -- (cabin ~55 wide a side, cockpit ~47)
-	littlebird = { side = 58, rear = -45, nose = 100 },  -- (benches out to ~55)
-	mi8 = { side = 60, rear = -175, nose = 225 },        -- (rear men go out the open back)
-	heavy = { side = 75, rear = -300, nose = 290 },      -- (front doors at 187, ramp from -240)
+	blackhawk = { side = 60, rear = -130, nose = 200 },
+	littlebird = { side = 58, rear = -45, nose = 100 },
+	mi8 = { side = 60, rear = -175, nose = 225 },
+	heavy = { side = 75, rear = -300, nose = 290 },
 }
 local CASES = {
 	{ "blackhawk", "land", nil, nil, nil, 6, hub = 163.3, within = 6.5, doors = true },
 	{ "blackhawk", "rope", "rappel", nil, nil, 8, hub = 920, within = 11.5, ropes = true },
-	{ "blackhawk", "rope", "fastrope", nil, nil, 6, hub = "set", within = 16, ropes = true }, -- (the campaign clips: walk to the door, hook up, 440 slide)
+	{ "blackhawk", "rope", "fastrope", nil, nil, 6, hub = "set", within = 16, ropes = true },
 	{ "blackhawk", "rope", "mpleft", nil, nil, 3, hub = "set", within = 10, ropes = true },
 	{ "blackhawk", "rope", "mpright", nil, nil, 3, hub = "set", within = 11, ropes = true },
 	{ "littlebird", "land", "land", nil, nil, 6, hub = 113.2, within = 6.5 },
@@ -361,7 +346,6 @@ for k, c in ipairs(CASES) do
 			minV = math.min(minV, rel.vel and rel.vel:Length() or 0)
 			local lp = rel.pos - route.hub
 			lp:Rotate(Angle(0, -route.heading, 0))
-			-- (rope drops land under a hover 20 m up: the airframe isn't in the way)
 			if mode ~= "rope" and not (math.abs(lp.y) > L.side or lp.x < L.rear or lp.x > L.nose) then
 				notClear = notClear + 1
 				print(string.format("       not clear: %s at (%.0f %.0f)", r.clip and r.clip[i] or "?", lp.x, lp.y))
@@ -401,7 +385,6 @@ for k, c in ipairs(CASES) do
 end
 local x, w = drop("rope", 0, "littlebird")
 check(x == nil, "littlebird rope: refused (it only lands)", w)
--- Styles chosen by the situation (no style given): calm drop, mostly patrol / run.
 do
 	local seen = {}
 	for _ = 1, 6 do
@@ -411,7 +394,6 @@ do
 	check(seen.patrol and seen.run, "littlebird bench: calm drops mix patrol and run exits")
 end
 
--- 3. Shot down with men aboard -----------------------------------------------------------------------
 SOLDIERS, FIRED = {}, {}
 NOW = 0
 local heli = Air.Call({ pos = Vector(0, 0, 0), mode = "land", fromYaw = 0, passengers = { faction = "pmc" } })

@@ -1,4 +1,3 @@
-// TIF host skeleton (mw_male.mdl bind pose: stock ValveBiped). Written by make_ins2.py make_host_rig().
 $definebone "ValveBiped.Bip01_Pelvis" "" -0.000005 -0.533615 38.566918 -0.000000 -0.000000 89.999982 0 0 0 0 0 0
 $definebone "ValveBiped.Bip01_Spine" "ValveBiped.Bip01_Pelvis" 0.000005 3.345129 -2.981901 4.944224 89.999982 89.999982 0 0 0 0 0 0
 $definebone "ValveBiped.Bip01_Spine1" "ValveBiped.Bip01_Spine" 4.018321 -0.000000 0.000000 0.000000 -1.675443 -0.000000 0 0 0 0 0 0

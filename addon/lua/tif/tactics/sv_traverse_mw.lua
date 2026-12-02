@@ -10,6 +10,7 @@ T.WALK_SPEED = 120
 T.FAST_SPEED = 200
 T.LOOK = 70
 T.CHECK_EVERY = 0.15
+T.STAIR_STEP = 18
 T.SIZES = {
 	mantle = { { "sm", 36 }, { "md", 70 }, { "lg", 100 } },
 	vault = { { "sm", 42 }, { "md", 66 }, { "lg", 100 } },
@@ -90,6 +91,13 @@ function T.Probe(npc, dir)
 		local h = top.HitPos.z - z0
 		if h < 18 or h > T.MAX_UP then return nil end
 
+		local before = base + dir * math.max(D - 6, 2)
+		local tread = trace(before + Vector(0, 0, h + 8), before - Vector(0, 0, 8), npc)
+		if tread.Hit and not tread.StartSolid and tread.HitPos.z - z0 >= 6
+			and top.HitPos.z - tread.HitPos.z <= T.STAIR_STEP then
+			return nil
+		end
+
 		local over = trace(Vector(base.x, base.y, z0 + h + 36), Vector(base.x, base.y, z0 + h + 36) + dir * (D + 50), npc)
 		if over.Hit then return nil end
 
@@ -110,16 +118,24 @@ function T.Probe(npc, dir)
 		return { kind = "mantle", h = h, edge = D, land = z0 + h }
 	end
 
+	local prev = z0
 	for t = 16, T.LOOK, 12 do
 		local p = base + dir * t
 		local g = trace(p + Vector(0, 0, 18), p - Vector(0, 0, T.MAX_DROP + 10), npc)
 		local fz = g.Hit and g.HitPos.z or (z0 - T.MAX_DROP - 10)
 
 		if z0 - fz > 24 then
-			if not g.Hit then return nil end
+			if prev - fz <= T.STAIR_STEP + 2 then
+			elseif z0 - prev > 12 then
+				return nil
+			else
+				if not g.Hit then return nil end
 
-			return { kind = "drop", h = z0 - fz, edge = t - 6, land = fz }
+				return { kind = "drop", h = z0 - fz, edge = t - 6, land = fz }
+			end
 		end
+
+		prev = fz
 	end
 
 	return nil

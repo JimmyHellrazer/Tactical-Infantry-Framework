@@ -1,4 +1,3 @@
--- Offline (0.38.20): TIF.Shield (tactics/sv_shield.lua) - human shield scenes.
 local pass, fail = 0, 0
 local function check(c, what) if c then pass = pass + 1 else fail = fail + 1 print("FAIL: " .. what) end end
 local V = {}
@@ -31,7 +30,6 @@ hook = { Add = function(ev, id, fn) hooks[ev] = fn end, Run = function(ev, ...) 
 MASK_SOLID_BRUSHONLY = 2
 MASK_SHOT = 3
 local shotHits = nil
--- (ground checks hit the floor; sight lines (SH.Seen, MASK_SOLID_BRUSHONLY) are clear)
 util = { TraceLine = function(t)
 	if t.mask == MASK_SOLID_BRUSHONLY then return { Hit = false, Fraction = 1 } end
 	if t.mask == MASK_SHOT then return { Hit = true, Entity = shotHits, Fraction = 0.9 } end
@@ -128,7 +126,6 @@ local function civilian(pos)
 	return c
 end
 
--- Sample: the placement table read back
 local x, y = SH.Sample("mwsh_idle_vic", 0)
 check(math.abs(x - 6) < 2 and math.abs(y + 33) < 2, "hold: the hostage kneels ~33 in to his right (" .. x .. ", " .. y .. ")")
 local gx, gy = SH.Sample("mwsh_grab_vic", 0)
@@ -138,19 +135,17 @@ check(math.abs(ey) < 40, "grab: pulled in by its end (" .. ey .. ")")
 local mx = SH.Sample("mwsh_grab_vic", 0.5)
 check(mx ~= nil, "mid-clip sample")
 
--- Try: an enemy 400 ahead (+x), a civilian ~82 in toward him, hostile to the player
 local plyAim = Vector(-1, 0, 0)
 local ply = { side = "player", GetPos = function() return Vector(400, 0, 0) end, Alive = function() return true end,
 	EyePos = function() return Vector(400, 0, 60) end, GetAimVector = function() return plyAim end }
 plys = { ply }
 local bad = soldier(Vector(0, 0, 0), "enemy")
 local enemy = soldier(Vector(400, 0, 0), "player")
--- (0.38.27) the scene faces him at the enemy (+x): the grab starts ~82 in to his right-rear
 TIF.Soldiers = { bad, enemy }
 local sx, sy = SH.Sample("mwsh_grab_vic", 0)
 local r0 = math.rad(-SH.FACE)
 local civ = civilian(Vector(sx * math.cos(r0) - sy * math.sin(r0) + 15, sx * math.sin(r0) + sy * math.cos(r0) - 10, 0))
-local wrong = civilian(Vector(80, 0, 0))   -- right between him and the enemy: not where the grab starts
+local wrong = civilian(Vector(80, 0, 0))
 TIF.Civ = { List = function() return { wrong, civ } end }
 math.random = function() return 0 end
 local c = { visible = true, ent = enemy }
@@ -163,20 +158,16 @@ check(bad.group == COLLISION_GROUP_NPC_SCRIPTED and civ.group == COLLISION_GROUP
 check(played[#played] == "mwsh_grab_att" and civ.role == "mwsh_grab_vic", "the grab pair plays")
 check(civ.pos.y < -50, "she starts on the grab's spot, to his right")
 check(SH.Busy(bad, now) and bad.tifFire.want == false, "busy: no firing, no moving")
--- second one: busy captor
 check(not SH.Try(bad, c, now + 10), "one scene per captor")
 
--- line of fire: a hostage between a shooter and the captor
 local hs = SH.Hostages()
 check(hs[civ] == bad, "hostage listed for line-of-fire checks")
 local src = io.open(ROOT .. "tif/npc/sv_weapon.lua"):read("*a")
 check(src:find("TIF.Shield.Hostages()", 1, true) ~= nil, "sv_weapon holds fire through hostages")
 
--- ticks: grab -> idle
 now = now + 2.1
 hooks.Tick()
 check(sc.phase == "idle" and played[#played] == "mwsh_idle_att", "after the grab: holding")
--- (0.38.28) held, she kneels in front of him (between him and the enemy), not at his side
 do
 	local f = math.rad(sc.yaw + SH.FACE)
 	local d = civ.pos - bad.pos
@@ -184,9 +175,7 @@ do
 	local side = -d.x * math.sin(f) + d.y * math.cos(f)
 	check(ahead > 20 and math.abs(side) < 15, "held: she's in front of him (" .. string.format("%.0f ahead, %.0f to the side", ahead, side) .. ")")
 end
--- the hostage's own hits on him don't count; the captor's on her neither
 check(hooks.EntityTakeDamage(bad, dmginfo(civ, 30)) == true and sc.phase == "idle", "her (nonexistent) hits ignored")
--- an enemy close: he shoves her away (rescue)
 enemy.pos = Vector(90, 0, 0)
 now = now + 0.5
 hooks.Tick()
@@ -197,7 +186,6 @@ check(sc.done and civ.state == "flee" and not civ.tifHeld and bad.tifShield == n
 check(bad.group == COLLISION_GROUP_NPC and civ.group == COLLISION_GROUP_NPC, "collisions back")
 check(hooks.run_TIF_ShieldEnd and hooks.run_TIF_ShieldEnd[2] == "rescue", "TIF_ShieldEnd(rescue)")
 
--- semi-scripted: held, no rescue; a hit on him -> death pair, killed at its end
 local bad2 = soldier(Vector(1000, 0, 0), "enemy")
 local civ2 = civilian(Vector(1006, -33, 0))
 local sc2 = SH.Start(bad2, civ2, { held = true, noRescue = true, yaw = 0 })
@@ -214,7 +202,6 @@ hooks.Tick()
 check(bad2.tifDead and bad2.killedBy == shooter and bad2.tifNoDeathClip, "killed at the clip's end by the shooter, corpse from its last frame")
 check(bad2.actAtDeath == "mwsh_death_att" and bad2.tifAct and bad2.tifAct.name == "mwsh_death_att", "killed while still in the death clip, and it stays (the corpse is posed from it: no A-pose)")
 check(civ2.state == "flee", "she runs")
--- a killing blast: just dies
 local bad3 = soldier(Vector(2000, 0, 0), "enemy")
 local civ3 = civilian(Vector(2006, -33, 0))
 local sc3 = SH.Start(bad3, civ3, { held = true, yaw = 0 })
@@ -223,28 +210,24 @@ check(hooks.EntityTakeDamage(bad3, dmginfo(shooter, 200, true)) == nil, "a blast
 bad3.tifDead = true
 hooks.Tick()
 check(sc3.done and civ3.state == "flee", "captor killed: she runs")
--- hostage killed: he lets go
 local bad4 = soldier(Vector(3000, 0, 0), "enemy")
 local civ4 = civilian(Vector(3006, -33, 0))
 local sc4 = SH.Start(bad4, civ4, { held = true, yaw = 0 })
 civ4.hp = 0
 hooks.Tick()
 check(sc4.done and bad4.tifShield == nil, "hostage killed: he lets go and fights")
--- off / no players hostile: no grabs
 cvOn = "0"
 local bad5 = soldier(Vector(0, 500, 0), "enemy")
 check(not SH.Try(bad5, { visible = true, ent = enemy }, now + 100), "tif_shield 0: none")
 cvOn = "1"
--- API + hooks wiring
 local api = io.open(ROOT .. "tif/api/sv_api.lua"):read("*a")
 check(api:find("function API.HumanShield(captor, civ, opts)", 1, true) ~= nil, "API.HumanShield")
 local brain = io.open(ROOT .. "tif/npc/sv_brain.lua"):read("*a")
 check(brain:find("TIF.Shield.Busy(npc, now)", 1, true) and brain:find("TIF.Shield.Try(npc, c, now)", 1, true), "brain: busy chain + engage")
 local civsrc = io.open(ROOT .. "entities/tif_civilian.lua"):read("*a")
 check(civsrc:find('if self.state == "held" then return end', 1, true) and civsrc:find('elseif st == "held" then', 1, true), "civilian: held state, scares don't break it")
--- (0.38.28) Clean House: no player sees it -> held in front from the start
 do
-	plyAim = Vector(1, 0, 0)   -- looking away
+	plyAim = Vector(1, 0, 0)
 	local cap = soldier(Vector(5000, 0, 0), "enemy")
 	local foe = soldier(Vector(5400, 0, 0), "player")
 	local h1 = civilian(Vector(5090, 60, 0))
@@ -261,7 +244,6 @@ do
 	check(math.abs(math.AngleDifference(s1.yaw + SH.CH_FACE, 0)) < 1, "Clean House: he faces the enemy")
 	now = now + 2.1 hooks.Tick()
 	check(s1.phase == "hold" and played[#played] == "mwsc_aim_att", "then the aim hold")
-	-- she's shot in the head: her headshot death with his reaction; she's killed at its end, then he fights on
 	local dh = dmginfo(foe, 30)
 	dh.GetDamagePosition = function() return h1.pos + Vector(0, 0, 58) end
 	check(hooks.EntityTakeDamage(h1, dh) == true and dh.amount == 0 and s1.phase == "vdeath_hs", "hostage headshot: her headshot death, his reaction")
@@ -269,7 +251,6 @@ do
 	now = now + 2.1 hooks.Tick()
 	check(h1.tifDead and h1.killedBy == foe, "she's killed on it, by the shooter")
 	check(s1.done and cap.tifShield == nil, "then he lets go and fights on")
-	-- the captor shot: his neck-shot death with her live clip (cut before she grabs his gun)
 	local cap2 = soldier(Vector(7000, 0, 0), "enemy")
 	local h2 = civilian(Vector(7020, 0, 0))
 	local s2 = SH.Start(cap2, h2, { variant = "ch", held = true, yaw = 0 })
@@ -278,7 +259,6 @@ do
 	check(hooks.EntityTakeDamage(cap2, d2) == true and s2.phase == "death" and h2.role == "mwsc_live_vic", "captor shot: his death, her live clip")
 	now = now + 2.1 hooks.Tick()
 	check(cap2.tifDead and cap2.actAtDeath == "mwsc_death_att" and h2.state == "flee", "he dies on his clip (posed), she flees")
-	-- a body removed as it dies reports the death, not "removed"
 	local cap3 = soldier(Vector(9000, 0, 0), "enemy")
 	local h3 = civilian(Vector(9020, 0, 0))
 	local s3 = SH.Start(cap3, h3, { held = true, yaw = 0 })
@@ -286,8 +266,6 @@ do
 	hooks.EntityRemoved(h3)
 	check(s3.done and hooks.run_TIF_ShieldEnd[2] == "hostage_killed", "mw19 hostage killed (body removed): hostage_killed")
 end
--- (0.38.29) "the animation of the human shield can be interrupted by them noticing u": his body is locked to the
--- scene; anything that still replaces his clip is put back in step
 do
 	local cap = soldier(Vector(11000, 0, 0), "enemy")
 	local h = civilian(Vector(11020, 0, 0))
@@ -298,7 +276,6 @@ do
 	check(cap.tifAct and cap.tifAct.name == s.att, "a reaction that got in: the scene's clip back")
 	SH.Finish(s, "test")
 	check(cap.tifActLock == nil, "released: unlocked")
-	-- the hostage's state can't leave "held" while grabbed (a flee / hide still running when she was taken)
 	local csrc = io.open(ROOT .. "entities/tif_civilian.lua"):read("*a")
 	local setFn = csrc:match("(function ENT:SetState%(st%).-\nend)")
 	ENT = {}
@@ -315,7 +292,6 @@ do
 		and cflat:find("or self.tifHeld then return false end", 1, true) and cflat:find("or self.tifHeld then return leaving() end", 1, true),
 		"her walk / one-shot / wait / hide loops stop when she's grabbed")
 	check(csrc:find("self.civRole ~= self.civHoldLast then", 1, true) ~= nil and csrc:find("self:SetCycle(0)", 1, true) ~= nil, "released: her last scene clip doesn't loop")
-	-- the real Act.Play / Act.Clear honour the lock
 	local saved = TIF.Action
 	TIF.GTG.MW_HOST = "mw_male"
 	TIF.Warn = function() end
@@ -332,10 +308,8 @@ do
 	check(npc.tifAct == nil, "the scene's forced Clear does")
 	TIF.Action = saved
 end
--- (0.38.28) paired fights more likely: 50-160 in, crouched too, 60%
 local msrc = io.open(ROOT .. "tif/tactics/sv_melee_mw.lua"):read("*a")
 check(msrc:find("M.FIGHT_CHANCE = 0.6", 1, true) and msrc:find("M.FIGHT_MIN, M.FIGHT_MAX = 50, 160", 1, true) and msrc:find("free(target, true)", 1, true), "paired fights: wider window, crouched too, 60%")
--- 2026-11-21: clean house forces a pistol (no pistol: no ch scene); held long, a hostile soldier takes the shot
 do
 	for sc in pairs(SH.List) do SH.Finish(sc, "t") end
 	local cap = soldier(Vector(0, 0, 0), "red")
@@ -346,7 +320,6 @@ do
 	local cap2 = soldier(Vector(500, 0, 0), "red")
 	cap2.noPistol = true
 	check(SH.Start(cap2, civilian(Vector(530, 0, 0)), { variant = "ch", held = true }) == nil, "clean house with no pistol to be had: not started")
-	-- the AI shot
 	local cap3 = soldier(Vector(0, 900, 0), "red")
 	function cap3:LookupBone() return 1 end
 	function cap3:GetBoneMatrix() return { GetTranslation = function() return Vector(0, 900, 64) end } end
@@ -367,7 +340,6 @@ do
 	check(sc3 and sc3.phase ~= sc3.var.shot and not shooter.fired, "before AI_SHOT_AFTER: nobody takes it")
 	for k = 1, 10 do now = now + 1 tick() end
 	check(shooter.fired ~= nil and sc3.killer == shooter and sc3.phase == sc3.var.shot, "held " .. SH.AI_SHOT_AFTER .. "+ s: a hostile soldier takes the shot, the captor's death plays")
-	-- through the hostage: no shot
 	for sc in pairs(SH.List) do SH.Finish(sc, "t") end
 	local cap4 = soldier(Vector(0, 1800, 0), "red")
 	function cap4:LookupBone() return 1 end

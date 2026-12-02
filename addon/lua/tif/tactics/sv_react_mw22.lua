@@ -11,6 +11,9 @@ R.DIVE_R = 140
 R.SCAN_EVERY = 0.2
 R.GRENADES = { npc_grenade_frag = true, grenade_ar2 = true, npc_contactgrenade = true, cw_grenade_thrown = true,
 	m9k_thrown_m61 = true, tfa_mwb_frag = true, tif_grenade = true }
+R.GRENADE_WORDS = { "grenade", "nade", "frag", "molotov", "semtex", "thr_", "thrown" }
+R.NOT_GRENADE = { "weapon", "wep_", "ammo", "item", "launcher", "prop_", "env_", "info_", "pickup", "box", "crate",
+	"spawner", "gib", "effect", "tracer", "viewmodel", "shell", "smoke" }
 R.SHOCK_MIN, R.SHOCK_CHANCE = 45, 0.35
 R.ASSESS_CHANCE = 0.8
 
@@ -290,6 +293,62 @@ function R.SmotherBlast(g, sm, owner, pos, radius, damage)
 	end
 end
 
+local classIsGrenade = {}
+
+function R.IsGrenade(ent)
+	if not IsValid(ent) then return false end
+	if ent.tifGrenade ~= nil then return ent.tifGrenade == true end
+
+	local cls = ent:GetClass()
+	if R.GRENADES[cls] then return true end
+	if ent:IsWeapon() or ent:IsPlayer() or ent:IsNPC() or ent:IsVehicle() then return false end
+
+	local known = classIsGrenade[cls]
+	if known ~= nil then return known end
+
+	local low = string.lower(cls)
+	local is = false
+
+	for _, w in ipairs(R.GRENADE_WORDS) do
+		if string.find(low, w, 1, true) then
+			is = true
+			break
+		end
+	end
+
+	if is then
+		for _, w in ipairs(R.NOT_GRENADE) do
+			if string.find(low, w, 1, true) then
+				is = false
+				break
+			end
+		end
+	end
+
+	classIsGrenade[cls] = is
+	return is
+end
+
+local tracked = {}
+
+local function track(ent)
+	if R.IsGrenade(ent) then
+		tracked[ent] = true
+	end
+end
+
+hook.Add("OnEntityCreated", "tif_react22_grenades", function(ent)
+	timer.Simple(0, function()
+		if IsValid(ent) then track(ent) end
+	end)
+end)
+
+timer.Simple(0, function()
+	for _, ent in ipairs(ents.GetAll()) do
+		track(ent)
+	end
+end)
+
 local nextScan = 0
 hook.Add("Think", "tif_react22_grenades", function()
 	local now = CurTime()
@@ -297,9 +356,12 @@ hook.Add("Think", "tif_react22_grenades", function()
 
 	nextScan = now + R.SCAN_EVERY
 
-	for cls in pairs(R.GRENADES) do
-		for _, g in ipairs(ents.FindByClass(cls)) do
-			if IsValid(g) and not g.tifDodged and g.tifDodgeable ~= false and g:GetVelocity():LengthSqr() < 250 * 250 then
+	do
+		for g in pairs(tracked) do
+			if not IsValid(g) then
+				tracked[g] = nil
+			elseif not g.tifDodged and g.tifDodgeable ~= false and not IsValid(g:GetParent())
+				and g:GetVelocity():LengthSqr() < 250 * 250 then
 				local gp = g:GetPos()
 				local any = false
 				local hero
