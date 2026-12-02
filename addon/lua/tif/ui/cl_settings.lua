@@ -91,6 +91,51 @@ local function Section(panel, title, expanded, build)
 		return apply_tip(box, tip)
 	end
 
+	function ui.Key(label, convar, tip)
+		convars[#convars + 1] = convar
+
+		local row = vgui.Create("DPanel", form)
+		row:SetTall(24)
+		row:SetPaintBackground(false)
+
+		local text = vgui.Create("DLabel", row)
+		text:SetText(label)
+		text:SetDark(true)
+		text:Dock(LEFT)
+		text:SetWide(150)
+
+		local binder = vgui.Create("DBinder", row)
+		binder:Dock(FILL)
+
+		local function current()
+			local cv = GetConVar(convar)
+			local name = cv and string.lower(string.Trim(cv:GetString())) or ""
+			local code = name ~= "" and input.GetKeyCode(name) or 0
+			return code > 0 and code or 0
+		end
+
+		binder:SetValue(current())
+
+		function binder:OnChange(code)
+			local name = code and code > 0 and input.GetKeyName(code)
+			RunConsoleCommand(convar, name and string.lower(name) or "")
+		end
+
+		function binder:DoRightClick()
+			self:SetValue(0)
+		end
+
+		resets[#resets + 1] = function()
+			if IsValid(binder) then
+				binder:SetValue(0)
+			end
+		end
+
+		form:AddItem(row)
+		apply_tip(row, tip)
+		return binder
+	end
+
 	function ui.Button(label, command, tip)
 		local btn = form:Button(label)
 		if command then
@@ -163,6 +208,7 @@ local function ActionsPanel(panel)
 	end)
 
 	Section(panel, "Menus", true, function(ui)
+		ui.Key("Squad wheel key", "tif_cl_key_squad", "Hold to open the squad wheel, release on an order. Right-click to unbind")
 		ui.Button("Squad order menu", "tif_menu")
 		ui.Button("Faction editor", "tif_factions")
 		ui.Button("Settings window", "tif_settings")

@@ -45,6 +45,9 @@ local MENUS = {
 	},
 }
 
+local cvKey = CreateClientConVar("tif_cl_key_squad", "", true, false,
+	"Key that opens the squad wheel while held (key name, empty = unbound)")
+
 surface.CreateFont("tif_radial_title", { font = "Roboto", size = 24, weight = 800, antialias = true })
 surface.CreateFont("tif_radial_hint", { font = "Roboto", size = 15, weight = 500, antialias = true })
 surface.CreateFont("tif_radial_item", { font = "Roboto", size = 15, weight = 700, antialias = true })
@@ -237,6 +240,43 @@ local function release()
 		close()
 	end
 end
+
+local function key_code()
+	local name = string.lower(string.Trim(cvKey:GetString()))
+	if name == "" then return 0 end
+
+	local code = input.GetKeyCode(name)
+	return code and code > 0 and code or 0
+end
+
+local function input_blocked()
+	if gui.IsGameUIVisible() or gui.IsConsoleVisible() then return true end
+
+	local ply = LocalPlayer()
+	if not IsValid(ply) or not ply:Alive() or ply:IsTyping() then return true end
+
+	local focus = vgui.GetKeyboardFocus()
+	return IsValid(focus) and focus ~= panel
+end
+
+local keyWasDown, keyOpened = false, false
+
+hook.Add("Think", "tif_squad_wheel_key", function()
+	local code = key_code()
+	local down = code > 0 and input.IsButtonDown(code)
+
+	if down and not keyWasDown then
+		if not IsValid(panel) and not input_blocked() then
+			open(true)
+			keyOpened = true
+		end
+	elseif not down and keyWasDown and keyOpened then
+		keyOpened = false
+		release()
+	end
+
+	keyWasDown = down
+end)
 
 concommand.Add("tif_menu", function()
 	if IsValid(panel) then
