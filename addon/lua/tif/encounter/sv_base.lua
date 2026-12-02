@@ -103,6 +103,8 @@ local function planned(def)
 	return n
 end
 
+local RTASK = rtxlib.task
+
 local build
 
 function B.Garrison(def)
@@ -116,33 +118,24 @@ function B.Garrison(def)
 	base.pending = planned(def)
 	base.startSize = base.pending
 	B.List[base.id] = base
-	local co = coroutine.create(build)
-	local ok, err = coroutine.resume(co, base, def)
 
-	if not ok then
-		base.pending = 0
-		TIF.Error("Base '", base.name, "' garrison: ", tostring(err))
-	elseif coroutine.status(co) ~= "dead" then
-		B.Building[base] = co
+	local handle
+	handle = RTASK.Spawn(function()
+		local ok, err = pcall(build, base, def)
+		if not ok then
+			base.pending = 0
+			TIF.Error("Base '", base.name, "' garrison: ", tostring(err))
+		end
+
+		B.Building[base] = nil
+	end)
+
+	if not handle.done then
+		B.Building[base] = handle
 	end
 
 	return base
 end
-
-hook.Add("Tick", "tif_base_build", function()
-	local base, co = next(B.Building)
-	if not base then return end
-
-	local ok, err = coroutine.resume(co)
-	if not ok then
-		base.pending = 0
-		TIF.Error("Base '", base.name, "' garrison: ", tostring(err))
-	end
-
-	if not ok or coroutine.status(co) == "dead" then
-		B.Building[base] = nil
-	end
-end)
 
 build = function(base, def)
 	local f = base.faction
@@ -151,7 +144,7 @@ build = function(base, def)
 
 	local function spawn_one(fac, arch, pos, yaw)
 		if made >= B.SPAWN_PER_TICK then
-			coroutine.yield()
+			RTASK.NextFrame()
 			made = 0
 		end
 
@@ -346,7 +339,10 @@ build = function(base, def)
 end
 
 function B.Remove(base)
-	B.Building[base] = nil
+	if B.Building[base] then
+		B.Building[base]:Cancel()
+		B.Building[base] = nil
+	end
 	base.pending = 0
 
 	for _, m in ipairs(base.members) do

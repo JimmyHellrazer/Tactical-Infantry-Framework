@@ -309,6 +309,30 @@ function QOBJ.matrix(mat)
     return NewQuat(QuatFromMatrix(mat))
 end
 
+local function QuatFromTo(ax, ay, az, bx, by, bz)
+    ax, ay, az = Unit(ax, ay, az)
+    bx, by, bz = Unit(bx, by, bz)
+
+    local dot = ax * bx + ay * by + az * bz
+    if dot >= 1 - QUAT_EPSILON then return 0, 0, 0, 1 end
+    if dot <= -1 + QUAT_EPSILON then
+        local px, py, pz
+        if abs(ax) > abs(az) then
+            px, py, pz = Unit(-ay, ax, 0)
+        else
+            px, py, pz = Unit(0, -az, ay)
+        end
+        return px, py, pz, 0
+    end
+
+    return QuatNormalize(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx, 1 + dot)
+end
+QUAT.FromTo = QuatFromTo
+
+function QOBJ.fromTo(from, to)
+    return NewQuat(QuatFromTo(from.x, from.y, from.z, to.x, to.y, to.z))
+end
+
 function QOBJ.IsQuaternion(value)
     return getmetatable(value) == Quaternion
 end

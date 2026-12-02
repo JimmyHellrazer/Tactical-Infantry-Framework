@@ -17,27 +17,35 @@ function ENT:SetupDataTables()
 	self:NetworkVar("Bool", 2, "Ropes")
 end
 
+local RMATH, REASE = rtxlib.math, rtxlib.ease
+local Smoothstep, Smoothstep01, DampFactor = RMATH.Smoothstep, RMATH.Smoothstep01, REASE.DampFactor
+
 local function def_of(ent)
 	return TIF.Air and TIF.Air.Type(ent:GetHeliType())
 end
 
 if CLIENT then
 	local ROTOR_DPS = 1300
+	local RQUAT, RBONE, RANIM, RTROVE = rtxlib.quat, rtxlib.bone, rtxlib.anim, rtxlib.trove
+	local LookRotation, QuatToMatrix, BoneId, SequenceId = RQUAT.LookRotation, RQUAT.ToMatrix, RBONE.Id, RANIM.SequenceId
 
 	function ENT:Initialize()
 		self.rotA, self.tailA, self.doorT = 0, 0, 0
 		self.nextWash, self.nextSmoke = 0, 0
+		self.tifTrove = RTROVE.New()
+		self.tifCrewTrove = self.tifTrove:Extend()
+		self.tifRopeTrove = self.tifTrove:Extend()
 	end
 
 	function ENT:TIFInitBones(def)
 		self.tifBones = {
-			rotor = self:LookupBone(def.rotorBone or ""),
-			tail = self:LookupBone(def.tailBone or ""),
+			rotor = def.rotorBone and BoneId(self, def.rotorBone) or nil,
+			tail = def.tailBone and BoneId(self, def.tailBone) or nil,
 			doors = {},
 		}
 
 		for _, b in ipairs(def.doors and def.doors.bones or {}) do
-			local id = self:LookupBone(b)
+			local id = BoneId(self, b)
 			if id then
 				table.insert(self.tifBones.doors, id)
 			end
@@ -79,7 +87,7 @@ if CLIENT then
 				local tp, ta = WorldToLocal(a.Pos, a.Ang, self:GetPos(), self:GetAngles())
 				local o = Vector(m.off[1], m.off[2], m.off[3])
 				o:Rotate(Angle(0, ta.y, 0))
-				local host = ClientsideModel(CREW_HOST, RENDERGROUP_TRANSLUCENT)
+				local host = self.tifCrewTrove:Model(CREW_HOST, RENDERGROUP_TRANSLUCENT)
 
 				if IsValid(host) then
 					host:SetRenderMode(RENDERMODE_TRANSCOLOR)
@@ -88,10 +96,10 @@ if CLIENT then
 					host:SetParent(self)
 					host:SetLocalPos(tp + o)
 					host:SetLocalAngles(Angle(0, ta.y + m.yaw, 0))
-					local seq = host:LookupSequence(clip.seq)
-					host:ResetSequence(seq >= 0 and seq or 0)
+					local seq = SequenceId(host, clip.seq)
+					host:ResetSequence(seq or 0)
 					local mdl = #models > 0 and models[(self:EntIndex() * 3 + k) % #models + 1] or nil
-					local vis = mdl and util.IsValidModel(mdl) and ClientsideModel(mdl, RENDERGROUP_OPAQUE)
+					local vis = mdl and util.IsValidModel(mdl) and self.tifCrewTrove:Model(mdl, RENDERGROUP_OPAQUE)
 
 					if vis then
 						vis:SetParent(host)
@@ -119,14 +127,8 @@ if CLIENT then
 	end
 
 	function ENT:TIFRemoveCrew()
-		for _, c in ipairs(self.tifCrew or {}) do
-			if IsValid(c.vis) then
-				c.vis:Remove()
-			end
-
-			if IsValid(c.host) then
-				c.host:Remove()
-			end
+		if self.tifCrewTrove then
+			self.tifCrewTrove:Clean()
 		end
 
 		self.tifCrew = nil
@@ -172,7 +174,7 @@ if CLIENT then
 		if d then
 			local goal = self:GetDoorsOpen() and 1 or 0
 			self.doorT = math.Approach(self.doorT, goal, dt / math.max(0.1, d.time))
-			local s = self.doorT * self.doorT * (3 - 2 * self.doorT)
+			local s = Smoothstep(self.doorT)
 
 			for _, b in ipairs(B.doors) do
 				self:ManipulateBonePosition(b, d.travel * s)
@@ -269,55 +271,57 @@ if CLIENT then
 	local ROPE_MDL = "models/tif_air/rope.mdl"
 	local ROPE_N, ROPE_STEP, ROPE_G = 200, 3, 900
 	local ropeWarned = false
+	local ROPE_MAT = Matrix()
 
 	local function pose_rope(r)
 		local e = r.ent
-		local base = r.base
-
-		if not base then
-			base = e:LookupBone("j_rope_1")
-			r.base = base
-			if not base then return end
-		end
+		local base = BoneId(e, "j_rope_1")
+		if not base then return end
 
 		local A, G, now = r.A, r.G, CurTime()
 		if not (A and G) then return end
 
-		local drop = math.max(8, A.z - G.z)
+		local ax, ay, az = A.x, A.y, A.z
+		local gx, gy, gz = G.x, G.y, G.z
+		local dirX, dirY = r.dir.x, r.dir.y
+		local drop = math.max(8, az - gz)
 
 		local L = math.max(ROPE_N * ROPE_STEP, drop + 60)
 		local ds = L / ROPE_N
 		local k = ds / ROPE_STEP
 		local fallen = math.min(L, 40 + 0.5 * ROPE_G * (now - r.t0) ^ 2)
-		local m = Matrix()
-		m:SetTranslation(A)
-		e:SetBoneMatrix(0, m)
-		local prev = A
+
+		ROPE_MAT:SetUnpacked(1, 0, 0, ax, 0, 1, 0, ay, 0, 0, 1, az, 0, 0, 0, 1)
+		e:SetBoneMatrix(0, ROPE_MAT)
+		local prevX, prevY, prevZ = ax, ay, az
+		local t1, t2 = now * 1.3 + r.ph, now * 1.1 + r.ph * 2
 
 		for i = 1, ROPE_N do
 			local s = math.min((i - 1) * ds, fallen)
-			local p
+			local px, py, pz
 
 			if s <= drop then
 				local w = s / drop
 				local sw = w * w * 9
-				p = Vector(A.x + math.sin(now * 1.3 + r.ph + w * 3) * sw, A.y + math.cos(now * 1.1 + r.ph * 2 + w * 2) * sw, A.z - s)
+				px = ax + math.sin(t1 + w * 3) * sw
+				py = ay + math.cos(t2 + w * 2) * sw
+				pz = az - s
 			else
 				local g = s - drop
-				p = Vector(G.x + r.dir.x * g, G.y + r.dir.y * g, G.z + 1)
+				px = gx + dirX * g
+				py = gy + dirY * g
+				pz = gz + 1
 			end
 
-			local t = p - prev
-			if i == 1 or t:LengthSqr() < 0.01 then
-				t = Vector(0, 0, -1)
+			local tx, ty, tz = px - prevX, py - prevY, pz - prevZ
+			if i == 1 or tx * tx + ty * ty + tz * tz < 0.01 then
+				tx, ty, tz = 0, 0, -1
 			end
 
-			m = Matrix()
-			m:SetAngles(t:Angle())
-			m:SetTranslation(p)
-			m:Scale(Vector(k, 1, 1))
-			e:SetBoneMatrix(base + i - 1, m)
-			prev = p
+			local qx, qy, qz, qw = LookRotation(tx, ty, tz)
+			QuatToMatrix(ROPE_MAT, qx, qy, qz, qw, px, py, pz, k, 1, 1)
+			e:SetBoneMatrix(base + i - 1, ROPE_MAT)
+			prevX, prevY, prevZ = px, py, pz
 		end
 	end
 
@@ -335,12 +339,12 @@ if CLIENT then
 			for k, tag in ipairs(def and def.ropeTags or {}) do
 				local id = self:LookupAttachment(tag)
 				if id and id > 0 then
-					local e = ClientsideModel(ROPE_MDL, RENDERGROUP_OPAQUE)
+					local e = self.tifRopeTrove:Model(ROPE_MDL, RENDERGROUP_OPAQUE)
 					if IsValid(e) then
 						e:DrawShadow(false)
 						local out = self:GetRight() * (k % 2 == 0 and -1 or 1)
 						local r = { ent = e, att = id, t0 = CurTime(), ph = k * 1.7, dir = (out - self:GetForward() * 0.3):GetNormalized() }
-						e:AddCallback("BuildBonePositions", function() pose_rope(r) end)
+						self.tifRopeTrove:Callback(e, "BuildBonePositions", function() pose_rope(r) end)
 						table.insert(self.tifRopes, r)
 					end
 				end
@@ -382,10 +386,8 @@ if CLIENT then
 	end
 
 	function ENT:TIFRemoveRopes()
-		for _, r in ipairs(self.tifRopes or {}) do
-			if IsValid(r.ent) then
-				r.ent:Remove()
-			end
+		if self.tifRopeTrove then
+			self.tifRopeTrove:Clean()
 		end
 
 		self.tifRopes = nil
@@ -408,8 +410,11 @@ if CLIENT then
 			self.emitter:Finish()
 		end
 
-		self:TIFRemoveCrew()
-		self:TIFRemoveRopes()
+		if self.tifTrove then
+			self.tifTrove:Clean()
+		end
+
+		self.tifCrew, self.tifRopes = nil, nil
 	end
 
 	return
@@ -592,7 +597,7 @@ function ENT:Fly(dt, now)
 			local top = r.hub.z + (r.settle or 0)
 
 			local u = math.Clamp(hdist / D, 0, 1)
-			local zt = top + (r.cruiseZ - top) * (u * u * (3 - 2 * u))
+			local zt = top + (r.cruiseZ - top) * Smoothstep(u)
 
 			local grad = (r.cruiseZ - top) * 6 * u * (1 - u) / D
 			local ff = -grad * flat(self.v):Length()
@@ -660,7 +665,7 @@ function ENT:Fly(dt, now)
 	local acc = Vector(dvh.x, dvh.y, dvz) / math.max(dt, 0.001)
 	self.v = self.v + Vector(dvh.x, dvh.y, dvz)
 	self.p = self.p + self.v * dt
-	self.a = LerpVector(math.min(1, dt * 4), self.a, acc)
+	self.a = LerpVector(DampFactor(4, dt), self.a, acc)
 
 	local hv = flat(self.v)
 	if not face and hv:Length() > 250 then

@@ -32,6 +32,8 @@ local function curve_at(clip, frame, axis)
 	local i = math.floor(fi)
 	return c[i * 3 + axis] + (c[i * 3 + 3 + axis] - c[i * 3 + axis]) * (fi - i)
 end
+rtxlib = { math = {} }
+assert(loadfile(ROOT .. "tif/vendor/rtxlib/math.lua"))()
 TIF = { Factions = { army = { host = "gta" } }, Warn = print,
 	GTG = { DEFAULT_HOST = "gta", Clip = function(n, id) return id == "mw_male" and clips[n] or nil end, ClipCurve = curve_at } }
 local fn, err = loadfile(ROOT .. "tif/npc/sv_action.lua")

@@ -56,6 +56,21 @@ function TIF.Register(npc)
 	npc.tifTier = 1
 end
 
+-- Pull a soldier's next think forward and pin it to the fastest tier for a few seconds.
+-- Called on high-urgency stimuli (hit, fired on, near-miss) so reaction isn't gated by tier cadence.
+Sched.WAKE_HOLD = 3
+function TIF.Wake(npc, delay)
+	if not IsValid(npc) or npc.tifDead then return end
+
+	local now = CurTime()
+	npc.tifTier = 0
+	npc.tifWokeUntil = now + Sched.WAKE_HOLD
+	local at = now + (delay or 0)
+	if (npc.tifNextThink or 0) > at then
+		npc.tifNextThink = at
+	end
+end
+
 function TIF.Unregister(npc)
 	table.RemoveByValue(TIF.Soldiers, npc)
 end
@@ -81,6 +96,7 @@ local function update_tiers()
 	local playerCount = #players
 	local soldiers = TIF.Soldiers
 	local awareEngaged, awareUnaware = TIF.AWARE.ENGAGED, TIF.AWARE.UNAWARE
+	local now = CurTime()
 
 	for i = 1, #soldiers do
 		local npc = soldiers[i]
@@ -96,7 +112,9 @@ local function update_tiers()
 			local aware = npc.tifAware or 0
 			local tier
 
-			if aware == awareEngaged then
+			if (npc.tifWokeUntil or 0) > now then
+				tier = 0
+			elseif aware == awareEngaged then
 				tier = nearestDistSqr < 6250000 and 0 or 1
 			elseif aware > awareUnaware then
 				tier = 1

@@ -5,6 +5,8 @@ local rollFn
 timer = { Create = function(_, _, _, fn) rollFn = fn end }
 local clock = 0
 SysTime = function() return clock end
+rtxlib = { bench = {} }
+assert(loadfile(ROOT .. "tif/vendor/rtxlib/bench.lua"))()
 assert(loadfile(ROOT .. "tif/core/sh_prof.lua"))()
 local P = TIF.Prof
 local keep = {}
@@ -39,7 +41,7 @@ check(P.Last.times.off.kb == 0, "tracking off: nothing counted")
 
 local init = io.open(ROOT .. "autorun/tif_init.lua"):read("*a")
 check(init:find('local MANIFEST = {\n\t"vendor/rtxlib/init.lua",', 1, true) ~= nil, "rtxlib loads first")
-local files = { "init", "math", "ease", "spring", "curve", "random", "ds", "signal", "trove", "spatial", "geom", "quat", "matrix", "bone", "anim", "ik", "net", "buf", "mdl", "task", "bench", "layout" }
+local files = { "init", "math", "ease", "spring", "curve", "random", "ds", "signal", "trove", "spatial", "geom", "quat", "matrix", "bone", "anim", "ik", "net", "buf", "mdl", "task", "bench", "layout", "goap" }
 local missing = {}
 for _, f in ipairs(files) do
 	local h = io.open(ROOT .. "tif/vendor/rtxlib/" .. f .. ".lua")

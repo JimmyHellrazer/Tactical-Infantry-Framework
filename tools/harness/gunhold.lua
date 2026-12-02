@@ -43,6 +43,24 @@ end
 function MM:SetTranslation(v) self.r[1][4], self.r[2][4], self.r[3][4] = v.x, v.y, v.z end
 function MM:GetTranslation() return Vector(self.r[1][4], self.r[2][4], self.r[3][4]) end
 function MM:GetRight() return Vector(-self.r[1][2], -self.r[2][2], -self.r[3][2]) end
+function MM:Identity() for i = 1, 4 do for j = 1, 4 do self.r[i][j] = i == j and 1 or 0 end end end
+function MM:Set(o) for i = 1, 4 do for j = 1, 4 do self.r[i][j] = o.r[i][j] end end end
+function MM:SetField(i, j, v) self.r[i][j] = v end
+function MM:GetField(i, j) return self.r[i][j] end
+function MM:Unpack()
+	local r = self.r
+	return r[1][1], r[1][2], r[1][3], r[1][4], r[2][1], r[2][2], r[2][3], r[2][4],
+		r[3][1], r[3][2], r[3][3], r[3][4], r[4][1], r[4][2], r[4][3], r[4][4]
+end
+function MM:SetUnpacked(a1, a2, a3, a4, b1, b2, b3, b4, c1, c2, c3, c4, d1, d2, d3, d4)
+	local r = self.r
+	r[1][1], r[1][2], r[1][3], r[1][4] = a1, a2, a3, a4
+	r[2][1], r[2][2], r[2][3], r[2][4] = b1, b2, b3, b4
+	r[3][1], r[3][2], r[3][3], r[3][4] = c1, c2, c3, c4
+	r[4][1], r[4][2], r[4][3], r[4][4] = d1, d2, d3, d4
+end
+function MM:Invert() self:Set(self:GetInverseTR()) return true end
+function MM:Mul(o) self:Set(self * o) end
 MM.__mul = function(a, b)
 	if getmetatable(b) == V then
 		local r = a.r
@@ -99,8 +117,9 @@ local host = {
 	LookupBone = function(_, n) for i, b in ipairs(bones) do if b.name == n then return i - 1 end end end,
 	GetBoneCount = function() return #bones end,
 	GetBoneParent = function(_, i) return bones[i + 1].parent end,
+	GetChildBones = function(_, i) local c = {} for k, b in ipairs(bones) do if b.parent == i then c[#c + 1] = k - 1 end end return c end,
 	GetBoneMatrix = function(_, i) return mats[i] end,
-	SetBoneMatrix = function(_, i, m) mats[i] = m end,
+	SetBoneMatrix = function(_, i, m) mats[i] = Matrix(m) end,
 	AddCallback = function(_, _, f) cb = f return 1 end,
 	GetPos = function() return Vector() end,
 }
@@ -111,6 +130,19 @@ TIF = { GTG = { WeaponKind = function() return "rifle" end }, Body = {
 	GunInfo = function() return { gripL = target, grip = Vector(), inv = Matrix() } end,
 	GunPose = function() return Vector(), {} end,
 } }
+function FindMetaTable()
+	return {
+		GetBoneMatrix = function(s, i) return s:GetBoneMatrix(i) end,
+		SetBoneMatrix = function(s, i, m) return s:SetBoneMatrix(i, m) end,
+		LookupBone = function(s, n) return s:LookupBone(n) end,
+	}
+end
+rtxlib = { math = {}, quat = {}, bone = {}, ik = {} }
+assert(loadfile(ROOT .. "tif/vendor/rtxlib/math.lua"))()
+assert(loadfile(ROOT .. "tif/vendor/rtxlib/quat.lua"))()
+assert(loadfile(ROOT .. "tif/vendor/rtxlib/matrix.lua"))()
+assert(loadfile(ROOT .. "tif/vendor/rtxlib/bone.lua"))()
+assert(loadfile(ROOT .. "tif/vendor/rtxlib/ik.lua"))()
 dofile(ROOT .. "tif/npc/cl_gunhold.lua")
 local GH = TIF.GunHold
 local lenA0 = bones[1].pos:Distance(bones[2].pos)

@@ -1,4 +1,6 @@
 local TIF = TIF
+local RTROVE, RANIM = rtxlib.trove, rtxlib.anim
+local SequenceId = RANIM.SequenceId
 
 TIF.RVBCl = TIF.RVBCl or {}
 local RC = TIF.RVBCl
@@ -9,18 +11,14 @@ local function clear(body)
 	local rec = RC.Bodies[body]
 	if not rec then return end
 
-	for _, e in ipairs(rec.ents) do
-		if IsValid(e) then
-			e:Remove()
-		end
-	end
-
+	rec.trove:Clean()
 	RC.Bodies[body] = nil
 end
 
 local function build(body, str)
 	clear(body)
-	local rec = { str = str, ents = {} }
+	local trove = RTROVE.New()
+	local rec = { str = str, ents = {}, trove = trove }
 	RC.Bodies[body] = rec
 
 	for piece in string.gmatch(str or "", "[^;]+") do
@@ -29,7 +27,7 @@ local function build(body, str)
 		seed = tonumber(seed) or 0
 
 		if not (TIF.Modular and TIF.Modular.NeedsRetarget and TIF.Modular.NeedsRetarget(model)) then
-			local e = ClientsideModel(model, RENDERGROUP_OPAQUE)
+			local e = trove:Model(model, RENDERGROUP_OPAQUE)
 			if IsValid(e) then
 				e:SetSkin(seed % math.max(1, e:SkinCount()))
 				e:SetParent(body)
@@ -83,10 +81,9 @@ local function wrap(gun)
 		local pg = self.GetEmpGunner and self:GetEmpGunner()
 		local p = self.EmpProxy
 		local keep
-		if self.EmpPlayerSeq and IsValid(pg) and pg.TIFRVBGunner and IsValid(p) and p:LookupSequence(self.EmpPlayerSeq) < 0 then
+		if self.EmpPlayerSeq and IsValid(pg) and pg.TIFRVBGunner and IsValid(p) and not SequenceId(p, self.EmpPlayerSeq) then
 			for _, seq in ipairs(RC.KNEEL) do
-				local id = p:LookupSequence(seq)
-				if id and id >= 0 then
+				if SequenceId(p, seq) then
 					keep = self.EmpPlayerSeq
 					self.EmpPlayerSeq = seq
 					break

@@ -19,8 +19,10 @@ math.Clamp = function(v, a, b) return math.min(b, math.max(a, v)) end
 local MM = {}
 MM.__index = MM
 function Matrix(rows) return setmetatable({ ang = Angle(), unturn = rows ~= nil }, MM) end
+function MM:Set(o) self.src = o end
+function MM:GetTranslation() return self.src:GetTranslation() end
 function MM:SetAngles(a) self.ang = a end
-function MM:GetAngles() return self.ang end
+function MM:GetAngles() return self.src and self.src:GetAngles() or self.ang end
 MM.__mul = function(a, b) local m = Matrix() m.ang = Angle(a.ang.p, a.ang.y + (b.unturn and -90 or 0), a.ang.r) return m end
 local made = 0
 function ClientsideModel(m)
@@ -33,6 +35,10 @@ function ClientsideModel(m)
 	function e:Remove() self.removed = true end
 	return e
 end
+function FindMetaTable() return { GetBoneMatrix = function(s, i) return s:GetBoneMatrix(i) end, SetBoneMatrix = function() end, LookupBone = function(s, n) return s:LookupBone(n) end } end
+rtxlib = { math = {}, bone = {} }
+assert(loadfile(ROOT .. "tif/vendor/rtxlib/math.lua"))()
+assert(loadfile(ROOT .. "tif/vendor/rtxlib/bone.lua"))()
 local clips = {}
 TIF = { GTG = { Clip = function(n) return clips[n] end } }
 assert(loadfile(ROOT .. "tif/npc/cl_props_data.lua"))()
@@ -43,10 +49,10 @@ check(def and #def.frames > 80 and def.stow, "sledge data loaded")
 clips.mwq_br_sledge = { name = "sledge" }
 local nw = {}
 local hand, chest = Vector(100, 0, 50), Vector(0, 0, 60)
-local ent = { GetNW2Bool = function(_, k, d) if nw[k] == nil then return d end return nw[k] end, IsDormant = function() return false end,
-	LookupBone = function(_, n) return n end,
+local ent = { GetModel = function() return "s.mdl" end, GetNW2Bool = function(_, k, d) if nw[k] == nil then return d end return nw[k] end, IsDormant = function() return false end,
+	LookupBone = function(_, n) return n == "ValveBiped.Bip01_R_Hand" and 1 or 2 end,
 	GetBoneMatrix = function(_, n)
-		local p = n == "ValveBiped.Bip01_R_Hand" and hand or chest
+		local p = n == 1 and hand or chest
 		return { GetTranslation = function() return p end, GetAngles = function() return Angle() end }
 	end }
 local st = { hostId = "mw_male" }

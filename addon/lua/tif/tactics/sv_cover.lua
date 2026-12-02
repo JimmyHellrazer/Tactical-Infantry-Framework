@@ -17,10 +17,12 @@ C.MAX_CANDIDATES = 16
 
 C.MASK = bit.bor(CONTENTS_SOLID, CONTENTS_MOVEABLE, CONTENTS_WINDOW, CONTENTS_GRATE)
 
-C.Cache = C.Cache or {}
+local RDS = rtxlib.ds
+C.CACHE_MAX = 512
+C.Cache = C.Cache or RDS.LRU(C.CACHE_MAX)
 C.Reserved = C.Reserved or {}
-C.Recent = C.Recent or {}
-C.RecentRays = C.RecentRays or {}
+C.Recent = C.Recent or RDS.Ring(160)
+C.RecentRays = C.RecentRays or RDS.Ring(300)
 
 local tr, hullOut = {}, {}
 local trace = { output = tr, mask = C.MASK }
@@ -73,12 +75,7 @@ end
 local function record(pt)
 	if not TIF.Dev then return end
 
-	local r = C.Recent
-	r[#r + 1] = pt
-
-	if #r > 160 then
-		table.remove(r, 1)
-	end
+	C.Recent:Push(pt)
 end
 
 local function spend(traces, n)
@@ -257,6 +254,14 @@ local function too_close_to_reserved(pos, npc)
 	return false
 end
 
+-- Is a point found earlier still free for this soldier (nobody else took it or a spot right next to it)?
+function C.Available(pt, npc)
+	local r = pt.key and C.Reserved[pt.key]
+	if r and r.npc ~= npc and IsValid(r.npc) then return false end
+
+	return not too_close_to_reserved(pt.pos, npc)
+end
+
 local function score(pt, npc, threat)
 	local arch = npc.tifArch
 	local s, why = 0, {}
@@ -296,6 +301,13 @@ local function score(pt, npc, threat)
 		why[#why + 1] = "fortification"
 	end
 
+	if pt.source == "ain_hint" then
+		s = s + 0.6
+		why[#why + 1] = "ai hint"
+	elseif pt.source == "ain" then
+		s = s + 0.2
+	end
+
 	local to = flat(pt.pos - npc:GetPos())
 	if travel > 120 and to:Dot(flat(threat - npc:GetPos())) > 0.6 then
 		s = s - (1 - arch.aggression) * 1.2
@@ -310,7 +322,77 @@ local function score(pt, npc, threat)
 		end
 	end
 
+	if TIF.GOAP and TIF.GOAP.KillzonesEnabled() then
+		local kzPen = TIF.GOAP.KillzonePenalty(TIF.FactionOf and TIF.FactionOf(npc), pt.pos, CurTime())
+		if kzPen < 0 then
+			s = s + kzPen
+			why[#why + 1] = "killzone"
+		end
+	end
+
 	return s, table.concat(why, ", ")
+end
+
+local octreeScratch = {}
+
+local function evaluate_baked(spot, threat, threatEye, traces)
+	local pt = {
+		pos = spot.pos,
+		normal = spot.normal,
+		ny = spot.ny,
+		high = spot.high,
+		mid = spot.mid,
+		edgeL = spot.edgeL,
+		edgeR = spot.edgeR,
+		material = spot.material,
+		ent = spot.ent,
+		source = spot.source,
+		key = spot.key,
+		time = CurTime(),
+		threat = Vector(threat),
+	}
+
+	if not spend(traces, 1) then
+		pt.reject = "budget"
+		return pt
+	end
+
+	pt.protected = blocked_before(threatEye, pt.pos + (pt.high and VEC_56 or VEC_34), 6)
+	if not pt.protected then
+		pt.reject = "exposed"
+		return pt
+	end
+
+	if not spend(traces, 1) then
+		pt.reject = "budget"
+		return pt
+	end
+
+	local dir = flat(threat - pt.pos)
+	local target = threat + VEC_40
+	if not pt.high then
+		pt.canShoot = reaches(pt.pos + VEC_62, target, 40)
+		pt.shootFrom = "over"
+	else
+		local tL, tR = yaw_dir(pt.ny - 90), yaw_dir(pt.ny + 90)
+		local side = tL:Dot(dir) >= tR:Dot(dir) and "l" or "r"
+		local edge = side == "l" and pt.edgeL or pt.edgeR
+
+		if not edge then
+			side = side == "l" and "r" or "l"
+			edge = side == "l" and pt.edgeL or pt.edgeR
+		end
+
+		if edge then
+			local t = side == "l" and tL or tR
+			pt.canShoot = reaches(pt.pos + t * 40 + VEC_60, target, 40)
+			pt.shootFrom = side
+		else
+			pt.canShoot = false
+		end
+	end
+
+	return pt
 end
 
 function C.Find(npc, threat, opts)
@@ -322,6 +404,76 @@ function C.Find(npc, threat, opts)
 	local threatEye = threat + Vector(0, 0, 60)
 	local traces = { n = 0 }
 	local stats = {}
+
+	local best, bestScore
+	local tested = 0
+	local npcPos = npc:GetPos()
+	local maxTravel2 = opts.maxTravel and (opts.maxTravel * opts.maxTravel) or nil
+	local avoid = opts.avoid or {}
+
+	local function is_avoided(pos)
+		for i = 1, #avoid do
+			if avoid[i]:DistToSqr(pos) < 64 * 64 then return true end
+		end
+		return false
+	end
+
+	-- 1. Fast path: precomputed Octree cover spots (AI nodes + baked map geometry)
+	local bakedUsable = 0
+	local CM = TIF.CoverMap
+	if CM and CM.Enabled and CM.Enabled() and CM.Query then
+		local found, count = CM.Query(center, radius, octreeScratch)
+		local ranked = {}
+		local arch = npc.tifArch
+		local lo, hi = arch.prefRange[1], arch.prefRange[2]
+
+		for i = 1, count do
+			local spot = found[i]
+			found[i] = nil
+
+			if spot and spot.pos:DistToSqr(threat) > 120 * 120
+				and (not maxTravel2 or npcPos:DistToSqr(spot.pos) <= maxTravel2)
+				and not is_avoided(spot.pos)
+				and not too_close_to_reserved(spot.pos, npc) then
+				local dir = flat(threat - spot.pos)
+				local dot = spot.normal:Dot(-dir)
+				if dot >= 0.35 then
+					local d = spot.pos:Distance(threat)
+					local off = d < lo and (lo - d) or (d > hi and (d - hi) or 0)
+					local travel = npcPos:Distance(spot.pos)
+					local pre = dot * 1.5 - off / 400 - travel / 350
+						+ ((not spot.high or spot.edgeL or spot.edgeR) and 1.2 or 0)
+						+ (spot.source == "ain_hint" and 0.6 or (spot.source == "ain" and 0.2 or 0))
+					ranked[#ranked + 1] = { spot = spot, pre = pre }
+				end
+			end
+		end
+
+		table.sort(ranked, function(a, b) return a.pre > b.pre end)
+		stats.baked = #ranked
+
+		local limit = math_min(#ranked, 10)
+		for i = 1, limit do
+			if traces.n >= C.MAX_TRACES then break end
+			tested = tested + 1
+			local pt = evaluate_baked(ranked[i].spot, threat, threatEye, traces)
+			record(pt)
+
+			local why = pt.reject or "usable"
+			stats[why] = (stats[why] or 0) + 1
+
+			if not pt.reject and (not opts.requireShoot or pt.canShoot) then
+				bakedUsable = bakedUsable + 1
+				local s, sw = score(pt, npc, threat)
+				pt.score, pt.why = s, sw
+				if not bestScore or s > bestScore then
+					best, bestScore = pt, s
+				end
+			elseif not pt.reject and opts.requireShoot and not pt.canShoot then
+				stats.no_shoot = (stats.no_shoot or 0) + 1
+			end
+		end
+	end
 
 	local probes = {}
 	local seen = {}
@@ -335,59 +487,58 @@ function C.Find(npc, threat, opts)
 		end
 	end
 
-	local function fan(origin, yawCenter, spread, count, len)
-		local low, high = origin + Vector(0, 0, C.WAIST), origin + Vector(0, 0, C.CHEST)
+	-- 2. Live ray-fan fallback only when the precomputed Octree didn't find usable shootable cover nearby
+	if not best or (not best.canShoot and bakedUsable < 2) then
+		local function fan(origin, yawCenter, spread, count, len)
+			local low, high = origin + Vector(0, 0, C.WAIST), origin + Vector(0, 0, C.CHEST)
 
-		len = math.min(len, math.max(80, origin:Distance(threat) - 40))
+			len = math.min(len, math.max(80, origin:Distance(threat) - 40))
 
-		for i = 0, count - 1 do
-			if traces.n >= C.MAX_TRACES * 0.45 then return end
+			for i = 0, count - 1 do
+				if traces.n >= C.MAX_TRACES * 0.45 then return end
 
-			local yaw = yawCenter + (count == 1 and 0 or (i / (count - 1) - 0.5) * spread)
-			local dir = Vector(math.cos(math.rad(yaw)), math.sin(math.rad(yaw)), 0)
+				local yaw = yawCenter + (count == 1 and 0 or (i / (count - 1) - 0.5) * spread)
+				local dir = Vector(math.cos(math.rad(yaw)), math.sin(math.rad(yaw)), 0)
 
-			local start = (i % 2 == 0) and low or high
-			traces.n = traces.n + 1
-			if not Budget.Take("cover_trace", 1) then return end
+				local start = (i % 2 == 0) and low or high
+				traces.n = traces.n + 1
+				if not Budget.Take("cover_trace", 1) then return end
 
-			local h = line(start, start + dir * len)
-			local hit = Vector(h.HitPos)
-			local face = flat(h.HitNormal)
-			local toThreatHere = flat(threat - hit)
-			local solid = h.Hit and not h.StartSolid and not h.HitSky and math_abs(h.HitNormal.z) < 0.55 and h.Fraction > 0.02
-			local ok = solid and face:Dot(toThreatHere) <= 0.1
+				local h = line(start, start + dir * len)
+				local hit = Vector(h.HitPos)
+				local face = flat(h.HitNormal)
+				local toThreatHere = flat(threat - hit)
+				local solid = h.Hit and not h.StartSolid and not h.HitSky and math_abs(h.HitNormal.z) < 0.55 and h.Fraction > 0.02
+				local ok = solid and face:Dot(toThreatHere) <= 0.1
 
-			if TIF.Dev then
-				local rays = C.RecentRays
-				rays[#rays + 1] = { a = Vector(start), b = hit, kind = ok and 1 or (solid and 2 or 0), time = now }
+				if TIF.Dev then
+					C.RecentRays:Push({ a = Vector(start), b = hit, kind = ok and 1 or (solid and 2 or 0), time = now })
+				end
 
-				if #rays > 300 then
-					table.remove(rays, 1)
+				if ok then
+					add_probe(hit - toThreatHere * (C.HUG - 4), origin.z)
 				end
 			end
+		end
 
-			if ok then
-				add_probe(hit - toThreatHere * (C.HUG - 4), origin.z)
+		local toThreat = (threat - center):Angle().y
+
+		fan(center, toThreat, 200, 18, radius)
+		local fwd, side = yaw_dir(toThreat), yaw_dir(toThreat + 90)
+
+		for _, off in ipairs({ side * radius * 0.45, -side * radius * 0.45, fwd * radius * 0.35 }) do
+			local o = center + off
+			local g = line(o + Vector(0, 0, 40), o - Vector(0, 0, 120))
+
+			if g.Hit and not g.StartSolid then
+				fan(Vector(g.HitPos), toThreat, 110, 6, radius * 0.6)
 			end
 		end
+
+		table.sort(probes, function(a, b) return a:DistToSqr(center) < b:DistToSqr(center) end)
 	end
 
-	local toThreat = (threat - center):Angle().y
-
-	fan(center, toThreat, 200, 18, radius)
-	local fwd, side = yaw_dir(toThreat), yaw_dir(toThreat + 90)
-
-	for _, off in ipairs({ side * radius * 0.45, -side * radius * 0.45, fwd * radius * 0.35 }) do
-		local o = center + off
-		local g = line(o + Vector(0, 0, 40), o - Vector(0, 0, 120))
-
-		if g.Hit and not g.StartSolid then
-			fan(Vector(g.HitPos), toThreat, 110, 6, radius * 0.6)
-		end
-	end
-
-	table.sort(probes, function(a, b) return a:DistToSqr(center) < b:DistToSqr(center) end)
-
+	-- 3. Dynamic cover entities (physics props, vehicles, fortifications)
 	local toT = flat(threat - center)
 	local propProbes = {}
 
@@ -419,15 +570,12 @@ function C.Find(npc, threat, opts)
 
 	probes = propProbes
 
-	local best, bestScore
-	local tested = 0
-
 	for _, p in ipairs(probes) do
 		if tested >= C.MAX_CANDIDATES or traces.n >= C.MAX_TRACES then break end
 
 		tested = tested + 1
 		local key = cell_key(p, threat)
-		local cached = C.Cache[key]
+		local cached = C.Cache:Get(key)
 		local pt
 
 		local fresh = cached and now - cached.time < C.CACHE_TIME and cached.threat
@@ -442,7 +590,7 @@ function C.Find(npc, threat, opts)
 			pt.threat = Vector(threat)
 
 			if pt.reject ~= "budget" then
-				C.Cache[key] = pt
+				C.Cache:Set(key, pt)
 			end
 
 			record(pt)
@@ -452,20 +600,15 @@ function C.Find(npc, threat, opts)
 		stats[why] = (stats[why] or 0) + 1
 
 		if not pt.reject then
-			local unreachable = false
-			for _, a in ipairs(opts.avoid or {}) do
-				if a:DistToSqr(pt.pos) < 64 * 64 then
-					unreachable = true
-					break
-				end
-			end
-
-			if unreachable then
+			if opts.requireShoot and not pt.canShoot then
+				pt.lastReject = "no_shoot"
+				stats.no_shoot = (stats.no_shoot or 0) + 1
+			elseif is_avoided(pt.pos) then
 				pt.lastReject = "unreachable"
 				stats.unreachable = (stats.unreachable or 0) + 1
 			elseif too_close_to_reserved(pt.pos, npc) then
 				pt.lastReject = "taken"
-			elseif opts.maxTravel and npc:GetPos():DistToSqr(pt.pos) > opts.maxTravel * opts.maxTravel then
+			elseif maxTravel2 and npcPos:DistToSqr(pt.pos) > maxTravel2 then
 				pt.lastReject = "too far"
 			else
 				local s, sw = score(pt, npc, threat)
@@ -520,13 +663,6 @@ function C.Release(npc)
 end
 
 timer.Create("tif_cover_gc", 5, 0, function()
-	local now = CurTime()
-	for k, pt in pairs(C.Cache) do
-		if now - pt.time > C.CACHE_TIME * 2 then
-			C.Cache[k] = nil
-		end
-	end
-
 	for k, r in pairs(C.Reserved) do
 		if not IsValid(r.npc) or r.npc.tifDead then
 			C.Reserved[k] = nil

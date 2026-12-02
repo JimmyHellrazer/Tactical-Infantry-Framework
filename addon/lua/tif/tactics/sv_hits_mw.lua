@@ -52,8 +52,11 @@ end
 
 H.SaveBans = save_bans
 H.Recent = H.Recent or {}
+local RBONE, RGEOM = rtxlib and rtxlib.bone, rtxlib and rtxlib.geom
+local BoneId = RBONE and RBONE.Id
+local RaySphere = RGEOM and RGEOM.RaySphere
 local HIT_BONE_M = Matrix and Matrix()
-local CopyBone = TIF.CopyBone or function(ent, bone)
+local CopyBone = TIF.CopyBone or (RBONE and RBONE.Copy) or function(ent, bone)
 	return bone and ent:GetBoneMatrix(bone)
 end
 
@@ -444,15 +447,14 @@ hook.Add("EntityFireBullets", "tif_long_death_shot", function(shooter, data)
 		local dy = IsValid(npc) and npc.tifDying
 		if dy and dy.chain and not dy.shotEnd and npc ~= shooter then
 			for _, bn in ipairs(SHOT_BONES) do
-				local b = npc:LookupBone(bn)
-				local m = b and (TIF.CopyBone and TIF.CopyBone(npc, b, HIT_BONE_M) or npc:GetBoneMatrix(b))
+				local b = BoneId and BoneId(npc, bn) or npc:LookupBone(bn)
+				local m = b and CopyBone(npc, b, HIT_BONE_M)
 
 				if m then
-					local v = m:GetTranslation() - src
-					local t = v:Dot(dir)
-
-					if t > 8 and t < maxD and (v - dir * t):Length() < H.SHOT_RADIUS and (not bestT or t < bestT) then
-						best, bestT, bestPos = npc, t, m:GetTranslation()
+					local bp = m:GetTranslation()
+					local t = RaySphere and RaySphere(src.x, src.y, src.z, dir.x, dir.y, dir.z, bp.x, bp.y, bp.z, H.SHOT_RADIUS)
+					if t and t > 8 and t < maxD and (not bestT or t < bestT) then
+						best, bestT, bestPos = npc, t, bp
 					end
 				end
 			end
@@ -523,9 +525,8 @@ function H.DyingThink(npc, now)
 
 		local span = old and (now - old.t) or 0
 		if old and span > 0.01 then
-			local cb = TIF.CopyBone
 			for b, p in pairs(old.pos) do
-				local m = cb and cb(npc, b, HIT_BONE_M) or npc:GetBoneMatrix(b)
+				local m = CopyBone(npc, b, HIT_BONE_M)
 				if m then
 					vel[b] = (m:GetTranslation() - p) / span
 				end
@@ -541,10 +542,9 @@ function H.DyingThink(npc, now)
 	if dt > 0 then
 		dy.prevT = now
 		local pos = {}
-		local cb = TIF.CopyBone
 
 		for b = 0, npc:GetBoneCount() - 1 do
-			local m = cb and cb(npc, b, HIT_BONE_M) or npc:GetBoneMatrix(b)
+			local m = CopyBone(npc, b, HIT_BONE_M)
 			if m then
 				pos[b] = m:GetTranslation()
 			end

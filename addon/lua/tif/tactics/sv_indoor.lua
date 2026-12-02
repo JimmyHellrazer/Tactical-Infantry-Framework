@@ -6,7 +6,8 @@ local I = TIF.Indoor
 
 I.EVERY = 1
 I.WALK_MAX = 600
-I.EXEMPT = { flee = true, bomber = true, board = true, heli = true, rvb = true, cqb = true }
+I.EXEMPT = { flee = true, fallback = true, back_off = true, goap_dodge = true, goap_reload = true,
+	bomber = true, board = true, heli = true, rvb = true, cqb = true }
 I.COVER_RADIUS = 400
 I.COVER_TRAVEL = 550
 I.COVER_MANEUVER_TRAVEL = 800
@@ -35,6 +36,12 @@ end
 
 function I.Cap(npc, speed, tag, pos)
 	if not I.Is(npc) or I.EXEMPT[tag or ""] then return speed end
+
+	local c = npc.tifPrimaryC
+	if speed == "sprint" and c and c.visible then return speed end
+
+	local sq = npc.tifSquad
+	if sq and sq.tactic and sq.tactic.kind == "withdraw" then return speed end
 
 	if speed == "sprint" then
 		local d = pos - npc:GetPos()

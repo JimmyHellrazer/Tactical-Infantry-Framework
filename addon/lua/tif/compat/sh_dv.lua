@@ -178,45 +178,9 @@ local function near(G, pos, k, band)
 	return out
 end
 
-local function push(h, f, id)
-	h[#h + 1] = { f, id }
-	local i = #h
-
-	while i > 1 do
-		local p = math.floor(i / 2)
-		if h[p][1] <= h[i][1] then break end
-
-		h[p], h[i] = h[i], h[p]
-		i = p
-	end
-end
-
-local function pop(h)
-	local top = h[1]
-	local last = table.remove(h)
-
-	if #h > 0 then
-		h[1] = last
-		local i = 1
-
-		while true do
-			local l, r, s = i * 2, i * 2 + 1, i
-			if h[l] and h[l][1] < h[s][1] then
-				s = l
-			end
-
-			if h[r] and h[r][1] < h[s][1] then
-				s = r
-			end
-
-			if s == i then break end
-
-			h[s], h[i] = h[i], h[s]
-			i = s
-		end
-	end
-
-	return top
+local RDS = rtxlib.ds
+local function heap_less(a, b)
+	return a[1] < b[1]
 end
 
 local function two_way(from, to)
@@ -230,16 +194,16 @@ local function two_way(from, to)
 		ends[id] = true
 	end
 
-	local g, came, closed, h = {}, {}, {}, {}
+	local g, came, closed, h = {}, {}, {}, RDS.Heap(heap_less)
 	for _, s in ipairs(starts) do
 		local p = wps[s].Target
 		g[s] = from:Distance(p)
-		push(h, g[s] + p:Distance(to), s)
+		h:Push({ g[s] + p:Distance(to), s })
 	end
 
 	local expanded = 0
-	while #h > 0 and expanded < 30000 do
-		local u = pop(h)[2]
+	while h:Count() > 0 and expanded < 30000 do
+		local u = h:Pop()[2]
 		if not closed[u] then
 			closed[u] = true
 			expanded = expanded + 1
@@ -262,7 +226,7 @@ local function two_way(from, to)
 
 					if not g[v] or cost < g[v] then
 						g[v], came[v] = cost, u
-						push(h, cost + pv:Distance(to), v)
+						h:Push({ cost + pv:Distance(to), v })
 					end
 				end
 			end

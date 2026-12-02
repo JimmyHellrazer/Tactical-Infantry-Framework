@@ -1,7 +1,9 @@
 local CATEGORY = "TacticalInfantry"
+local CATEGORY_EXP = "TacticalInfantryExperimental"
 
 hook.Add("AddToolMenuCategories", "tif_menu_category", function()
 	spawnmenu.AddToolCategory("Options", CATEGORY, "Tactical Infantry")
+	spawnmenu.AddToolCategory("Options", CATEGORY_EXP, "Tactical Infantry (Experimental)")
 end)
 
 local function add_reset_button(form, convars)
@@ -143,6 +145,8 @@ local function ServerPanel(panel)
 		ui.FactionChoice("Players' side", "tif_player_faction")
 		ui.Check("HL2 & addon NPC relations", "tif_hl2_npcs")
 		ui.Check("Crowd steering & unstacking", "tif_crowd")
+		ui.Check("Avoid blank bodygroups", "tif_no_blank_bodygroups")
+		ui.Note("Reads .mdl files to skip empty submodels; applies to newly spawned NPCs")
 	end)
 
 	Section(panel, "Damage & Accuracy", false, function(ui)
@@ -167,7 +171,8 @@ local function ServerPanel(panel)
 	end)
 
 	Section(panel, "Combat & Ordnance", false, function(ui)
-		ui.Check("Throw grenades from cover", "tif_grenades")
+		ui.Check("Throw grenades", "tif_grenades")
+		ui.Slider("Grenades per soldier", "tif_grenade_count", 0, 6, 0)
 		ui.Slider("Grenade damage", "tif_grenade_damage", 25, 300, 0)
 		ui.Slider("Grenade blast radius", "tif_grenade_radius", 100, 500, 0)
 		ui.Slider("Rockets per AT gunner", "tif_rpg_rockets", 0, 6, 0)
@@ -260,14 +265,39 @@ local function ClientPanel(panel)
 		Section(panel, "Debug", false, function(ui)
 			ui.Check("Debug overlay & console log", "tif_debug")
 			ui.Check("Show cover points", "tif_debug_cover")
+			ui.Check("Show cover Octree", "tif_debug_octree")
+			ui.Slider("Octree view radius", "tif_debug_octree_radius", 400, 4000, 0)
 			ui.Check("Show movement paths", "tif_debug_paths")
 		end)
 	end
 end
 
+local function ExperimentalPanel(panel)
+	panel:ClearControls()
+	panel:Help("Experimental, off by default")
+	panel:Help("Only the host or an admin can change these")
+
+	Section(panel, "GOAP AI", true, function(ui)
+		ui.Check("GOAP combat AI", "tif_exp_goap")
+		ui.Note("Replaces the legacy combat brain")
+		ui.Check("Squad tactics", "tif_exp_goap_squad")
+		ui.Check("Avoid killzones", "tif_exp_goap_killzones")
+		ui.Check("Read enemy state", "tif_exp_goap_player_read")
+	end)
+
+	Section(panel, "Debug", false, function(ui)
+		ui.Check("Show GOAP plans", "tif_exp_goap_debug")
+		ui.Check("Log GOAP decisions", "tif_exp_goap_log")
+		ui.Check("Show cover Octree", "tif_debug_octree")
+		ui.Slider("Octree view radius", "tif_debug_octree_radius", 400, 4000, 0)
+		ui.Button("Rebake cover Octree", "tif_cover_rebake")
+	end)
+end
+
 hook.Add("PopulateToolMenu", "tif_settings", function()
 	spawnmenu.AddToolMenuOption("Options", CATEGORY, "tif_server", "Server", "", "", ServerPanel)
 	spawnmenu.AddToolMenuOption("Options", CATEGORY, "tif_client", "Client", "", "", ClientPanel)
+	spawnmenu.AddToolMenuOption("Options", CATEGORY_EXP, "tif_exp_ai", "GOAP AI", "", "", ExperimentalPanel)
 end)
 
 concommand.Add("tif_settings", function()
@@ -293,4 +323,5 @@ concommand.Add("tif_settings", function()
 
 	add_tab("Server", ServerPanel)
 	add_tab("Client", ClientPanel)
+	add_tab("Experimental", ExperimentalPanel)
 end, nil, "Open the Tactical Infantry settings window")

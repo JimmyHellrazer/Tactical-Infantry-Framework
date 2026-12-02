@@ -11,6 +11,16 @@ local math_deg, math_rad, math_atan2, math_clamp, math_approach = math.deg, math
 local string_sub, string_find, string_match = string.sub, string.find, string.match
 local pairs, ipairs = pairs, ipairs
 
+local RMATH, REASE, RQUAT, RBONE = rtxlib.math, rtxlib.ease, rtxlib.quat, rtxlib.bone
+local Clamp01, Damp, DampFactor, BoneId = RMATH.Clamp01, REASE.Damp, REASE.DampFactor, RBONE.Id
+local QuatFromAngles, QuatSlerp, QuatToAngles = RQUAT.FromAngles, RQUAT.Slerp, RQUAT.ToAngles
+
+local function slerp_angle(t, a, b)
+	local ax, ay, az, aw = QuatFromAngles(a.p, a.y, a.r)
+	local bx, by, bz, bw = QuatFromAngles(b.p, b.y, b.r)
+	return Angle(QuatToAngles(QuatSlerp(ax, ay, az, aw, bx, by, bz, bw, t)))
+end
+
 TIF.Body = TIF.Body or {}
 local Bd = TIF.Body
 
@@ -873,13 +883,7 @@ Bd.AIM_TRIM = 1.2
 Bd.KICK, Bd.KICK_T = 2.5, 0.09
 
 local function vb_pose(ent, st, now, dt)
-	local b2, b4 = st.vbSpine2, st.vbSpine4
-	if b2 == nil then
-		b2 = ent:LookupBone("ValveBiped.Bip01_Spine2") or false
-		b4 = ent:LookupBone("ValveBiped.Bip01_Spine4") or false
-		st.vbSpine2, st.vbSpine4 = b2, b4
-	end
-
+	local b2, b4 = BoneId(ent, "ValveBiped.Bip01_Spine2"), BoneId(ent, "ValveBiped.Bip01_Spine4")
 	if not (b2 and b4) then return end
 
 	local aiming = ent:GetTIFMode() == 1 and not st.fullBody and not ent:GetNW2Bool("tif_lowready", false)
@@ -921,13 +925,9 @@ local function vb_pose(ent, st, now, dt)
 		ent:ManipulateBoneAngles(b4, SCRATCH_ANG)
 	end
 
-	local bp = st.vbPelvis
-	if bp == nil then
-		bp = ent:LookupBone("ValveBiped.Bip01_Pelvis") or false
-		st.vbPelvis = bp
-		st.vbSp0 = ent:LookupBone("ValveBiped.Bip01_Spine") or false
-		st.vbSp1 = ent:LookupBone("ValveBiped.Bip01_Spine1") or false
-	end
+	local bp = BoneId(ent, "ValveBiped.Bip01_Pelvis")
+	st.vbSp0 = bp and BoneId(ent, "ValveBiped.Bip01_Spine") or false
+	st.vbSp1 = st.vbSp0 and BoneId(ent, "ValveBiped.Bip01_Spine1") or false
 
 	if bp and st.vbSp0 and st.vbSp1 then
 		local hwant = st.fullBody and 0 or (st.hipWant or 0)
@@ -1004,7 +1004,7 @@ local function compose(ent, st, dt, now)
 	local sv = st.vel
 
 	if sv then
-		local a = math_min(1, dt * 10)
+		local a = DampFactor(10, dt)
 		sv.x = sv.x + (vx - sv.x) * a
 		sv.y = sv.y + (vy - sv.y) * a
 		sv.z = sv.z + (vz - sv.z) * a
@@ -1015,7 +1015,7 @@ local function compose(ent, st, dt, now)
 
 	local speed = sv:Length2D()
 	local g = speed > 20 and math_clamp(sv.z / speed, -1.5, 1.5) or 0
-	st.grade = st.grade and (st.grade + (g - st.grade) * math_min(1, dt * 4)) or g
+	st.grade = st.grade and Damp(st.grade, g, 4, dt) or g
 	local lv = WorldToLocal(sv, angle_zero, vector_origin, ent:GetAngles())
 	local relAng = math_deg(math_atan2(lv.y, lv.x))
 	local mode, stance = ent:GetTIFMode(), ent:GetTIFStance()
@@ -1229,7 +1229,7 @@ local function compose(ent, st, dt, now)
 
 		local fixed = ent:GetNW2Float("tif_act_cycle", -1)
 		if fixed >= 0 then
-			st.cycleSm = st.cycleSm and (st.cycleSm + (fixed - st.cycleSm) * math.min(1, dt * 12)) or fixed
+			st.cycleSm = st.cycleSm and Damp(st.cycleSm, fixed, 12, dt) or fixed
 			u = st.cycleSm
 		else
 			st.cycleSm = nil
@@ -1562,26 +1562,13 @@ local KR = Matrix({ { 0.9966, -0.0653, 0.0500, 0 }, { -0.0672, -0.9970, 0.0374, 
 	{ 0, 0, 0, 1 } })
 local KR_UNTURN = KR * UNTURN
 
-local rHandOf, jGunOf = {}, {}
-local function cached_bone(cache, ent, name)
-	local mdl = ent:GetModel()
-	local b = cache[mdl]
-
-	if b == nil then
-		b = ent:LookupBone(name) or false
-		cache[mdl] = b
-	end
-
-	return b or nil
-end
-
 local GUN_M = Matrix()
 local GUN_OFF = Vector()
 local BONE_RM, BONE_JM, BONE_MUZ = Matrix(), Matrix(), Matrix()
-local CopyBone = TIF.CopyBone
+local CopyBone = TIF.CopyBone or RBONE.Copy
 
 local function gun_pose_raw(st, src, gi)
-	local rb = cached_bone(rHandOf, src, R_HAND)
+	local rb = BoneId(src, R_HAND)
 	local rm = gi and rb and CopyBone(src, rb, BONE_RM)
 	if not rm then return nil end
 
@@ -1593,12 +1580,12 @@ local function gun_pose_raw(st, src, gi)
 		local jw = st.jgunW or 0
 		if rw < 0.001 and jw < 0.001 then return hp, ha end
 
-		local jb = cached_bone(jGunOf, src, "j_gun")
+		local jb = BoneId(src, "j_gun")
 		local jm = jb and CopyBone(src, jb, BONE_JM)
 		if not jm then return hp, ha end
 
 		local ga = (jm * KR_UNTURN):GetAngles()
-		local ang = rw >= 0.999 and ga or LerpAngle(rw, ha, ga)
+		local ang = rw >= 0.999 and ga or slerp_angle(rw, ha, ga)
 		local pos = hp
 
 		if jw > 0.001 then
@@ -1684,7 +1671,7 @@ local function place_gun_vb(st, src)
 		if sp then
 			local k = st.slingW
 			pos = LerpVector(k, pos, sp)
-			ang = LerpAngle(k, ang, sa)
+			ang = slerp_angle(k, ang, sa)
 		end
 	end
 

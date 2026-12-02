@@ -88,13 +88,16 @@ function SH.Sample(name, u)
 	return lerp(1), lerp(2), lerp(3), p[a + 4] + math.AngleDifference(p[b + 4], p[a + 4]) * k
 end
 
+local RMATH, RBONE = rtxlib.math, rtxlib.bone
+local Smoothstep01, BoneId = RMATH.Smoothstep01, RBONE.Id
+local CopyBone = TIF.CopyBone or RBONE.Copy
+
 local function shift_k(sc, ph, u)
 	local s = sc.var.shift
 	if not s then return 0 end
 	if ph ~= sc.var.start then return 1 end
 
-	local k = math.Clamp((u - s.rampFrom) / (1 - s.rampFrom), 0, 1)
-	return k * k * (3 - 2 * k)
+	return Smoothstep01((u - s.rampFrom) / (1 - s.rampFrom))
 end
 
 local function place(ent, sc, name, u, shiftK)
@@ -390,8 +393,8 @@ local SH_BONE_M = Matrix and Matrix()
 function SH.AIShot(sc, now)
 	sc.nextAIShot = now + SH.AI_SHOT_RETRY
 	local npc, civ = sc.captor, sc.hostage
-	local hb = npc:LookupBone("ValveBiped.Bip01_Head1")
-	local hm = hb and (TIF.CopyBone and TIF.CopyBone(npc, hb, SH_BONE_M) or npc:GetBoneMatrix(hb))
+	local hb = BoneId(npc, "ValveBiped.Bip01_Head1")
+	local hm = hb and CopyBone(npc, hb, SH_BONE_M)
 	local head = hm and hm:GetTranslation() or (npc:GetPos() + Vector(0, 0, 64))
 	local best, bd
 

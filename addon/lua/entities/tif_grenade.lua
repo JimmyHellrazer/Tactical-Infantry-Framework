@@ -56,6 +56,25 @@ if SERVER then
 	end
 
 	function ENT:PhysicsCollide(data)
+		local hit = data.HitEntity
+		local GR = TIF and TIF.GrenadeMW
+
+		if GR and GR.IsGlass and GR.IsGlass(hit) and data.Speed > 150 then
+			if hit:GetClass() == "func_breakable_surf" then
+				hit:Fire("Shatter", "0.5 0.5 0")
+			else
+				hit:Fire("Break")
+			end
+
+			-- Carry on through the pane instead of bouncing off it
+			local old = data.OurOldVelocity
+			timer.Simple(0, function()
+				if not IsValid(self) then return end
+				local ph = self:GetPhysicsObject()
+				if IsValid(ph) then ph:SetVelocity(old * 0.85) end
+			end)
+		end
+
 		if data.Speed > 60 and CurTime() - (self.tifLastBounce or 0) > 0.15 then
 			self.tifLastBounce = CurTime()
 			self:EmitSound("physics/metal/metal_grenade_impact_hard" .. math.random(1, 3) .. ".wav", 70, math.random(95, 110),

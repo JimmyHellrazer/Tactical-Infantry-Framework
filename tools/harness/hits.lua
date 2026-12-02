@@ -68,6 +68,16 @@ TIF.Action = {
 	Play = function(npc, name, opts) local c = clips[name] if not c then return nil end played[#played + 1] = name npc.tifAct = { name = name, opts = opts } return c.dur end,
 	Tick = function(npc) npc.ticks = (npc.ticks or 0) + 1 end,
 }
+function Matrix()
+	local m = {}
+	function m:Set(o) self.src = o end
+	function m:GetTranslation() return self.src:GetTranslation() end
+	return m
+end
+function FindMetaTable() return { GetBoneMatrix = function(s, b) return s:GetBoneMatrix(b) end, SetBoneMatrix = function() end, LookupBone = function(s, n) return s:LookupBone(n) end } end
+rtxlib = { geom = {}, bone = {} }
+assert(loadfile(ROOT .. "tif/vendor/rtxlib/geom.lua"))()
+assert(loadfile(ROOT .. "tif/vendor/rtxlib/bone.lua"))()
 local fn, err = loadfile(ROOT .. "tif/tactics/sv_hits_mw.lua")
 if not fn then error(err) end
 fn()
@@ -75,6 +85,7 @@ local H = TIF.HitsMW
 
 local function soldier()
 	local s = { tifHostId = "mw_male", pos = Vector(0, 0, 0), yaw = 0, vel = 0, stance = 0, nw = {}, bones = {} }
+	function s:GetModel() return "s.mdl" end
 	function s:GetPos() return self.pos end
 	function s:GetAngles() return Angle(0, self.yaw, 0) end
 	function s:GetForward() return Vector(1, 0, 0) end

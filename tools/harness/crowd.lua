@@ -54,6 +54,8 @@ local function body(pos, vel)
 	all[#all + 1] = e
 	return e
 end
+rtxlib = { spatial = {} }
+assert(loadfile(ROOT .. "tif/vendor/rtxlib/spatial.lua"))()
 local profN = 0
 TIF = { Soldiers = {}, NPCs = {}, Prof = { Begin = function() profN = profN + 1 end, End = function() end } }
 assert(loadfile(ROOT .. "tif/npc/sv_crowd.lua"))()

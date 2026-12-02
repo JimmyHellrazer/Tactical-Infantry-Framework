@@ -5,17 +5,12 @@ local E = TIF.Events
 
 local cvGunfire = CreateConVar("tif_gunfire_radius", "3500", FCVAR_ARCHIVE, "How far unsuppressed gunfire carries (units)")
 
-E.Recent = E.Recent or {}
 local RECENT_MAX = 24
+E.Recent = E.Recent or rtxlib.ds.Ring(RECENT_MAX)
 
 function E.Emit(kind, pos, radius, src, faction)
 	Prof.Begin("events")
-	local r = E.Recent
-	r[#r + 1] = { kind = kind, pos = pos, radius = radius, time = CurTime() }
-
-	if #r > RECENT_MAX then
-		table.remove(r, 1)
-	end
+	E.Recent:Push({ kind = kind, pos = pos, radius = radius, time = CurTime() })
 
 	for _, npc in ipairs(TIF.Soldiers) do
 		if IsValid(npc) and not npc.tifDead and npc ~= src then

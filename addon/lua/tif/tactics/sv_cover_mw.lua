@@ -1150,8 +1150,10 @@ function MW.Update(npc, c, now)
 		local sl = cov.slide
 
 		if sl then
-			local k = math.Clamp((now - sl.t0) / sl.dur, 0, 1)
-			k = k * k * (3 - 2 * k)
+			local k = rtxlib and rtxlib.math.Smoothstep01((now - sl.t0) / sl.dur) or math.Clamp((now - sl.t0) / sl.dur, 0, 1)
+			if not rtxlib then
+				k = k * k * (3 - 2 * k)
+			end
 			npc:SetPos(LerpVector(k, sl.p0, cov.origin))
 			npc:SetAngles(Angle(0, sl.y0 + math.AngleDifference(cov.hy, sl.y0) * k, 0))
 
@@ -1236,7 +1238,7 @@ function MW.Update(npc, c, now)
 			end
 		end
 
-		if c and not c.visible and TIF.GrenadeMW and clip(npc, cov, "grenade")
+		if c and (not c.visible or (npc.tifGrenadeAsk or 0) > now) and TIF.GrenadeMW and clip(npc, cov, "grenade")
 			and TIF.GrenadeMW.Want(npc, c, now, lost, TIF.GrenadeMW.Srcs(npc, c.pos, CROUCHED[cov.t] and 50 or 60,
 				CORNER[cov.t] and (LEFT[cov.t] and 1 or -1) or nil)) then
 			if phase == "look" then
@@ -1606,7 +1608,13 @@ GR.FRESH = 6
 GR.MAX_DZ = 250
 GR.LAND_TOL = 200
 GR.ALLY_PAD = 100
-GR.ARC_SCALE = { 1, 1.35, 0.8 }
+-- Arc flight-time multipliers: normal, lob, quick, flat (through windows/doors), high lob (over walls)
+GR.ARC_SCALE = { 1, 1.35, 0.8, 0.55, 1.7 }
+GR.MIN_T = 0.35
+GR.MAX_SPEED = 1500
+-- When the enemy's own position can't be reached, try floor points around it that share its room
+GR.AIM_RING = 110
+GR.AIM_MAX = 4
 GR.STEP = 0.06
 GR.RETRY = 4
 GR.OVERSHOOT = 4
@@ -1617,6 +1625,17 @@ GR.COOLDOWN = { 20, 40 }
 GR.SQUAD_COOLDOWN = 8
 GR.Stats = GR.Stats or { thrown = 0, aborted = 0, ownHurt = 0, selfHurt = 0, ownKilled = 0 }
 local cvGrenades = CreateConVar("tif_grenades", "1", FCVAR_ARCHIVE, "Soldiers throw frag grenades from cover (MW19 body)")
+local cvCount = CreateConVar("tif_grenade_count", "2", FCVAR_ARCHIVE, "Frag grenades each soldier carries")
+
+-- Breakable window glass: the planned arc may pass through it and the grenade smashes it on the way
+function GR.IsGlass(e)
+	if not IsValid(e) then return false end
+
+	local class = e:GetClass()
+	if class == "func_breakable_surf" then return true end
+
+	return class == "func_breakable" and e:Health() > 0 and e:Health() <= 60
+end
 
 function GR.ReleaseU(c)
 	for _, t in ipairs(c and c.tags or {}) do
@@ -1666,10 +1685,12 @@ local function person(e)
 	return IsValid(e) and (e:IsPlayer() or e.TIFSoldier or e:IsNPC())
 end
 
-local arcTr = { mins = Vector(-3, -3, -3), maxs = Vector(3, 3, 3), mask = MASK_SOLID }
+local arcNpc
+local arcTr = { mins = Vector(-3, -3, -3), maxs = Vector(3, 3, 3), mask = MASK_SOLID,
+	filter = function(e) return e ~= arcNpc and not GR.IsGlass(e) end }
 
 function GR.Fly(npc, src, vel, grav, T)
-	arcTr.filter = npc
+	arcNpc = npc
 	local n = math.max(4, math.ceil(T / GR.STEP))
 	local dt = T / n
 	local prev = src
@@ -1722,34 +1743,97 @@ local function hand_free(npc, src)
 	return not util.TraceLine(handTr).Hit
 end
 
-function GR.Plan(npc, target, srcs)
+local aimTr = { mask = MASK_SOLID_BRUSHONLY }
+local UP12, UP40G, DOWN60 = Vector(0, 0, 12), Vector(0, 0, 40), Vector(0, 0, 60)
+
+-- The blast only matters if nothing solid sits between where the grenade stops and the enemy
+local function blast_reaches(land, want)
+	aimTr.start, aimTr.endpos = land + UP12, want + UP40G
+	return not util.TraceLine(aimTr).Hit
+end
+
+-- Floor points around the enemy that are in the same room as them, nearest to the thrower first
+function GR.Aims(npc, target)
+	local from = npc:GetPos()
+	local cands = {}
+
+	for i = 0, 7 do
+		local a = math.rad(i * 45)
+		local p = target + Vector(math.cos(a) * GR.AIM_RING, math.sin(a) * GR.AIM_RING, 0)
+		aimTr.start, aimTr.endpos = target + UP40G, p + UP40G
+
+		if not util.TraceLine(aimTr).Hit then
+			aimTr.start, aimTr.endpos = p + UP40G, p - DOWN60
+			local g = util.TraceLine(aimTr)
+
+			if g.Hit and not g.StartSolid then
+				cands[#cands + 1] = { pos = g.HitPos, d = g.HitPos:DistToSqr(from) }
+			end
+		end
+	end
+
+	table.sort(cands, function(x, y) return x.d < y.d end)
+	local out = {}
+
+	for i = 1, math.min(GR.AIM_MAX, #cands) do
+		out[i] = cands[i].pos
+	end
+
+	return out
+end
+
+local function plan_at(npc, aim, srcs, want)
 	local why = "no source"
 
 	for _, src in ipairs(srcs) do
 		if hand_free(npc, src) then
-			local base = GR.BaseT(src, target)
+			local base = GR.BaseT(src, aim)
 
 			for _, k in ipairs(GR.ARC_SCALE) do
-				local T = math.Clamp(base * k, 0.6, 2.2)
-				local vel, grav = GR.Velocity(src, target, T)
-				local land, hit = GR.Fly(npc, src, vel, grav, T)
+				local T = math.Clamp(base * k, GR.MIN_T, 2.6)
+				local vel, grav = GR.Velocity(src, aim, T)
 
-				if not land then
-					why = "blocked"
-				elseif person(hit) and friendly(npc, hit) then
-					why = "ally in the way"
+				if vel:Length() > GR.MAX_SPEED then
+					why = "too far for a flat throw"
 				else
-					local ok, reason = GR.Clear(npc, land, target)
-					if ok then
-						return { src = src, vel = vel, T = T, target = target, land = land }
-					end
+					local land, hit = GR.Fly(npc, src, vel, grav, T)
 
-					why = reason
+					if not land then
+						why = "blocked"
+					elseif person(hit) and friendly(npc, hit) then
+						why = "ally in the way"
+					else
+						local ok, reason = GR.Clear(npc, land, aim)
+
+						if ok and not blast_reaches(land, want) then
+							ok, reason = false, "wall between"
+						end
+
+						if ok then
+							return { src = src, vel = vel, T = T, target = aim, want = want, land = land }
+						end
+
+						why = reason
+					end
 				end
 			end
 		else
 			why = "hand blocked"
 		end
+	end
+
+	return nil, why
+end
+
+-- exact: only try the given point (used at release, when the plan's aim point is already chosen)
+function GR.Plan(npc, target, srcs, exact)
+	local plan, why = plan_at(npc, target, srcs, target)
+	if plan or exact then return plan, why end
+
+	local aims = GR.Aims(npc, target)
+	for i = 1, #aims do
+		plan = plan_at(npc, aims[i], srcs, target)
+		if plan then return plan end
 	end
 
 	return nil, why
@@ -1772,10 +1856,26 @@ function GR.Srcs(npc, target, height, edgeSide)
 	return out
 end
 
-function GR.Want(npc, c, now, lost, srcs)
-	if not cvGrenades:GetBool() or lost < 1.5 or lost > GR.FRESH then return false end
+function GR.Count(npc)
+	npc.tifGrenades = npc.tifGrenades or (npc.tifArch and npc.tifArch.grenades or cvCount:GetInt())
+	return npc.tifGrenades
+end
 
-	npc.tifGrenades = npc.tifGrenades or (npc.tifArch.grenades or 1)
+-- Cheap pre-check (no arc planning): has a grenade and no personal/squad cooldown running
+function GR.Ready(npc, now)
+	if not cvGrenades:GetBool() or GR.Count(npc) <= 0 or now < (npc.tifNextGrenade or 0) then return false end
+
+	local sq = npc.tifSquad
+	return not (sq and now < (sq.nextGrenade or 0))
+end
+
+function GR.Want(npc, c, now, lost, srcs)
+	-- A planner (GOAP flush) that already decided to throw sets tifGrenadeAsk: skip the
+	-- opportunistic timing window and the random roll, keep every safety check.
+	local asked = (npc.tifGrenadeAsk or 0) > now
+	if not cvGrenades:GetBool() or (not asked and (lost < 1.5 or lost > GR.FRESH)) then return false end
+
+	GR.Count(npc)
 
 	if npc.tifGrenades <= 0 or now < (npc.tifNextGrenade or 0) then
 		return false
@@ -1788,7 +1888,7 @@ function GR.Want(npc, c, now, lost, srcs)
 	local d = pos:Distance(c.pos)
 	if d < GR.SafeMin() or d > GR.MAX or math.abs(c.pos.z - pos.z) > GR.MAX_DZ then return false end
 
-	if math.random() > 0.25 + (npc.tifArch.aggression or 0.5) * 0.5 then
+	if not asked and math.random() > 0.25 + (npc.tifArch.aggression or 0.5) * 0.5 then
 		npc.tifNextGrenade = now + 6
 		return false
 	end
@@ -1809,7 +1909,8 @@ local OPEN = { [0] = "mwg_throw_stand", [1] = "mwg_throw_crouch", [2] = "mwg_thr
 local OPEN_Z = { [0] = 64, [1] = 44, [2] = 24 }
 
 function GR.OpenThrow(npc, c, now, lost)
-	if npc.tifThrow or npc.tifAct or npc.tifCov or npc.tifVeh or npc.tifDowned or not c or c.visible then
+	local asked = (npc.tifGrenadeAsk or 0) > now
+	if npc.tifThrow or npc.tifAct or npc.tifCov or npc.tifVeh or npc.tifDowned or not c or (c.visible and not asked) then
 		return false
 	end
 
@@ -1876,8 +1977,11 @@ local function release_plan(npc, target, src, now)
 	npc.tifGrenadePlan = nil
 
 	local srcs = {}
-	if p and now - (p.at or 0) < GR.PLAN_FOR and p.target:DistToSqr(target) < 1 then
+	local aim = target
+	-- The plan may aim beside the enemy (through a window, around a corner): keep its aim point
+	if p and now - (p.at or 0) < GR.PLAN_FOR and (p.want or p.target):DistToSqr(target) < 1 then
 		srcs[#srcs + 1] = p.src
+		aim = p.target
 	end
 
 	if src then
@@ -1886,7 +1990,7 @@ local function release_plan(npc, target, src, now)
 
 	if #srcs == 0 then return nil, "no source" end
 
-	return GR.Plan(npc, target, srcs)
+	return GR.Plan(npc, aim, srcs, true)
 end
 
 function GR.Throw(npc, target, src, kind, opts)
@@ -1913,6 +2017,7 @@ function GR.Throw(npc, target, src, kind, opts)
 		end
 
 		src = plan.src
+		target = plan.target
 	end
 
 	if not src then return end

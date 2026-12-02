@@ -1,5 +1,5 @@
 local MDL = rtxlib.mdl
-local sbyte, sfind, ssub, slower = string.byte, string.find, string.sub, string.lower
+local sbyte, sfind, ssub, slower, smatch = string.byte, string.find, string.sub, string.lower, string.match
 local bor, band, lshift, rshift, arshift = bit.bor, bit.band, bit.lshift, bit.rshift, bit.arshift
 local ldexp, huge = math.ldexp, math.huge
 
@@ -39,6 +39,48 @@ end
 MDL.Int32, MDL.Int16, MDL.Float, MDL.String = Int32, Int16, Float, String
 
 local MAX_INCLUDE_DEPTH = 4
+local MAX_TRIGGERS, TRIGGER_SIZE = 32, 48
+local MAX_HITBOXES, HITBOX_SIZE = 256, 68
+local MAX_BODYPARTS, BODYPART_SIZE = 256, 16
+local MAX_SUBMODELS, SUBMODEL_SIZE = 512, 148
+
+local function FixedString(data, offset, maxLen)
+    local limit = offset + maxLen
+    if limit > #data then limit = #data end
+    local stop = sfind(data, "\0", offset + 1, true)
+    if stop and stop - 1 < limit then limit = stop - 1 end
+    return ssub(data, offset + 1, limit)
+end
+
+local function IsBlankSubmodel(name, meshes, vertices)
+    if meshes <= 0 or vertices <= 0 or name == "" then return true end
+    local stem = slower(smatch(name, "([^/\\]+)$") or name)
+    stem = smatch(stem, "^(.-)%.[^.]+$") or stem
+    return stem == "" or stem == "blank"
+end
+
+local function ReadQuatRule(data, at)
+    local size = #data
+    if at < 0 or at + 12 > size then return nil end
+
+    local control, count, index = Int32(data, at), Int32(data, at + 4), Int32(data, at + 8)
+    if count < 1 or count > MAX_TRIGGERS or at + index < 0 or at + index + count * TRIGGER_SIZE > size then
+        return nil
+    end
+
+    local triggers = {}
+    for k = 1, count do
+        local o = at + index + (k - 1) * TRIGGER_SIZE
+        triggers[k] = {
+            tol = Float(data, o),
+            trigger = { Float(data, o + 4), Float(data, o + 8), Float(data, o + 12), Float(data, o + 16) },
+            pos = { Float(data, o + 20), Float(data, o + 24), Float(data, o + 28) },
+            quat = { Float(data, o + 32), Float(data, o + 36), Float(data, o + 40), Float(data, o + 44) },
+        }
+    end
+
+    return { control = control, triggers = triggers }
+end
 
 local function ReadBones(data)
     local bones = {}
@@ -46,20 +88,110 @@ local function ReadBones(data)
     if version < 44 or version > 49 then return bones end
 
     local count, index = Int32(data, 156), Int32(data, 160)
+    if count < 0 or index < 0 or index + count * 216 > #data then return bones end
+
     for i = 0, count - 1 do
         local base = index + i * 216
+        local proctype, procindex = Int32(data, base + 164), Int32(data, base + 168)
         bones[i] = {
             name = String(data, base + Int32(data, base)),
             parent = Int32(data, base + 4),
             pos = Vector(Float(data, base + 32), Float(data, base + 36), Float(data, base + 40)),
             quat = { Float(data, base + 44), Float(data, base + 48), Float(data, base + 52), Float(data, base + 56) },
+            poseToBone = {
+                Float(data, base + 96), Float(data, base + 100), Float(data, base + 104), Float(data, base + 108),
+                Float(data, base + 112), Float(data, base + 116), Float(data, base + 120), Float(data, base + 124),
+                Float(data, base + 128), Float(data, base + 132), Float(data, base + 136), Float(data, base + 140),
+            },
             flags = Int32(data, base + 160),
-            proctype = Int32(data, base + 164),
+            proctype = proctype,
+            procindex = procindex,
+            quatRule = (proctype == 2 and procindex ~= 0) and ReadQuatRule(data, base + procindex) or nil,
         }
     end
 
     bones.count = count
     return bones
+end
+
+local function ReadHitboxes(data, boneCount)
+    local out = {}
+    local size = #data
+    local sets, at = Int32(data, 172), Int32(data, 176)
+    if sets < 1 or at < 0 or at + 12 > size then return out end
+
+    local count, index = Int32(data, at + 4), Int32(data, at + 8)
+    if count < 0 or count > MAX_HITBOXES or at + index < 0 or at + index + count * HITBOX_SIZE > size then
+        return out
+    end
+
+    for h = 0, count - 1 do
+        local o = at + index + h * HITBOX_SIZE
+        local bone, group = Int32(data, o), Int32(data, o + 4)
+        if bone >= 0 and bone < boneCount then
+            out[#out + 1] = {
+                bone = bone,
+                group = group,
+                index = h,
+                min = { Float(data, o + 8), Float(data, o + 12), Float(data, o + 16) },
+                max = { Float(data, o + 20), Float(data, o + 24), Float(data, o + 28) },
+            }
+        end
+    end
+
+    return out
+end
+
+local function ReadBodygroups(data)
+    local groups = {}
+    local size = #data
+    local version = Int32(data, 4)
+    if version < 44 or version > 49 or size < 240 then return groups end
+
+    local count, index = Int32(data, 232), Int32(data, 236)
+    if count < 0 or count > MAX_BODYPARTS or index < 0 or index + count * BODYPART_SIZE > size then
+        return groups
+    end
+
+    for i = 0, count - 1 do
+        local base = index + i * BODYPART_SIZE
+        local name = String(data, base + Int32(data, base))
+        local num = Int32(data, base + 4)
+        local bpBase = Int32(data, base + 8)
+        local modelIndex = Int32(data, base + 12)
+
+        local subs, blank = {}, {}
+        if num > 0 and num <= MAX_SUBMODELS and base + modelIndex >= 0 and base + modelIndex + num * SUBMODEL_SIZE <= size then
+            for m = 0, num - 1 do
+                local mb = base + modelIndex + m * SUBMODEL_SIZE
+                local subName = FixedString(data, mb, 64)
+                local meshes = Int32(data, mb + 72)
+                local vertices = Int32(data, mb + 80)
+                local isBlank = IsBlankSubmodel(subName, meshes, vertices)
+                subs[m] = {
+                    name = subName,
+                    meshes = meshes,
+                    vertices = vertices,
+                    blank = isBlank,
+                }
+                if isBlank then blank[m] = true end
+            end
+        else
+            num = 0
+        end
+
+        groups[i] = {
+            id = i,
+            name = name,
+            num = num,
+            base = bpBase,
+            submodels = subs,
+            blank = blank,
+        }
+    end
+
+    groups.count = count
+    return groups
 end
 
 local function ReadSequences(data, seqs)
@@ -106,11 +238,18 @@ local function Read(path, depth)
     local data = file.Read(path, "GAME")
     if not data or #data < 200 or ssub(data, 1, 4) ~= "IDST" then return end
 
+    local bones = ReadBones(data)
+    local skins = #data >= 228 and Int32(data, 224) or 1
+    if skins < 1 then skins = 1 end
+
     local model = {
         path = path,
         version = Int32(data, 4),
         name = String(data, 12),
-        bones = ReadBones(data),
+        skins = skins,
+        bones = bones,
+        hitboxes = ReadHitboxes(data, bones.count or 0),
+        bodygroups = ReadBodygroups(data),
         sequences = {},
         includes = {},
     }
@@ -164,6 +303,16 @@ end
 function MDL.Bones(path)
     local model = MDL.Read(path)
     return model and model.bones or EMPTY
+end
+
+function MDL.Hitboxes(path)
+    local model = MDL.Read(path)
+    return model and model.hitboxes or EMPTY
+end
+
+function MDL.Bodygroups(path)
+    local model = MDL.Read(path)
+    return model and model.bodygroups or EMPTY
 end
 
 function MDL.Clear(path)

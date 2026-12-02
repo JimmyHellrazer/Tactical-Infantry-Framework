@@ -38,27 +38,14 @@ function Props.Remove(state)
 	state.prop, state.propFrom, state.propKey = nil, nil, nil
 end
 
-local CopyBone = TIF.CopyBone or function(ent, bone)
-	return bone and ent:GetBoneMatrix(bone)
-end
+local RMATH, RBONE = rtxlib.math, rtxlib.bone
+local Clamp01, Smoothstep = RMATH.Clamp01, RMATH.Smoothstep
+local BoneId = RBONE.Id
+local CopyBone = TIF.CopyBone or RBONE.Copy
 
 local BONE_MAT = Matrix()
-local propBoneCache = {}
 local function bone_world_pose(ent, boneName)
-	local model = ent.GetModel and ent:GetModel() or ""
-	local cache = propBoneCache[model]
-
-	if not cache then
-		cache = {}
-		propBoneCache[model] = cache
-	end
-
-	local bone = cache[boneName]
-	if bone == nil then
-		bone = ent:LookupBone(boneName) or false
-		cache[boneName] = bone
-	end
-
+	local bone = BoneId(ent, boneName)
 	local mat = bone and CopyBone(ent, bone, BONE_MAT)
 	if not mat then return nil end
 
@@ -71,7 +58,7 @@ local ANG_A, ANG_B = Angle(), Angle()
 local function clip_pose(ent, def, cycle)
 	local frames = def.frames
 	local count = #frames
-	local frameFloat = math.Clamp(cycle, 0, 1) * (count - 1) + 1
+	local frameFloat = Clamp01(cycle) * (count - 1) + 1
 	local idx = math.min(count, math.floor(frameFloat))
 	local frameA, frameB = frames[idx], frames[math.min(count, idx + 1)]
 	local frac = frameFloat - idx
@@ -168,7 +155,7 @@ function Props.Update(ent, state, now)
 		if frac >= 1 then
 			state.propFrom = nil
 		else
-			frac = frac * frac * (3 - 2 * frac)
+			frac = Smoothstep(frac)
 			pos, ang = LerpVector(frac, blendFrom.pos, pos), LerpAngle(frac, blendFrom.ang, ang)
 		end
 	end

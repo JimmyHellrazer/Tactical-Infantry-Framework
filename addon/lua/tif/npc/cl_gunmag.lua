@@ -35,26 +35,25 @@ local function get_clip_events(clip)
 	return cached or nil
 end
 
+local RBONE, RDS = rtxlib.bone, rtxlib.ds
+local BoneId = RBONE.Id
+local CopyBone = TIF.CopyBone or RBONE.Copy
+
 local magBoneCache = {}
 local function get_mag_bones(gun)
 	local model = gun:GetModel()
 	local bones = magBoneCache[model]
 
 	if bones == nil then
-		local magBone = gun:LookupBone(MAG_BONE)
-		bones = magBone and { mag = magBone, root = gun:LookupBone(ROOT_BONE) or 0 } or false
+		local magBone = BoneId(gun, MAG_BONE)
+		bones = magBone and { mag = magBone, root = BoneId(gun, ROOT_BONE) or 0 } or false
 		magBoneCache[model] = bones
 	end
 
 	return bones or nil
 end
 
-local CopyBone = TIF.CopyBone or function(ent, bone)
-	return bone and ent:GetBoneMatrix(bone)
-end
-
 local ROOT_MAT, MAG_MAT, HAND_MAT, DROP_MAT = Matrix(), Matrix(), Matrix(), Matrix()
-local leftHandCache = {}
 
 local restRelCache = {}
 local function get_mag_rest_rel(ent, bones)
@@ -95,7 +94,7 @@ local function on_build_gun(ent)
 	end
 end
 
-local droppedMags = {}
+local droppedMags = RDS.Ring(MAX_DROPS)
 local function on_build_drop(ent)
 	local bones = get_mag_bones(ent)
 	local drop = ent.tifDrop
@@ -122,13 +121,6 @@ local function spawn_drop(gun, bones)
 	local pos = magMat:GetTranslation()
 	if pos:DistToSqr(EyePos()) > DROP_RANGE * DROP_RANGE then return end
 
-	if #droppedMags >= MAX_DROPS then
-		local oldest = table.remove(droppedMags, 1)
-		if IsValid(oldest.ent) then
-			oldest.ent:Remove()
-		end
-	end
-
 	local ent = ClientsideModel(gun:GetModel(), RENDERGROUP_OPAQUE)
 	if not IsValid(ent) then return end
 
@@ -143,47 +135,54 @@ local function spawn_drop(gun, bones)
 		landed = false,
 	}
 	ent:AddCallback("BuildBonePositions", on_build_drop)
-	droppedMags[#droppedMags + 1] = { ent = ent }
+
+	local evicted = droppedMags:Push(ent)
+	if IsValid(evicted) then
+		evicted:Remove()
+	end
 end
 
 local traceOut = {}
 local traceInput = { mask = MASK_SOLID_BRUSHONLY, output = traceOut }
 local function step_drops(dt, now)
-	for i = #droppedMags, 1, -1 do
-		local ent = droppedMags[i].ent
+	local count = droppedMags:Count()
+	for _ = 1, count do
+		local ent = droppedMags:Pop()
 		local drop = IsValid(ent) and ent.tifDrop
 
 		if not drop or now - drop.t > DROP_LIFE then
 			if IsValid(ent) then
 				ent:Remove()
 			end
+		else
+			if not drop.landed then
+				drop.vel.z = drop.vel.z - 600 * dt
+				local nextPos = drop.pos + drop.vel * dt
+				traceInput.start, traceInput.endpos = drop.pos, nextPos
+				local tr = util.TraceLine(traceInput)
 
-			table.remove(droppedMags, i)
-		elseif not drop.landed then
-			drop.vel.z = drop.vel.z - 600 * dt
-			local nextPos = drop.pos + drop.vel * dt
-			traceInput.start, traceInput.endpos = drop.pos, nextPos
-			local tr = util.TraceLine(traceInput)
+				if tr.Hit then
+					drop.pos = tr.HitPos + tr.HitNormal * 1.2
+					drop.ang.p, drop.ang.r = 0, 90
+					drop.landed = true
+				else
+					drop.pos = nextPos
+					drop.ang.p = drop.ang.p + drop.spin.p * dt
+					drop.ang.y = drop.ang.y + drop.spin.y * dt
+					drop.ang.r = drop.ang.r + drop.spin.r * dt
+				end
 
-			if tr.Hit then
-				drop.pos = tr.HitPos + tr.HitNormal * 1.2
-				drop.ang.p, drop.ang.r = 0, 90
-				drop.landed = true
-			else
-				drop.pos = nextPos
-				drop.ang.p = drop.ang.p + drop.spin.p * dt
-				drop.ang.y = drop.ang.y + drop.spin.y * dt
-				drop.ang.r = drop.ang.r + drop.spin.r * dt
+				ent:SetPos(drop.pos)
+				ent:InvalidateBoneCache()
 			end
 
-			ent:SetPos(drop.pos)
-			ent:InvalidateBoneCache()
+			droppedMags:Push(ent)
 		end
 	end
 end
 
 hook.Add("Think", "tif_gunmag_drops", function()
-	if #droppedMags > 0 then
+	if droppedMags:Count() > 0 then
 		step_drops(FrameTime(), CurTime())
 	end
 end)
@@ -220,14 +219,7 @@ function GunMag.Update(ent, state)
 	end
 
 	if mode == "hand" then
-		local model = ent:GetModel()
-		local handBone = leftHandCache[model]
-
-		if handBone == nil then
-			handBone = ent:LookupBone(L_HAND) or false
-			leftHandCache[model] = handBone
-		end
-
+		local handBone = BoneId(ent, L_HAND)
 		local handMat = handBone and CopyBone(ent, handBone, HAND_MAT)
 		if handMat then
 			gun.tifMagPalm = LocalToWorld(GunMag.PALM, angle_zero, handMat:GetTranslation(), handMat:GetAngles())
@@ -243,12 +235,12 @@ function GunMag.Update(ent, state)
 end
 
 function GunMag.Clear()
-	for i = 1, #droppedMags do
-		local ent = droppedMags[i].ent
+	for i = 1, droppedMags:Count() do
+		local ent = droppedMags:At(i)
 		if IsValid(ent) then
 			ent:Remove()
 		end
 	end
 
-	droppedMags = {}
+	droppedMags:Clear()
 end

@@ -101,9 +101,7 @@ end
 
 local ENTITY = FindMetaTable and FindMetaTable("Entity")
 local CopyBoneMatrix = ENTITY and ENTITY.CopyBoneMatrix
-local VMATRIX = FindMetaTable and FindMetaTable("VMatrix")
-local SetField = VMATRIX and VMATRIX.SetField
-local GetField = VMATRIX and VMATRIX.GetField
+local CopyBone = rtxlib and rtxlib.bone and rtxlib.bone.Copy
 
 TIF.FAST_BONE_COPY = false
 
@@ -119,11 +117,9 @@ end
 function TIF.CopyBone(ent, bone, out)
 	if not bone then return nil end
 
-	if CopyBoneMatrix and TIF.FAST_BONE_COPY then
-		SetField(out, 4, 4, 0)
-		CopyBoneMatrix(ent, bone, out)
-
-		if GetField(out, 4, 4) ~= 1 then
+	if CopyBoneMatrix and TIF.FAST_BONE_COPY and CopyBone then
+		local m = CopyBone(ent, bone, out)
+		if not m then
 			if TIF.Prof then
 				TIF.Prof.Count("cl_bone_rejects")
 			end
@@ -131,10 +127,20 @@ function TIF.CopyBone(ent, bone, out)
 			return nil
 		end
 
-		return out
+		return m
 	end
 
 	return ent:GetBoneMatrix(bone)
+end
+
+local cvNoBlankBg
+if CreateConVar then
+	cvNoBlankBg = CreateConVar("tif_no_blank_bodygroups", "1", bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED),
+		"Avoid blank/empty bodygroups when randomizing NPC appearances (reads .mdl files, 1/0)", 0, 1)
+end
+
+function TIF.NoBlankBodygroups()
+	return not cvNoBlankBg or cvNoBlankBg:GetBool()
 end
 
 function TIF.SpotInFront(ply, dist)

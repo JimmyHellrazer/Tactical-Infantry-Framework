@@ -1,8 +1,8 @@
 local TIF = TIF
 local IsValid, Vector, Angle, Color = IsValid, Vector, Angle, Color
-local CopyBone = TIF.CopyBone or function(ent, bone)
-	return bone and ent:GetBoneMatrix(bone)
-end
+local RBONE = rtxlib.bone
+local BoneId = RBONE.Id
+local CopyBone = TIF.CopyBone or RBONE.Copy
 
 local cvMaxLights = CreateClientConVar("tif_flashlight_max", "4", true, false, "Soldier flashlights drawn as real lights (nearest first)")
 local cvMaxDist = CreateClientConVar("tif_flashlight_dist", "3000", true, false, "How far soldier flashlights are drawn")
@@ -12,7 +12,6 @@ local LIGHT_COLOR = Color(255, 244, 225)
 local GLOW_COLOR = Color(255, 244, 225, 255)
 local HAND_MAT = Matrix()
 local BEAM_ANG = Angle()
-local leftHandCache = {}
 local lightPool = {}
 local litSoldiers, litEntryPool = {}, {}
 
@@ -24,14 +23,7 @@ local function get_hand_light_matrix(ent, state)
 	state = state or (TIF.Body and TIF.Body.State and TIF.Body.State(ent))
 	if not (state and state.handLight) then return nil end
 
-	local model = ent:GetModel()
-	local bone = leftHandCache[model]
-
-	if bone == nil then
-		bone = ent:LookupBone("ValveBiped.Bip01_L_Hand") or false
-		leftHandCache[model] = bone
-	end
-
+	local bone = BoneId(ent, "ValveBiped.Bip01_L_Hand")
 	return bone and CopyBone(ent, bone, HAND_MAT) or nil
 end
 

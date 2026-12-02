@@ -1,7 +1,8 @@
 local PMS = TIFG.PMS
 local M = PMS.Math
 local mul3, tr3, mulv, sub, unit, swing, frame, cross = M.mul3, M.tr3, M.mulv, M.sub, M.unit, M.swing, M.frame, M.cross
-local math_atan2, math_deg, math_sqrt = math.atan2, math.deg, math.sqrt
+local RQUAT = rtxlib.quat
+local QuatFromBasis, QuatToAngles = RQUAT.FromBasis, RQUAT.ToAngles
 
 local PELVIS = "valvebiped.bip01_pelvis"
 
@@ -47,14 +48,7 @@ local function palm_normal(sk, def)
 end
 
 function M.angles(R)
-	local fx, fy, fz = R[1], R[4], R[7]
-	local xy = math_sqrt(fx * fx + fy * fy)
-
-	if xy > 0.001 then
-		return math_deg(math_atan2(-fz, xy)), math_deg(math_atan2(fy, fx)), math_deg(math_atan2(R[8], R[9]))
-	end
-
-	return math_deg(math_atan2(-fz, xy)), math_deg(math_atan2(-R[2], R[5])), 0
+	return QuatToAngles(QuatFromBasis(R[1], R[2], R[3], R[4], R[5], R[6], R[7], R[8], R[9]))
 end
 
 local function offsets(lsk, fsk, merged, children)

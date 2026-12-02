@@ -340,9 +340,16 @@ end
 if CLIENT then
 	M.TwistShares = M.TwistShares or { forearm = 0.3, wrist = 0.8, shoulder = 0.78 }
 
+	local RMATH, REASE, RQUAT, RBONE, RANIM = rtxlib.math, rtxlib.ease, rtxlib.quat, rtxlib.bone, rtxlib.anim
+	local Unit, DampFactor = RMATH.Unit, REASE.DampFactor
+	local QuatAxisAngle, QuatFromBasis, QuatSwingTwist, QuatFromTo, QuatToRotation =
+		RQUAT.AxisAngle, RQUAT.FromBasis, RQUAT.SwingTwist, RQUAT.FromTo, RQUAT.ToRotation
+	local BoneId, SequenceId = RBONE.Id, RANIM.SequenceId
+	local SET_MAT = Matrix()
+
 	local function rows(m)
-		local t = m:ToTable()
-		return { t[1][1], t[1][2], t[1][3], t[2][1], t[2][2], t[2][3], t[3][1], t[3][2], t[3][3] }, Vector(t[1][4], t[2][4], t[3][4])
+		local r1, r2, r3, tx, r4, r5, r6, ty, r7, r8, r9, tz = m:Unpack()
+		return { r1, r2, r3, r4, r5, r6, r7, r8, r9 }, Vector(tx, ty, tz)
 	end
 
 	local function mul(a, b)
@@ -357,28 +364,23 @@ if CLIENT then
 	end
 
 	local function axis_rot(a, ang)
-		local c, s = math.cos(ang), math.sin(ang)
-		local x, y, z, k = a[1], a[2], a[3], 1 - math.cos(ang)
-		return { c + x * x * k, x * y * k - z * s, x * z * k + y * s,
-			y * x * k + z * s, c + y * y * k, y * z * k - x * s,
-			z * x * k - y * s, z * y * k + x * s, c + z * z * k }
+		return { QuatToRotation(QuatAxisAngle(a[1], a[2], a[3], ang)) }
 	end
 
 	local function twist(d, a)
-		local w = math.sqrt(math.max(0, 1 + d[1] + d[5] + d[9])) / 2
-		if w < 1e-6 then return math.pi end
-
-		local vx, vy, vz = (d[8] - d[6]) / (4 * w), (d[3] - d[7]) / (4 * w), (d[4] - d[2]) / (4 * w)
-		return 2 * math.atan2(vx * a[1] + vy * a[2] + vz * a[3], w)
+		local qx, qy, qz, qw = QuatFromBasis(d[1], d[2], d[3], d[4], d[5], d[6], d[7], d[8], d[9])
+		local _, _, _, _, tx, ty, tz, tw = QuatSwingTwist(qx, qy, qz, qw, a[1], a[2], a[3])
+		return 2 * math.atan2(tx * a[1] + ty * a[2] + tz * a[3], tw)
 	end
 
 	local function unit(v)
-		local l = math.sqrt(v[1] * v[1] + v[2] * v[2] + v[3] * v[3])
-		return l > 1e-6 and { v[1] / l, v[2] / l, v[3] / l } or { 1, 0, 0 }
+		local x, y, z, len = Unit(v[1], v[2], v[3])
+		return len > 0 and { x, y, z } or { 1, 0, 0 }
 	end
 
 	local function set(ent, i, R, p)
-		ent:SetBoneMatrix(i, Matrix({ { R[1], R[2], R[3], p.x }, { R[4], R[5], R[6], p.y }, { R[7], R[8], R[9], p.z }, { 0, 0, 0, 1 } }))
+		SET_MAT:SetUnpacked(R[1], R[2], R[3], p.x, R[4], R[5], R[6], p.y, R[7], R[8], R[9], p.z, 0, 0, 0, 1)
+		ent:SetBoneMatrix(i, SET_MAT)
 	end
 
 	local twistData = {}
@@ -500,20 +502,24 @@ if CLIENT then
 	end
 
 	local MOD_M, MOD_MC, MOD_MU, MOD_MF, MOD_MH = Matrix(), Matrix(), Matrix(), Matrix(), Matrix()
-	local CopyBone = TIF.CopyBone or function(ent, bone)
-		return bone and ent:GetBoneMatrix(bone)
-	end
+	local CopyBone = TIF.CopyBone or RBONE.Copy
 
 	local function turn_bones(ent, list, D, o)
+		local ox, oy, oz = o.x, o.y, o.z
+		local d1, d2, d3, d4, d5, d6, d7, d8, d9 = D[1], D[2], D[3], D[4], D[5], D[6], D[7], D[8], D[9]
 		for idx = 1, #list do
 			local i = list[idx]
 			local m = CopyBone(ent, i, MOD_M)
 
 			if m then
-				local R, p = rows(m)
-				local d = p - o
-				set(ent, i, mul(D, R), o + Vector(D[1] * d.x + D[2] * d.y + D[3] * d.z, D[4] * d.x + D[5] * d.y + D[6] * d.z,
-					D[7] * d.x + D[8] * d.y + D[9] * d.z))
+				local r1, r2, r3, px, r4, r5, r6, py, r7, r8, r9, pz = m:Unpack()
+				local dx, dy, dz = px - ox, py - oy, pz - oz
+				SET_MAT:SetUnpacked(
+					d1 * r1 + d2 * r4 + d3 * r7, d1 * r2 + d2 * r5 + d3 * r8, d1 * r3 + d2 * r6 + d3 * r9, ox + d1 * dx + d2 * dy + d3 * dz,
+					d4 * r1 + d5 * r4 + d6 * r7, d4 * r2 + d5 * r5 + d6 * r8, d4 * r3 + d5 * r6 + d6 * r9, oy + d4 * dx + d5 * dy + d6 * dz,
+					d7 * r1 + d8 * r4 + d9 * r7, d7 * r2 + d8 * r5 + d9 * r8, d7 * r3 + d8 * r6 + d9 * r9, oz + d7 * dx + d8 * dy + d9 * dz,
+					0, 0, 0, 1)
+				ent:SetBoneMatrix(i, SET_MAT)
 			end
 		end
 	end
@@ -557,20 +563,7 @@ if CLIENT then
 				local roll = axis_rot(a.fAxis, th * FOREARM_SHARE)
 				local F2 = mul(Fb, roll)
 				set(ent, a.f, F2, pf)
-				local D = mul(F2, tr(F))
-
-				for ci = 1, #a.carry do
-					local i = a.carry[ci]
-					local m = CopyBone(ent, i, MOD_M)
-
-					if m then
-						local R, p = rows(m)
-						local d = p - pf
-						set(ent, i, mul(D, R), pf + Vector(D[1] * d.x + D[2] * d.y + D[3] * d.z, D[4] * d.x + D[5] * d.y + D[6] * d.z,
-							D[7] * d.x + D[8] * d.y + D[9] * d.z))
-					end
-				end
-
+				turn_bones(ent, a.carry, mul(F2, tr(F)), pf)
 				ent:SetBoneMatrix(a.h, mh)
 
 				if a.w then
@@ -616,12 +609,11 @@ if CLIENT then
 		cv("tif_sway_dist", "dist", 800)
 	end
 
-	local function swing_rot(a, b)
-		local ax = cross(a, b)
-		local s = math.sqrt(dot(ax, ax))
-		if s < 1e-6 then return nil end
+	local function swing_rot(ax, ay, az, bx, by, bz)
+		local qx, qy, qz, qw = QuatFromTo(ax, ay, az, bx, by, bz)
+		if qx * qx + qy * qy + qz * qz < 1e-12 then return nil end
 
-		return axis_rot({ ax[1] / s, ax[2] / s, ax[3] / s }, math.atan2(s, dot(a, b)))
+		return { QuatToRotation(qx, qy, qz, qw) }
 	end
 
 	local swayData = {}
@@ -745,70 +737,73 @@ if CLIENT then
 
 		for k = 1, #data do
 			local c = data[k]
-			local K, cosLim = K * c.stiff, math.cos(math.rad(S.limit * c.limit))
+			local kStiff, cosLim = K * c.stiff, math.cos(math.rad(S.limit * c.limit))
 			local m = CopyBone(ent, c.b, MOD_M)
 
 			if m then
 				local R, o = rows(m)
-				local ov = { o.x, o.y, o.z }
-				local off = app(R, c.off)
-				local tdir = { off[1] / c.len, off[2] / c.len, off[3] / c.len }
-				local target = { ov[1] + off[1], ov[2] + off[2], ov[3] + off[3] }
+				local ox, oy, oz = o.x, o.y, o.z
+				local coff = c.off
+				local offX = R[1] * coff[1] + R[2] * coff[2] + R[3] * coff[3]
+				local offY = R[4] * coff[1] + R[5] * coff[2] + R[6] * coff[3]
+				local offZ = R[7] * coff[1] + R[8] * coff[2] + R[9] * coff[3]
+				local tx, ty, tz = offX / c.len, offY / c.len, offZ / c.len
+				local gx, gy, gz = ox + offX, oy + offY, oz + offZ
 				local p, v, po = st.p[k], st.v[k], st.o[k]
 
-				if not p or (p[1] - target[1]) ^ 2 + (p[2] - target[2]) ^ 2 + (p[3] - target[3]) ^ 2 > 400 then
-					p, v, po = { target[1], target[2], target[3] }, { 0, 0, 0 }, ov
+				if not p or (p[1] - gx) ^ 2 + (p[2] - gy) ^ 2 + (p[3] - gz) ^ 2 > 400 then
+					p, v, po = { gx, gy, gz }, { 0, 0, 0 }, { ox, oy, oz }
 				end
 
-				local va = { 0, 0, 0 }
+				local vax, vay, vaz = 0, 0, 0
 				if n > 0 and po then
-					va = { (ov[1] - po[1]) / dt, (ov[2] - po[2]) / dt, (ov[3] - po[3]) / dt }
-
-					if dot(va, va) > 1000000 then
-						va = { 0, 0, 0 }
+					vax, vay, vaz = (ox - po[1]) / dt, (oy - po[2]) / dt, (oz - po[3]) / dt
+					if vax * vax + vay * vay + vaz * vaz > 1000000 then
+						vax, vay, vaz = 0, 0, 0
 					end
 				end
+
+				local px, py, pz = p[1], p[2], p[3]
+				local vx, vy, vz = v[1], v[2], v[3]
+				local sinLim = math.sqrt(math.max(0, 1 - cosLim * cosLim))
+				local damp = 1 - DampFactor(drag, h)
 
 				for _ = 1, n do
-					local f = math.exp(-drag * h)
-					for a = 1, 3 do
-						v[a] = v[a] + ((target[a] - p[a]) * K - (a == 3 and g or 0)) * h
-						v[a] = va[a] + (v[a] - va[a]) * f
-						p[a] = p[a] + v[a] * h
-					end
+					vx = vax + (vx + (gx - px) * kStiff * h - vax) * damp
+					vy = vay + (vy + (gy - py) * kStiff * h - vay) * damp
+					vz = vaz + (vz + ((gz - pz) * kStiff - g) * h - vaz) * damp
+					px, py, pz = px + vx * h, py + vy * h, pz + vz * h
 
-					local d = { p[1] - ov[1], p[2] - ov[2], p[3] - ov[3] }
-					local l = math.sqrt(dot(d, d))
-					local dir = l > 1e-6 and { d[1] / l, d[2] / l, d[3] / l } or tdir
+					local dx, dy, dz, len = Unit(px - ox, py - oy, pz - oz)
+					if len == 0 then dx, dy, dz = tx, ty, tz end
 
-					local cd = dot(dir, tdir)
+					local cd = dx * tx + dy * ty + dz * tz
 					if cd < cosLim then
-						local perp = { dir[1] - tdir[1] * cd, dir[2] - tdir[2] * cd, dir[3] - tdir[3] * cd }
-						local pl = math.sqrt(dot(perp, perp))
-
-						if pl > 1e-6 then
-							local sn = math.sqrt(1 - cosLim * cosLim)
-							dir = { tdir[1] * cosLim + perp[1] / pl * sn, tdir[2] * cosLim + perp[2] / pl * sn, tdir[3] * cosLim + perp[3] / pl * sn }
+						local ux, uy, uz, pl = Unit(dx - tx * cd, dy - ty * cd, dz - tz * cd)
+						if pl > 0 then
+							dx, dy, dz = tx * cosLim + ux * sinLim, ty * cosLim + uy * sinLim, tz * cosLim + uz * sinLim
 						else
-							dir = tdir
+							dx, dy, dz = tx, ty, tz
 						end
-
-						v[1], v[2], v[3] = v[1] * 0.5, v[2] * 0.5, v[3] * 0.5
+						vx, vy, vz = vx * 0.5, vy * 0.5, vz * 0.5
 					end
 
-					local vr = dot(v, dir)
-					v[1], v[2], v[3] = v[1] - dir[1] * vr, v[2] - dir[2] * vr, v[3] - dir[3] * vr
-					p[1], p[2], p[3] = ov[1] + dir[1] * c.len, ov[2] + dir[2] * c.len, ov[3] + dir[3] * c.len
+					local vr = vx * dx + vy * dy + vz * dz
+					vx, vy, vz = vx - dx * vr, vy - dy * vr, vz - dz * vr
+					px, py, pz = ox + dx * c.len, oy + dy * c.len, oz + dz * c.len
 				end
 
+				p[1], p[2], p[3] = px, py, pz
+				v[1], v[2], v[3] = vx, vy, vz
 				st.p[k], st.v[k] = p, v
 
 				if step then
-					st.o[k] = ov
+					po[1], po[2], po[3] = ox, oy, oz
+					st.o[k] = po
 				end
 
-				local d = { p[1] - ov[1], p[2] - ov[2], p[3] - ov[3] }
-				local D = swing_rot(tdir, unit(d))
+				local ux, uy, uz, ulen = Unit(px - ox, py - oy, pz - oz)
+				local D = ulen > 0 and swing_rot(tx, ty, tz, ux, uy, uz) or nil
 
 				if D then
 					set(ent, c.b, mul(D, R), o)
@@ -882,15 +877,10 @@ if CLIENT then
 			return
 		end
 
-		fe.tifPelvis = fe.tifPelvis or fe:LookupBone(PELVIS) or -1
+		local fePelvis, leaderPelvis = BoneId(fe, PELVIS), BoneId(leader, PELVIS)
+		if not (fePelvis and leaderPelvis) then return end
 
-		if leader.tifPelvisModel ~= leader:GetModel() then
-			leader.tifPelvisModel, leader.tifPelvis = leader:GetModel(), leader:LookupBone(PELVIS) or -1
-		end
-
-		if fe.tifPelvis < 0 or leader.tifPelvis < 0 then return end
-
-		local a, b = fe:GetBoneMatrix(fe.tifPelvis), leader:GetBoneMatrix(leader.tifPelvis)
+		local a, b = CopyBone(fe, fePelvis, MOD_MC), CopyBone(leader, leaderPelvis, MOD_MU)
 		if a and b and a:GetTranslation():DistToSqr(b:GetTranslation()) > 48 * 48 then
 			fe.tifBroken = (fe.tifBroken or 0) + 1
 		else
@@ -931,8 +921,8 @@ if CLIENT then
 		end
 
 		if map then
-			local seq = e:LookupSequence("reference")
-			if seq and seq >= 0 then
+			local seq = SequenceId(e, "reference")
+			if seq then
 				e:ResetSequence(seq)
 			end
 

@@ -347,6 +347,10 @@ function P.Hear(npc, kind, pos, d2, src, faction)
 
 			P.Stimulus(npc, c.pos, "gunfire", now)
 			npc.tifHeardAt = now
+
+			if dist < 1600 then
+				TIF.Wake(npc, math.Rand(0.05, 0.2))
+			end
 		elseif rel == TIF.REL_ALLY and dist < 1500 then
 			P.Stimulus(npc, pos, "ally_fire", now)
 		elseif rel ~= TIF.REL_ALLY and not (IsValid(src) and src:IsPlayer() and TIF.IgnorePlayers()) then
@@ -388,6 +392,7 @@ function P.OnHurt(npc, attacker)
 
 	P.Stimulus(npc, c.pos, "hit", now)
 	npc.tifHurtAt = now
+	TIF.Wake(npc, 0)
 end
 
 function P.OnSuppressed(npc, shooter, srcPos)
@@ -409,7 +414,37 @@ function P.OnSuppressed(npc, shooter, srcPos)
 	end
 
 	P.Stimulus(npc, c.pos, "fired_on", now)
+	TIF.Wake(npc, math.Rand(0, 0.08))
 end
+
+P.MANDOWN_RANGE = 700
+P.MANDOWN_FIX_RANGE = 2500
+
+-- A squadmate dropping nearby is a loud cue even when the shot was suppressed or out of earshot
+hook.Add("TIF_SoldierKilled", "tif_perception_mandown", function(victim, attacker)
+	if not IsValid(victim) then return end
+
+	local now = CurTime()
+	local vpos = victim:GetPos()
+	local fac = victim:GetTIFFaction()
+	local soldiers = TIF.Soldiers
+	local r2 = P.MANDOWN_RANGE * P.MANDOWN_RANGE
+	local knowsShooter = IsValid(attacker) and TIF.IsLiveCombatant(attacker)
+
+	for i = 1, #soldiers do
+		local ally = soldiers[i]
+		if ally ~= victim and IsValid(ally) and not ally.tifDead and ally:GetTIFFaction() == fac
+			and ally:GetPos():DistToSqr(vpos) < r2 then
+			if knowsShooter and ally:GetPos():DistToSqr(attacker:GetPos()) < P.MANDOWN_FIX_RANGE * P.MANDOWN_FIX_RANGE then
+				P.OnSuppressed(ally, attacker, attacker:GetPos())
+			else
+				P.Stimulus(ally, vpos, "hit", now)
+			end
+
+			TIF.Wake(ally, math.Rand(0.1, 0.35))
+		end
+	end
+end)
 
 function P.Share(npc, c)
 	local now = CurTime()

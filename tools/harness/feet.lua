@@ -8,7 +8,19 @@ VM.__sub = function(a, b) return Vector(a.x - b.x, a.y - b.y, a.z - b.z) end
 VM.__mul = function(a, b) if type(a) == "number" then a, b = b, a end return Vector(a.x * b, a.y * b, a.z * b) end
 function VM:DistToSqr(o) local d = self - o return d.x * d.x + d.y * d.y + d.z * d.z end
 function Angle(p, y, r) return { p = p or 0, y = y or 0, r = r or 0 } end
-function Matrix() return {} end
+function Matrix()
+	local m = {}
+	function m:Set(o) self.src = o end
+	function m:GetTranslation() return self.src:GetTranslation() end
+	return m
+end
+function FindMetaTable() return { GetBoneMatrix = function(s, b) return s:GetBoneMatrix(b) end, SetBoneMatrix = function(s, b, m) return s:SetBoneMatrix(b, m) end, LookupBone = function(s, n) return s:LookupBone(n) end } end
+rtxlib = { math = {}, ease = {}, quat = {}, bone = {}, ik = {} }
+assert(loadfile(ROOT .. "tif/vendor/rtxlib/math.lua"))()
+assert(loadfile(ROOT .. "tif/vendor/rtxlib/ease.lua"))()
+assert(loadfile(ROOT .. "tif/vendor/rtxlib/quat.lua"))()
+assert(loadfile(ROOT .. "tif/vendor/rtxlib/bone.lua"))()
+assert(loadfile(ROOT .. "tif/vendor/rtxlib/ik.lua"))()
 math.Clamp = function(v, a, b) return math.max(a, math.min(b, v)) end
 math.Approach = function(c, t, d) if c < t then return math.min(t, c + d) end return math.max(t, c - d) end
 math.AngleDifference = function(a, b) return (a - b + 180) % 360 - 180 end
@@ -36,6 +48,7 @@ local function soldier(pos)
 	e.LookupBone = function(_, n) for i, b in ipairs(BONES) do if b == n then return i - 1 end end end
 	e.GetBoneCount = function() return #BONES end
 	e.GetBoneParent = function(_, b) return PARENT[b] end
+	e.GetChildBones = function(_, b) local c = {} for k, p in pairs(PARENT) do if p == b then c[#c + 1] = k end end return c end
 	e.GetBoneMatrix = function(_, b) return { GetTranslation = function() return Vector(e.pos.x + (b == 3 and 4 or -4), e.pos.y, e.pos.z + 2) end } end
 	e.AddCallback = function() return 1 end
 	e.GetAngles = function() return Angle(0, e.yaw, 0) end

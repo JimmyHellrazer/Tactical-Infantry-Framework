@@ -2,6 +2,7 @@ local TIF = TIF
 TIF.Crowd = TIF.Crowd or {}
 local Crowd = TIF.Crowd
 local Prof = TIF.Prof
+local RSPATIAL = rtxlib.spatial
 
 local cvCrowd = CreateConVar("tif_crowd", "1", FCVAR_ARCHIVE,
 	"Soldiers and civilians steer round each other and come apart when they overlap (0: off)")
@@ -37,10 +38,20 @@ local function prof_end()
 end
 
 local bodyList, bodyPool, lastScanTime = {}, {}, -1
+local bodyHash = RSPATIAL.Hash(128)
+local queryBuf = {}
+
+local function clear_query(n)
+	for i = 1, n do
+		queryBuf[i] = nil
+	end
+end
+
 function Crowd.Bodies(now)
 	if now - lastScanTime < 0.1 then return bodyList end
 
 	lastScanTime = now
+	bodyHash:Clear()
 	local count = 0
 	local function add_body(ent, isTif)
 		count = count + 1
@@ -52,11 +63,14 @@ function Crowd.Bodies(now)
 		end
 
 		local vel = (ent.loco and ent.loco:GetVelocity()) or ent:GetVelocity()
+		local pos = ent:GetPos()
+		body.idx = count
 		body.e = ent
-		body.pos = ent:GetPos()
+		body.pos = pos
 		body.vel.x, body.vel.y, body.vel.z = vel.x, vel.y, 0
 		body.tif = isTif
 		bodyList[count] = body
+		bodyHash:Insert(body, pos.x, pos.y, pos.z)
 	end
 
 	local soldiers = TIF.Soldiers
@@ -161,10 +175,11 @@ function Crowd.Steer(ent, forward, wantSpeed, goal, now)
 		local blocker, blockerAhead, blockerLat
 		local scanRadius = Crowd.LOOK + 30
 		local scanRadiusSqr = scanRadius * scanRadius
-		local bodies = Crowd.Bodies(now)
+		Crowd.Bodies(now)
+		local _, hitCount = bodyHash:Query(origin.x, origin.y, origin.z, scanRadius, queryBuf)
 
-		for i = 1, #bodies do
-			local body = bodies[i]
+		for i = 1, hitCount do
+			local body = queryBuf[i]
 			if body.e ~= ent then
 				local dx, dy = body.pos.x - origin.x, body.pos.y - origin.y
 				if dx * dx + dy * dy < scanRadiusSqr and math.abs(body.pos.z - origin.z) < 60 then
@@ -177,6 +192,8 @@ function Crowd.Steer(ent, forward, wantSpeed, goal, now)
 				end
 			end
 		end
+
+		clear_query(hitCount)
 
 		if blocker then
 			local alongSpeed = blocker.vel.x * forward.x + blocker.vel.y * forward.y
@@ -378,44 +395,63 @@ function Crowd.Tick(now)
 	end
 
 	if enabled then
+		local apart = Crowd.APART
 		for i = 1, tifCount do
 			local bodyA = tifBodies[i]
-			for j = i + 1, tifCount do
-				local bodyB = tifBodies[j]
-				local dx = math.abs(bodyA.pos.x - bodyB.pos.x)
-				local dy = math.abs(bodyA.pos.y - bodyB.pos.y)
-				local dz = math.abs(bodyA.pos.z - bodyB.pos.z)
+			local ap = bodyA.pos
+			local overlaps = bodyA.e.tifCrowdOv
+			local _, hitCount = bodyHash:QueryBox(ap.x - apart, ap.y - apart, ap.z - 60, ap.x + apart, ap.y + apart, ap.z + 60, queryBuf)
+			local seenOv
 
-				if dx < Crowd.APART and dy < Crowd.APART and dz < 60 then
-					nearEntities[bodyA.e], nearEntities[bodyB.e] = true, true
+			for j = 1, hitCount do
+				local bodyB = queryBuf[j]
+				if bodyB.tif and bodyB.idx > bodyA.idx then
+					local dx = math.abs(ap.x - bodyB.pos.x)
+					local dy = math.abs(ap.y - bodyB.pos.y)
+					local dz = math.abs(ap.z - bodyB.pos.z)
 
-					if dx < Crowd.OVERLAP and dy < Crowd.OVERLAP then
-						local overlaps = bodyA.e.tifCrowdOv
-						if not overlaps then
-							overlaps = {}
-							bodyA.e.tifCrowdOv = overlaps
-						end
+					if dx < apart and dy < apart and dz < 60 then
+						nearEntities[bodyA.e], nearEntities[bodyB.e] = true, true
 
-						overlaps[bodyB.e] = overlaps[bodyB.e] or now
-
-						if now - overlaps[bodyB.e] >= Crowd.GHOST_AFTER or in_root_clip(bodyA.e) or in_root_clip(bodyB.e) then
-							enable_ghost(bodyA.e, now)
-							enable_ghost(bodyB.e, now)
-						end
-
-						if now - overlaps[bodyB.e] >= Crowd.UNSTACK_AFTER and not is_unstacking(bodyA.e) and not is_unstacking(bodyB.e) then
-							local idleA, idleB = is_idle_soldier(bodyA.e), is_idle_soldier(bodyB.e)
-							local mover = (idleA and idleB) and (bodyA.e:EntIndex() > bodyB.e:EntIndex() and bodyA.e or bodyB.e) or (idleA and bodyA.e) or (idleB and bodyB.e)
-
-							if mover then
-								Crowd.Unstack(mover, now)
+						if dx < Crowd.OVERLAP and dy < Crowd.OVERLAP then
+							if not overlaps then
+								overlaps = {}
+								bodyA.e.tifCrowdOv = overlaps
 							end
+
+							seenOv = seenOv or {}
+							seenOv[bodyB.e] = true
+							overlaps[bodyB.e] = overlaps[bodyB.e] or now
+
+							if now - overlaps[bodyB.e] >= Crowd.GHOST_AFTER or in_root_clip(bodyA.e) or in_root_clip(bodyB.e) then
+								enable_ghost(bodyA.e, now)
+								enable_ghost(bodyB.e, now)
+							end
+
+							if now - overlaps[bodyB.e] >= Crowd.UNSTACK_AFTER and not is_unstacking(bodyA.e) and not is_unstacking(bodyB.e) then
+								local idleA, idleB = is_idle_soldier(bodyA.e), is_idle_soldier(bodyB.e)
+								local mover = (idleA and idleB) and (bodyA.e:EntIndex() > bodyB.e:EntIndex() and bodyA.e or bodyB.e) or (idleA and bodyA.e) or (idleB and bodyB.e)
+
+								if mover then
+									Crowd.Unstack(mover, now)
+								end
+							end
+						elseif overlaps then
+							overlaps[bodyB.e] = nil
 						end
-					elseif bodyA.e.tifCrowdOv then
-						bodyA.e.tifCrowdOv[bodyB.e] = nil
+					elseif overlaps then
+						overlaps[bodyB.e] = nil
 					end
-				elseif bodyA.e.tifCrowdOv then
-					bodyA.e.tifCrowdOv[bodyB.e] = nil
+				end
+			end
+
+			clear_query(hitCount)
+
+			if overlaps then
+				for other in pairs(overlaps) do
+					if not (seenOv and seenOv[other]) then
+						overlaps[other] = nil
+					end
 				end
 			end
 		end

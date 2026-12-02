@@ -77,6 +77,16 @@ TIF.Action = {
 	Loop = function(npc, n) npc.tifAct = { name = n } played[#played + 1] = n return 4 end,
 	Clear = function(npc) npc.tifAct = nil end,
 }
+function Matrix()
+	local m = {}
+	function m:Set(o) self.src = o end
+	function m:GetTranslation() return self.src:GetTranslation() end
+	return m
+end
+function FindMetaTable() return { GetBoneMatrix = function(s, b) return s:GetBoneMatrix(b) end, SetBoneMatrix = function() end, LookupBone = function(s, n) return s:LookupBone(n) end } end
+rtxlib = { math = {}, bone = {} }
+assert(loadfile(ROOT .. "tif/vendor/rtxlib/math.lua"))()
+assert(loadfile(ROOT .. "tif/vendor/rtxlib/bone.lua"))()
 assert(loadfile(ROOT .. "tif/tactics/sv_shield_data.lua"))()
 assert(loadfile(ROOT .. "tif/tactics/sv_shield.lua"))()
 local SH = TIF.Shield
@@ -84,6 +94,7 @@ local SH = TIF.Shield
 local function ent(pos, o)
 	o = o or {}
 	local e = { pos = Vector(pos), ang = Angle(), hp = o.hp or 100, group = COLLISION_GROUP_NPC, side = o.side }
+	function e:GetModel() return "s.mdl" end
 	function e:GetPos() return Vector(self.pos) end
 	function e:SetPos(p) self.pos = Vector(p) end
 	function e:SetAngles(a) self.ang = a end

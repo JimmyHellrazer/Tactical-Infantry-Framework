@@ -50,11 +50,16 @@ local function mark_failed(m, pos, now)
 end
 
 local LEASH_EXEMPT = { formation = true, hold = true, advance = true, post = true, patrol = true, cqb = true,
-	flee = true, medic = true, bomber = true, rvb = true, trail = true }
+	flee = true, fallback = true, back_off = true, goap_dodge = true, goap_reload = true,
+	medic = true, bomber = true, rvb = true, trail = true }
 
 M.SPREAD_R = 72
-M.SPREAD_EXEMPT = { formation = true, cqb = true, board = true, medic = true, cover = true, flee = true,
+M.SPREAD_EXEMPT = { formation = true, cqb = true, board = true, medic = true, cover = true,
+	flee = true, fallback = true, back_off = true, goap_dodge = true, goap_reload = true,
 	crawl = true, post = true, bomber = true, rvb = true, trail = true }
+local COVER_FIRE_EXEMPT = { flee = true, fallback = true, back_off = true, goap_dodge = true, goap_reload = true,
+	board = true, bomber = true }
+local INSTANT_SPRINT = { bomber = true, flee = true, fallback = true, back_off = true, goap_dodge = true, goap_reload = true }
 local SPREAD_UP = Vector(0, 0, 40)
 
 local spreadOut = {}
@@ -155,8 +160,10 @@ function M.SetGoal(npc, pos, speed, tag, faceYaw)
 	m.goal, m.speed, m.tag, m.needCompute, m.result, m.startedAt = snapped, speed, tag, true, nil, now
 	m.want, m.fresh, m.detour, m.watch, m.stuckN, m.passN = want, true, nil, nil, 0, 0
 
-	if (speed == "run" or speed == "sprint" or speed == "aimrun") and tag ~= "flee" and tag ~= "board" and tag ~= "bomber"
-		and TIF.Weapon.CoveringBurst then
+	local sq = npc.tifSquad
+	local withdrawing = sq and sq.tactic and sq.tactic.kind == "withdraw"
+	if (speed == "run" or speed == "sprint" or speed == "aimrun") and not COVER_FIRE_EXEMPT[tag or ""]
+		and not withdrawing and TIF.Weapon.CoveringBurst then
 		TIF.Weapon.CoveringBurst(npc, now)
 	end
 
@@ -166,6 +173,9 @@ end
 M.SPRINT_DIST = 300
 
 function M.CombatGait(npc, goal)
+	local c = npc.tifPrimaryC
+	if c and c.visible then return "sprint" end
+
 	local m = npc.tifMove
 	if m.goal and goal and m.goal:DistToSqr(goal) < SAME_GOAL * SAME_GOAL
 		and (m.speed == "sprint" or m.speed == "tactical") then
@@ -348,7 +358,10 @@ M.SPRINT_SCALE = 1.0
 
 function sprint_speed(npc, m, sp, now)
 	local full = speed_of(npc, sp)
-	if sp ~= "sprint" or m.tag == "bomber" then
+	local c = npc.tifPrimaryC
+	local sq = npc.tifSquad
+	if sp ~= "sprint" or INSTANT_SPRINT[m.tag or ""] or (c and c.visible)
+		or (sq and sq.tactic and sq.tactic.kind == "withdraw") then
 		m.sprintT = nil
 		return full
 	end
@@ -358,8 +371,7 @@ function sprint_speed(npc, m, sp, now)
 		m.sprintFrom = math.min(full, math.max(npc.loco:GetVelocity():Length2D(), speed_of(npc, "tactical")))
 	end
 
-	local k = math.Clamp((now - m.sprintT) / M.SPRINT_RAMP, 0, 1)
-	k = k * k * (3 - 2 * k)
+	local k = rtxlib.math.Smoothstep01((now - m.sprintT) / M.SPRINT_RAMP)
 	return Lerp(k, m.sprintFrom, full)
 end
 

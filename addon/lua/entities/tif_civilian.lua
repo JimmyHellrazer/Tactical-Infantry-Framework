@@ -19,17 +19,52 @@ local function apply_look(e, seed)
 		e:SetSkin(seed % skins)
 	end
 
+	local noBlank = TIF and TIF.NoBlankBodygroups and TIF.NoBlankBodygroups()
+	local rtx = rawget(_G, "rtxlib")
+	local getBgs = noBlank and istable(rtx) and istable(rtx.mdl) and rtx.mdl.Bodygroups
+	local bgs = type(getBgs) == "function" and getBgs(e:GetModel()) or nil
+	local entBgs = noBlank and (not bgs or not bgs.count) and e:GetBodyGroups() or nil
+
 	for i = 0, (e:GetNumBodyGroups() or 1) - 1 do
 		local n = e:GetBodygroupCount(i) or 1
 		if n > 1 then
-			e:SetBodygroup(i, math.floor(seed / (i + 1) * 7919) % n)
+			local idx = math.floor(seed / (i + 1) * 7919)
+			local blank = bgs and bgs[i] and bgs[i].blank
+
+			if not blank and entBgs then
+				local eb = entBgs[i + 1]
+				if eb and eb.submodels then
+					blank = {}
+					for k, sm in pairs(eb.submodels) do
+						if not isstring(sm) or sm == "" or string.lower(sm) == "blank" then
+							blank[k] = true
+						end
+					end
+				end
+			end
+
+			if blank and next(blank) then
+				local fit = {}
+				for x = 0, n - 1 do
+					if not blank[x] then
+						fit[#fit + 1] = x
+					end
+				end
+
+				e:SetBodygroup(i, #fit > 0 and fit[idx % #fit + 1] or 0)
+			else
+				e:SetBodygroup(i, idx % n)
+			end
 		end
 	end
 end
 
 if CLIENT then
+	local RTROVE = rtxlib.trove
+
 	function ENT:Initialize()
 		self:DrawShadow(false)
+		self.civTrove = RTROVE.New()
 	end
 
 	local function follower(self)
@@ -46,11 +81,12 @@ if CLIENT then
 			return f
 		end
 
-		if IsValid(f) then
-			f:Remove()
+		if not self.civTrove then
+			self.civTrove = RTROVE.New()
 		end
 
-		f = ClientsideModel(vis, RENDERGROUP_OPAQUE)
+		self.civTrove:Clean()
+		f = self.civTrove:Model(vis, RENDERGROUP_OPAQUE)
 		if not IsValid(f) then return nil end
 
 		f:SetParent(self)
@@ -73,8 +109,8 @@ if CLIENT then
 	end
 
 	function ENT:OnRemove()
-		if IsValid(self.civFollower) then
-			self.civFollower:Remove()
+		if self.civTrove then
+			self.civTrove:Clean()
 		end
 	end
 
@@ -165,12 +201,14 @@ function ENT:Variant(prefix, max)
 	return nil
 end
 
+local SequenceId = rtxlib and rtxlib.anim and rtxlib.anim.SequenceId
+
 function ENT:Play(role, rate)
 	local c = clip(role)
 	if not c then return 0 end
 
 	self.civClip = c
-	local seq = self:LookupSequence(c.seq)
+	local seq = SequenceId and SequenceId(self, c.seq) or self:LookupSequence(c.seq)
 
 	if seq and seq >= 0 and (self:GetSequence() ~= seq or not c.loop and self.civRole ~= role) then
 		self:ResetSequence(seq)

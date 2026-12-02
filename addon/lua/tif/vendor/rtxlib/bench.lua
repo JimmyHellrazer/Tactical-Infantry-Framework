@@ -76,6 +76,8 @@ local windowSize = 120
 local trackAllocs = false
 local scopes = {}
 local scopeList, scopeCount = {}, 0
+local counts = {}
+local countList, countTotal = {}, 0
 
 local stackScope, stackTime, stackMem, stackDepth = {}, {}, {}, 0
 
@@ -84,6 +86,10 @@ function BENCH.SetWindow(frames)
     for i = 1, scopeCount do
         local s = scopeList[i]
         s.head, s.count, s.sumMs, s.sumAlloc = 0, 0, 0, 0
+    end
+    for i = 1, countTotal do
+        local c = countList[i]
+        c.head, c.count, c.sum = 0, 0, 0
     end
 end
 
@@ -105,9 +111,11 @@ local function GetScope(name)
         sumMs = 0,
         sumAlloc = 0,
         curMs = 0,
+        curMaxMs = 0,
         curAlloc = 0,
         curCalls = 0,
         lastMs = 0,
+        lastMaxMs = 0,
         lastAlloc = 0,
         lastCalls = 0,
         avgMs = 0,
@@ -141,9 +149,35 @@ function BENCH.End()
     stackDepth = d - 1
 
     s.curMs = s.curMs + elapsed
+    if elapsed > s.curMaxMs then s.curMaxMs = elapsed end
     s.curAlloc = s.curAlloc + alloc
     s.curCalls = s.curCalls + 1
     return elapsed, alloc
+end
+
+local function GetCounter(name)
+    local c = counts[name]
+    if c then return c end
+
+    c = {
+        name = name,
+        samples = {},
+        head = 0,
+        count = 0,
+        sum = 0,
+        cur = 0,
+        last = 0,
+        avg = 0,
+    }
+    counts[name] = c
+    countTotal = countTotal + 1
+    countList[countTotal] = c
+    return c
+end
+
+function BENCH.Count(name, delta)
+    local c = GetCounter(name)
+    c.cur = c.cur + (delta or 1)
 end
 
 function BENCH.Wrap(name, fn)
@@ -159,9 +193,9 @@ function BENCH.Frame()
     local win = windowSize
     for i = 1, scopeCount do
         local s = scopeList[i]
-        local ms, alloc, calls = s.curMs, s.curAlloc, s.curCalls
-        s.lastMs, s.lastAlloc, s.lastCalls = ms, alloc, calls
-        s.curMs, s.curAlloc, s.curCalls = 0, 0, 0
+        local ms, maxCall, alloc, calls = s.curMs, s.curMaxMs, s.curAlloc, s.curCalls
+        s.lastMs, s.lastMaxMs, s.lastAlloc, s.lastCalls = ms, maxCall, alloc, calls
+        s.curMs, s.curMaxMs, s.curAlloc, s.curCalls = 0, 0, 0, 0
 
         local samples, allocs = s.samples, s.allocs
         local head = s.head % win + 1
@@ -191,6 +225,25 @@ function BENCH.Frame()
         s.maxMs = hi
         s.minMs = lo < huge and lo or 0
     end
+
+    for i = 1, countTotal do
+        local c = countList[i]
+        local v = c.cur
+        c.last, c.cur = v, 0
+
+        local samples = c.samples
+        local head = c.head % win + 1
+        c.head = head
+
+        if c.count == win then
+            c.sum = c.sum - samples[head] + v
+        else
+            c.count = c.count + 1
+            c.sum = c.sum + v
+        end
+        samples[head] = v
+        c.avg = c.sum / c.count
+    end
 end
 
 function BENCH.Get(name)
@@ -199,25 +252,44 @@ function BENCH.Get(name)
     return s.lastMs, s.avgMs, s.maxMs, s.lastCalls, s.avgAlloc
 end
 
+function BENCH.GetCount(name)
+    local c = counts[name]
+    if not c then return 0, 0 end
+    return c.last, c.avg
+end
+
 function BENCH.Scopes()
     return scopeList, scopeCount
+end
+
+function BENCH.Counts()
+    return countList, countTotal
 end
 
 function BENCH.Reset(name)
     if name then
         local s = scopes[name]
-        if not s then return end
-        s.head, s.count, s.sumMs, s.sumAlloc = 0, 0, 0, 0
-        s.curMs, s.curAlloc, s.curCalls = 0, 0, 0
-        s.lastMs, s.lastAlloc, s.lastCalls = 0, 0, 0
-        s.avgMs, s.maxMs, s.minMs, s.avgAlloc = 0, 0, 0, 0
+        if s then
+            s.head, s.count, s.sumMs, s.sumAlloc = 0, 0, 0, 0
+            s.curMs, s.curMaxMs, s.curAlloc, s.curCalls = 0, 0, 0, 0
+            s.lastMs, s.lastMaxMs, s.lastAlloc, s.lastCalls = 0, 0, 0, 0
+            s.avgMs, s.maxMs, s.minMs, s.avgAlloc = 0, 0, 0, 0
+        end
+        local c = counts[name]
+        if c then
+            c.head, c.count, c.sum, c.cur, c.last, c.avg = 0, 0, 0, 0, 0, 0
+        end
         return
     end
     for i = 1, scopeCount do
         scopes[scopeList[i].name] = nil
         scopeList[i] = nil
     end
-    scopeCount, stackDepth = 0, 0
+    for i = 1, countTotal do
+        counts[countList[i].name] = nil
+        countList[i] = nil
+    end
+    scopeCount, countTotal, stackDepth = 0, 0, 0
 end
 
 local autoHook

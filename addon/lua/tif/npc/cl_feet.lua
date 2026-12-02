@@ -3,6 +3,10 @@ TIF.Feet = TIF.Feet or {}
 local Feet = TIF.Feet
 local Body = TIF.Body
 
+local RMATH, REASE, RBONE, RIK = rtxlib.math, rtxlib.ease, rtxlib.bone, rtxlib.ik
+local Clamp01, TurnMatrix, Damp = RMATH.Clamp01, RMATH.TurnMatrix, REASE.Damp
+local BoneId, BoneChildren, SolveIK = RBONE.Id, RBONE.Children, RIK.Solve
+
 local cvIK = CreateClientConVar("tif_foot_ik", "1", true, false, "Soldiers' feet stand on the real ground (slopes, steps, kerbs)", 0, 1)
 local cvRange = CreateClientConVar("tif_foot_ik_range", "1200", true, false, "No foot IK on soldiers further than this", 100, 6000)
 local cvMax = CreateClientConVar("tif_foot_ik_max", "8", true, false, "At most this many soldiers get foot IK per frame", 0, 64)
@@ -23,67 +27,31 @@ local function get_leg_rig(ent)
 	if rig ~= nil then return rig or nil end
 
 	rig = false
-	local pelvis = ent:LookupBone("ValveBiped.Bip01_Pelvis")
+	local pelvis = BoneId(ent, "ValveBiped.Bip01_Pelvis")
 
 	if pelvis then
-		rig = { pelvis = pelvis, sub = {}, sides = {} }
+		local lThigh = BoneId(ent, "ValveBiped.Bip01_L_Thigh")
+		local lCalf = BoneId(ent, "ValveBiped.Bip01_L_Calf")
+		local lFoot = BoneId(ent, "ValveBiped.Bip01_L_Foot")
+		local rThigh = BoneId(ent, "ValveBiped.Bip01_R_Thigh")
+		local rCalf = BoneId(ent, "ValveBiped.Bip01_R_Calf")
+		local rFoot = BoneId(ent, "ValveBiped.Bip01_R_Foot")
 
-		for _, sideName in ipairs({ "L", "R" }) do
-			local prefix = "ValveBiped.Bip01_" .. sideName .. "_"
-			local thigh = ent:LookupBone(prefix .. "Thigh")
-			local calf = ent:LookupBone(prefix .. "Calf")
-			local foot = ent:LookupBone(prefix .. "Foot")
-
-			if not (thigh and calf and foot) then
-				rig = false
-				break
+		if lThigh and lCalf and lFoot and rThigh and rCalf and rFoot then
+			local sub = { pelvis }
+			local children = BoneChildren(ent, pelvis)
+			for i = 1, #children do
+				sub[i + 1] = children[i]
 			end
 
-			rig.sides[#rig.sides + 1] = { u = thigh, f = calf, h = foot, gov = {} }
-		end
-
-		if rig then
-			for bone = 0, ent:GetBoneCount() - 1 do
-				local parent, depth, underPelvis = bone, 0, false
-				while parent and parent >= 0 and depth < 64 do
-					if parent == pelvis then
-						underPelvis = true
-						break
-					end
-
-					parent = ent:GetBoneParent(parent)
-					depth = depth + 1
-				end
-
-				if underPelvis then
-					rig.sub[#rig.sub + 1] = bone
-				end
-
-				for _, leg in ipairs(rig.sides) do
-					if bone ~= leg.u and bone ~= leg.f and bone ~= leg.h then
-						local cur, steps = ent:GetBoneParent(bone), 0
-						while cur and cur >= 0 and steps < 64 do
-							if cur == leg.h then
-								leg.gov[bone] = "h"
-								break
-							end
-
-							if cur == leg.f then
-								leg.gov[bone] = "f"
-								break
-							end
-
-							if cur == leg.u then
-								leg.gov[bone] = "u"
-								break
-							end
-
-							cur = ent:GetBoneParent(cur)
-							steps = steps + 1
-						end
-					end
-				end
-			end
+			rig = {
+				pelvis = pelvis,
+				sub = sub,
+				sides = {
+					{ u = lThigh, f = lCalf, h = lFoot },
+					{ u = rThigh, f = rCalf, h = rFoot },
+				},
+			}
 		end
 	end
 
@@ -109,37 +77,8 @@ local function sample_ground(ent, footPos, baseZ)
 	return math.Clamp(tr.HitPos.z - baseZ, -Feet.OFF_MAX, Feet.OFF_MAX)
 end
 
-local BONE_MAT = Matrix()
-local CopyBone = TIF.CopyBone or function(ent, bone)
-	return bone and ent:GetBoneMatrix(bone)
-end
-
-local function build_body_matrix(ent, rig, drop, leanAngle)
-	if leanAngle ~= 0 then
-		local pelvisMat = CopyBone(ent, rig.pelvis, BONE_MAT)
-		if not pelvisMat then return nil end
-
-		local axis = ent:GetForward()
-		local pivot = pelvisMat:GetTranslation() - Feet.UP * 30
-		local rad = math.rad(leanAngle)
-		local cosA, sinA = math.cos(rad), math.sin(rad)
-		local x, y, z = axis.x, axis.y, axis.z
-		local t = 1 - cosA
-		local rotMat = Matrix({
-			{ t * x * x + cosA, t * x * y - sinA * z, t * x * z + sinA * y, 0 },
-			{ t * x * y + sinA * z, t * y * y + cosA, t * y * z - sinA * x, 0 },
-			{ t * x * z - sinA * y, t * y * z + sinA * x, t * z * z + cosA, 0 },
-			{ 0, 0, 0, 1 } })
-		local toPivot, fromPivot = Matrix(), Matrix()
-		toPivot:SetTranslation(pivot + Feet.UP * drop)
-		fromPivot:SetTranslation(-pivot)
-		return toPivot * rotMat * fromPivot
-	end
-
-	local mat = Matrix()
-	mat:SetTranslation(Feet.UP * drop)
-	return mat
-end
+local BONE_MAT, FOOT_TARGET = Matrix(), Vector()
+local CopyBone = TIF.CopyBone or RBONE.Copy
 
 local function on_build_bones(ent)
 	local state = Body.State and Body.State(ent)
@@ -167,33 +106,54 @@ local function on_build_bones(ent)
 	end
 
 	if drop ~= 0 or leanWeight ~= 0 then
-		local bodyMat = build_body_matrix(ent, rig, drop, leanWeight)
-		if bodyMat then
+		local axis, cosA, sinA, pivot
+		local ok = true
+
+		if leanWeight ~= 0 then
+			local pelvisMat = CopyBone(ent, rig.pelvis, BONE_MAT)
+			if not pelvisMat then
+				ok = false
+			else
+				axis = ent:GetForward()
+				pivot = pelvisMat:GetTranslation() - Feet.UP * 30
+				local rad = math.rad(leanWeight)
+				cosA, sinA = math.cos(rad), math.sin(rad)
+			end
+		end
+
+		if ok then
 			local subBones = rig.sub
 			for i = 1, #subBones do
 				local bone = subBones[i]
 				local mat = CopyBone(ent, bone, BONE_MAT)
 
 				if mat then
-					ent:SetBoneMatrix(bone, bodyMat * mat)
+					if axis then
+						TurnMatrix(mat, axis, cosA, sinA, pivot)
+					end
+
+					if drop ~= 0 then
+						mat:SetField(3, 4, mat:GetField(3, 4) + drop)
+					end
+
+					ent:SetBoneMatrix(bone, mat)
 				end
 			end
 		end
 	end
 
 	if footWeight > 0.01 and state.footOff then
-		local solveTwoBone = TIF.GunHold and TIF.GunHold.SolveTwoBone
-		if solveTwoBone then
-			local sides = rig.sides
-			for i = 1, #sides do
-				local leg = sides[i]
-				local offset = state.footOff[i] * footWeight
+		local sides = rig.sides
+		for i = 1, #sides do
+			local leg = sides[i]
+			local offset = state.footOff[i] * footWeight
 
-				if math.abs(offset - drop) > 0.05 then
-					local footMat = CopyBone(ent, leg.h, BONE_MAT)
-					if footMat then
-						solveTwoBone(ent, leg, footMat:GetTranslation() + Feet.UP * (offset - drop))
-					end
+			if math.abs(offset - drop) > 0.05 then
+				local footMat = CopyBone(ent, leg.h, BONE_MAT)
+				if footMat then
+					local fp = footMat:GetTranslation()
+					FOOT_TARGET.x, FOOT_TARGET.y, FOOT_TARGET.z = fp.x, fp.y, fp.z + (offset - drop)
+					SolveIK(ent, leg.u, leg.f, leg.h, FOOT_TARGET)
 				end
 			end
 		end
@@ -220,7 +180,7 @@ function Feet.Prepare(ent, state, now, dt)
 	local range = cvRange:GetFloat()
 	local near = ent:GetPos():DistToSqr(EyePos()) < range * range
 	local allowed = near and not state.vbProne and is_action_allowed(state.actName) and frameUsed < cvMax:GetInt()
-	local wantFoot = (allowed and cvIK:GetBool()) and math.Clamp(1 - (speed - Feet.SPEED_FULL) / (Feet.SPEED_OFF - Feet.SPEED_FULL), 0, 1) or 0
+	local wantFoot = (allowed and cvIK:GetBool()) and Clamp01(1 - (speed - Feet.SPEED_FULL) / (Feet.SPEED_OFF - Feet.SPEED_FULL)) or 0
 	state.footW = math.Approach(state.footW or 0, wantFoot, dt * 6)
 	local yaw = ent:GetAngles().y
 	local yawRate = state.leanYaw and math.AngleDifference(yaw, state.leanYaw) / math.max(dt, 0.001) or 0
@@ -231,7 +191,7 @@ function Feet.Prepare(ent, state, now, dt)
 		targetLean = math.Clamp(-yawRate * speed * Feet.LEAN_K / 100, -Feet.LEAN_MAX, Feet.LEAN_MAX)
 	end
 
-	state.leanW = Lerp(math.min(1, dt * 5), state.leanW or 0, targetLean)
+	state.leanW = Damp(state.leanW or 0, targetLean, 5, dt)
 	state.feetOn = state.footW > 0.01 or math.abs(state.leanW) >= 0.05
 	if not state.feetOn then return end
 
@@ -258,9 +218,8 @@ function Feet.Prepare(ent, state, now, dt)
 		end
 
 		if state.footTgt then
-			local blend = math.min(1, dt * 12)
-			state.footOff[1] = Lerp(blend, state.footOff[1], state.footTgt[1])
-			state.footOff[2] = Lerp(blend, state.footOff[2], state.footTgt[2])
+			state.footOff[1] = Damp(state.footOff[1], state.footTgt[1], 12, dt)
+			state.footOff[2] = Damp(state.footOff[2], state.footTgt[2], 12, dt)
 		end
 	end
 end

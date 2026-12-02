@@ -184,6 +184,10 @@ local function prune(list)
 end
 
 local function plan(sq, now)
+	if TIF.GOAP and TIF.GOAP.SquadEnabled() then
+		return TIF.GOAP.PlanSquad(sq, now)
+	end
+
 	if sq.withdrawHoldUntil and now > sq.withdrawHoldUntil then
 		local prev = sq.preWithdrawOrder
 		sq.withdrawHoldUntil, sq.preWithdrawOrder = nil, nil

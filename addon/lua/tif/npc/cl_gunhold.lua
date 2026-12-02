@@ -14,27 +14,16 @@ local B = {
 	lup = "ValveBiped.Bip01_L_UpperArm", lfore = "ValveBiped.Bip01_L_Forearm", lhand = "ValveBiped.Bip01_L_Hand",
 }
 
-local CopyBone = TIF.CopyBone or function(ent, bone)
-	return bone and ent:GetBoneMatrix(bone)
-end
+local RMATH, RQUAT, RBONE, RIK = rtxlib.math, rtxlib.quat, rtxlib.bone, rtxlib.ik
+local Clamp01, BlendMatrix = RMATH.Clamp01, RMATH.BlendMatrix
+local QuatFromTo, QuatToMatrix = RQUAT.FromTo, RQUAT.ToMatrix
+local BoneId, SolveIK = RBONE.Id, RIK.Solve
+
+local CopyBone = TIF.CopyBone or RBONE.Copy
 
 local BONE_TMP = Matrix()
-local boneCache = {}
 local function bpos(ent, name)
-	local mdl = ent:GetModel()
-	local c = boneCache[mdl]
-
-	if not c then
-		c = {}
-		boneCache[mdl] = c
-	end
-
-	local i = c[name]
-	if i == nil then
-		i = ent:LookupBone(name) or false
-		c[name] = i
-	end
-
+	local i = BoneId(ent, name)
 	local m = i and CopyBone(ent, i, BONE_TMP)
 	return m and m:GetTranslation() or nil
 end
@@ -158,31 +147,8 @@ end
 M.ClipIK = clip_ik
 
 local function rot_between(a, b)
-	local v = a:Cross(b)
-	local c = a:Dot(b)
-
-	if c < -0.9999 then
-		local axis = math.abs(a.x) < 0.9 and Vector(1, 0, 0) or Vector(0, 1, 0)
-		axis = a:Cross(axis)
-		axis:Normalize()
-		local x, y, z = axis.x, axis.y, axis.z
-		return Matrix({ { 2 * x * x - 1, 2 * x * y, 2 * x * z, 0 }, { 2 * y * x, 2 * y * y - 1, 2 * y * z, 0 },
-			{ 2 * z * x, 2 * z * y, 2 * z * z - 1, 0 }, { 0, 0, 0, 1 } })
-	end
-
-	local k = 1 / (1 + c)
-	local x, y, z = v.x, v.y, v.z
-	return Matrix({
-		{ x * x * k + c, x * y * k - z, x * z * k + y, 0 },
-		{ y * x * k + z, y * y * k + c, y * z * k - x, 0 },
-		{ z * x * k - y, z * y * k + x, z * z * k + c, 0 },
-		{ 0, 0, 0, 1 } })
-end
-
-local function tr(v)
-	local m = Matrix()
-	m:SetTranslation(v)
-	return m
+	local x, y, z, w = QuatFromTo(a.x, a.y, a.z, b.x, b.y, b.z)
+	return QuatToMatrix(Matrix(), x, y, z, w)
 end
 
 local armOf = { L = {}, R = {} }
@@ -193,92 +159,20 @@ local function arm(ent, side)
 	if a ~= nil then return a or nil end
 
 	local pre = "ValveBiped.Bip01_" .. side .. "_"
-	local u, f, h = ent:LookupBone(pre .. "UpperArm"), ent:LookupBone(pre .. "Forearm"), ent:LookupBone(pre .. "Hand")
-	a = false
-
-	if u and f and h then
-		a = { u = u, f = f, h = h, gov = {} }
-
-		for b = 0, ent:GetBoneCount() - 1 do
-			if b ~= u and b ~= f and b ~= h then
-				local p, guard = ent:GetBoneParent(b), 0
-				while p and p >= 0 and guard < 64 do
-					if p == h then
-						a.gov[b] = "h"
-						break
-					end
-
-					if p == f then
-						a.gov[b] = "f"
-						break
-					end
-
-					if p == u then
-						a.gov[b] = "u"
-						break
-					end
-
-					p = ent:GetBoneParent(p)
-					guard = guard + 1
-				end
-			end
-		end
-	end
-
+	local u, f, h = BoneId(ent, pre .. "UpperArm"), BoneId(ent, pre .. "Forearm"), BoneId(ent, pre .. "Hand")
+	a = (u and f and h) and { u = u, f = f, h = h } or false
 	armOf[side][model] = a
 	return a or nil
 end
 
-local M_U, M_F, M_H, M_G = Matrix(), Matrix(), Matrix(), Matrix()
-local DELTA_BUF = {}
-
 local function solve_arm(e, a, T, handRot)
-	local mU = CopyBone(e, a.u, M_U)
-	local mF = CopyBone(e, a.f, M_F)
-	local mH = CopyBone(e, a.h, M_H)
-	if not (mU and mF and mH) then return false end
-
-	local A, Bp, C = mU:GetTranslation(), mF:GetTranslation(), mH:GetTranslation()
-	local lenA, lenB = A:Distance(Bp), Bp:Distance(C)
-	local AT = T - A
-	local dist = math.Clamp(AT:Length(), 0.5, lenA + lenB - 0.05)
-	local dir = AT:GetNormalized()
-	local along = (lenA * lenA - lenB * lenB + dist * dist) / (2 * dist)
-	local h = math.sqrt(math.max(lenA * lenA - along * along, 0))
-	local pole = Bp - A
-	pole = pole - dir * pole:Dot(dir)
-
-	if pole:LengthSqr() < 0.0001 then
-		pole = -mU:GetRight()
-	end
-
-	pole:Normalize()
-	local B2 = A + dir * along + pole * h
-	local T2 = A + dir * dist
-	local R1 = rot_between((Bp - A):GetNormalized(), (B2 - A):GetNormalized())
-	local newU = tr(A) * R1 * tr(-A) * mU
-	local f1 = R1 * (C - Bp)
-	local R2 = rot_between(f1:GetNormalized(), (T2 - B2):GetNormalized())
-	local newF = tr(B2) * R2 * R1 * tr(-Bp) * mF
-	local newH = Matrix(handRot or mH)
-	newH:SetTranslation(T2)
-	DELTA_BUF.u, DELTA_BUF.f, DELTA_BUF.h = newU * mU:GetInverseTR(), newF * mF:GetInverseTR(), newH * mH:GetInverseTR()
-
-	for b, which in pairs(a.gov) do
-		local m = CopyBone(e, b, M_G)
-		if m then
-			e:SetBoneMatrix(b, DELTA_BUF[which] * m)
-		end
-	end
-
-	e:SetBoneMatrix(a.u, newU)
-	e:SetBoneMatrix(a.f, newF)
-	e:SetBoneMatrix(a.h, newH)
-	return true
+	return SolveIK(e, a.u, a.f, a.h, T, nil, nil, handRot)
 end
 
-local function rot_of(ang)
-	local m = Matrix()
+local ROT_SCRATCH, HAND_ROT_MAT = Matrix(), Matrix()
+local function rot_of(ang, out)
+	local m = out or Matrix()
+	m:Identity()
 	m:SetAngles(ang)
 	return m
 end
@@ -299,7 +193,7 @@ local function finger_bones(e)
 	list = {}
 
 	for _, n in ipairs(FINGERS) do
-		local b = e:LookupBone(n)
+		local b = BoneId(e, n)
 		local p = b and e:GetBoneParent(b)
 
 		if b and p and p >= 0 then
@@ -381,10 +275,10 @@ local function ik_solve(e)
 
 		if mH then
 			local C = mH:GetTranslation()
-			local w = wR0 * math.Clamp(1 - (C:Distance(pos) - R_NEAR) / (R_FAR - R_NEAR), 0, 1)
+			local w = wR0 * Clamp01(1 - (C:Distance(pos) - R_NEAR) / (R_FAR - R_NEAR))
 
 			if w > 0.01 then
-				solve_arm(e, a, LerpVector(w, C, pos), rot_of(LerpAngle(w, mH:GetAngles(), ang)))
+				solve_arm(e, a, LerpVector(w, C, pos), BlendMatrix(mH, rot_of(ang, ROT_SCRATCH), w, HAND_ROT_MAT))
 			end
 		end
 	end
@@ -406,7 +300,7 @@ local function ik_solve(e)
 
 	local target = LocalToWorld(tgt, angle_zero, pos, ang)
 	local C = mH:GetTranslation()
-	local w = wL0 * math.Clamp(1 - (C:Distance(target) - IK_NEAR) / (IK_FAR - IK_NEAR), 0, 1)
+	local w = wL0 * Clamp01(1 - (C:Distance(target) - IK_NEAR) / (IK_FAR - IK_NEAR))
 	if w < 0.01 then return end
 
 	local handRot
@@ -416,15 +310,15 @@ local function ik_solve(e)
 		X = X - U * X:Dot(U)
 		X:Normalize()
 		local Y = U:Cross(X)
-		local hm = Matrix()
-		hm:SetForward(X)
-		hm:SetRight(-Y)
-		hm:SetUp(U)
-		handRot = rot_of(LerpAngle(w, mH:GetAngles(), hm:GetAngles()))
+		ROT_SCRATCH:Identity()
+		ROT_SCRATCH:SetForward(X)
+		ROT_SCRATCH:SetRight(-Y)
+		ROT_SCRATCH:SetUp(U)
+		handRot = BlendMatrix(mH, ROT_SCRATCH, w, HAND_ROT_MAT)
 	elseif st.wkind ~= "rpg" then
-		local full = rot_of(ang) * TURN_LH
+		local full = rot_of(ang, ROT_SCRATCH) * TURN_LH
 		full:SetTranslation(vector_origin)
-		handRot = rot_of(LerpAngle(w, mH:GetAngles(), full:GetAngles()))
+		handRot = BlendMatrix(mH, full, w, HAND_ROT_MAT)
 	end
 
 	solve_arm(e, a, LerpVector(w, C, target), handRot)

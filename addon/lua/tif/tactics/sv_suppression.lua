@@ -100,13 +100,7 @@ hook.Add("EntityFireBullets", "tif_suppression", function(shooter, data)
 	Prof.Begin("suppression")
 	local src = data.Src or shooter:GetPos()
 	local rawDir = data.Dir
-	local dirX, dirY, dirZ = rawDir.x, rawDir.y, rawDir.z
-	local dirLen = math.sqrt(dirX * dirX + dirY * dirY + dirZ * dirZ)
-
-	if dirLen > 1e-6 then
-		local invLen = 1 / dirLen
-		dirX, dirY, dirZ = dirX * invLen, dirY * invLen, dirZ * invLen
-	end
+	local dirX, dirY, dirZ = rtxlib.math.Unit(rawDir.x, rawDir.y, rawDir.z)
 
 	local srcX, srcY, srcZ = src.x, src.y, src.z
 	local maxDist = math.min(data.Distance or MAX_RANGE, MAX_RANGE)

@@ -326,7 +326,8 @@ hook.Add("Think", "tif_foley_civ", function()
 
 			local near = ent:GetPos():DistToSqr(mp) < C.RANGE * C.RANGE
 			local seq = ent:GetSequence()
-			local c = seq and seq >= 0 and clip_of_seq(ent:GetSequenceName(seq))
+			local seqName = seq and seq >= 0 and (rtxlib and rtxlib.anim and rtxlib.anim.SequenceName(ent, seq) or ent:GetSequenceName(seq))
+			local c = seqName and clip_of_seq(seqName)
 
 			if c then
 				st.speed2d = ent:GetVelocity():Length2D()

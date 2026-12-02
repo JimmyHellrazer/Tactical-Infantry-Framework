@@ -12,6 +12,20 @@ ENT.TIFFaction = nil
 local STAND_MAX = Vector(13, 13, 72)
 local CROUCH_MAX = Vector(13, 13, 46)
 local HULL_MIN = Vector(-13, -13, 0)
+local RBONE = rawget(_G, "rtxlib") and rtxlib.bone
+local RANIM = rawget(_G, "rtxlib") and rtxlib.anim
+local BoneId = RBONE and type(RBONE.Id) == "function" and RBONE.Id or nil
+local SequenceId = RANIM and type(RANIM.SequenceId) == "function" and RANIM.SequenceId or nil
+
+local function seq_of(ent, name)
+	if SequenceId then return SequenceId(ent, name) or -1 end
+	return ent:LookupSequence(name) or -1
+end
+
+local function bone_of(ent, name)
+	if BoneId then return BoneId(ent, name) end
+	return ent:LookupBone(name)
+end
 
 function ENT:SetupDataTables()
 	self:NetworkVar("String", 0, "TIFFaction")
@@ -51,9 +65,27 @@ local function model_info(model)
 	local info = modelInfo[model]
 	if info then return info end
 
-	local e = ents.Create("prop_dynamic")
 	info = { skins = 1, groups = {} }
 
+	local rtx = rawget(_G, "rtxlib")
+	local readMdl = istable(rtx) and istable(rtx.mdl) and rtx.mdl.Read
+	local mdl = type(readMdl) == "function" and readMdl(model) or nil
+
+	if istable(mdl) and istable(mdl.bodygroups) and isnumber(mdl.bodygroups.count) then
+		info.skins = math.max(1, mdl.skins or 1)
+
+		for i = 0, mdl.bodygroups.count - 1 do
+			local bg = mdl.bodygroups[i]
+			if bg then
+				info.groups[#info.groups + 1] = { name = bg.name, num = bg.num, blank = bg.blank }
+			end
+		end
+
+		modelInfo[model] = info
+		return info
+	end
+
+	local e = ents.Create("prop_dynamic")
 	if IsValid(e) then
 		e:SetModel(model)
 		info.skins = math.max(1, e:SkinCount())
@@ -84,7 +116,7 @@ local function random_look(model, fac)
 	end
 
 	local allowed = istable(fac and fac.bodygroups) and fac.bodygroups or {}
-	local noBlank = fac and fac.noBlank
+	local noBlank = (fac and fac.noBlank) or (TIF.NoBlankBodygroups and TIF.NoBlankBodygroups())
 	local digits, byName = {}, {}
 
 	for i, g in ipairs(info.groups) do
@@ -103,6 +135,14 @@ local function random_look(model, fac)
 				end
 			end
 
+			if #fit == 0 then
+				for _, x in ipairs(ok) do
+					if isnumber(x) and x >= 0 and x < g.num then
+						fit[#fit + 1] = x
+					end
+				end
+			end
+
 			v = #fit > 0 and pick(model .. "#" .. name, fit) or 0
 		elseif g.num > 1 and name ~= "body" then
 			local fit = {}
@@ -113,6 +153,13 @@ local function random_look(model, fac)
 			end
 
 			v = #fit > 0 and pick(model .. "#" .. name, fit) or 0
+		elseif noBlank and g.blank and g.blank[0] then
+			for x = 1, g.num - 1 do
+				if not g.blank[x] then
+					v = x
+					break
+				end
+			end
 		end
 
 		digits[i] = v
@@ -234,7 +281,7 @@ function ENT:Initialize()
 	loco:SetMaxYawRate(self.tifArch.turnRate)
 
 	local idleClip = TIF.GTG.Clip("idle", hostId)
-	local idle = self:LookupSequence(idleClip and idleClip.seq or "") or 0
+	local idle = seq_of(self, idleClip and idleClip.seq or "")
 
 	if idle < 0 then
 		idle = 0
@@ -316,7 +363,7 @@ end)
 function ENT:TIFPickMainSequences(host)
 	local function seq(name)
 		local c = TIF.GTG.Clip(name, host)
-		return c and self:LookupSequence(c.seq) or -1
+		return c and seq_of(self, c.seq) or -1
 	end
 
 	self.tifMainSeq = {
@@ -386,8 +433,8 @@ function ENT:BodyUpdate()
 	local ac = a and a.clip
 
 	if ac and ac.seq then
-		local seq = self:LookupSequence(ac.seq)
-		if seq and seq >= 0 then
+		local seq = seq_of(self, ac.seq)
+		if seq >= 0 then
 			if self:GetSequence() ~= seq then
 				self:ResetSequence(seq)
 			end
@@ -619,7 +666,7 @@ function ENT:OnKilled(dmg)
 	local hit = { pos = dmg:GetDamagePosition(), force = dmg:GetDamageForce() }
 
 	local act = self.tifNoDeathClip and self.tifAct
-	local seq = act and act.clip and act.clip.seq and self:LookupSequence(act.clip.seq)
+	local seq = act and act.clip and act.clip.seq and seq_of(self, act.clip.seq)
 
 	if seq and seq >= 0 and TIF.HitsMW and TIF.HitsMW.DyingThink then
 		local now = CurTime()
@@ -782,8 +829,8 @@ function ENT:TIFMakeCorpse(hit, boneVel)
 
 	local act = not boneVel and self.tifAct
 	if act and act.clip and act.clip.seq then
-		local seq = self:LookupSequence(act.clip.seq)
-		if seq and seq >= 0 then
+		local seq = seq_of(self, act.clip.seq)
+		if seq >= 0 then
 			self:ResetSequence(seq)
 			self:SetCycle(math.Clamp((CurTime() - (act.t0 or CurTime())) / math.max(0.05, act.dur or 1), 0, 1))
 			self:SetPlaybackRate(0)
@@ -815,7 +862,7 @@ function ENT:TIFMakeCorpse(hit, boneVel)
 		local phys = rag:GetPhysicsObjectNum(i)
 		local rb = rag:TranslatePhysBoneToBone(i)
 
-		local hb = byName and self:LookupBone(rag:GetBoneName(rb) or "") or (not byName and rb) or nil
+		local hb = byName and bone_of(self, rag:GetBoneName(rb) or "") or (not byName and rb) or nil
 		local m = hb and TIF.CopyBone(self, hb, BONE_M)
 
 		if IsValid(phys) and m then
@@ -898,7 +945,7 @@ function ENT:TIFDropWeapon(which)
 
 	if not model or model == "" then return end
 
-	local hand = self:LookupBone("PH_R_Hand") or self:LookupBone("ValveBiped.Bip01_R_Hand")
+	local hand = bone_of(self, "PH_R_Hand") or bone_of(self, "ValveBiped.Bip01_R_Hand")
 	local m = hand and TIF.CopyBone(self, hand, BONE_M)
 	local prop = ents.Create("prop_physics")
 	if not IsValid(prop) then return end

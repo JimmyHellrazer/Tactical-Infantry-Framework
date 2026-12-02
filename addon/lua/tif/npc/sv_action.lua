@@ -144,9 +144,7 @@ function Action.Done(npc, now)
 	return not act or (not act.loop and now - act.t0 >= act.dur)
 end
 
-local function smoothstep(t)
-	return t * t * (3 - 2 * t)
-end
+local smoothstep = rtxlib.math.Smoothstep
 
 local HULL_MIN = Vector(-12, -12, 0)
 local HULL_MAX = Vector(12, 12, 40)

@@ -8,15 +8,18 @@ TIFG.Data = TIFG.Data or { U = 39.3701, heels = {}, guns = { hands = {}, weapons
 
 local math_floor, math_sqrt, math_min, math_max = math.floor, math.sqrt, math.min, math.max
 local string_lower = string.lower
+local RMATH = rtxlib and rtxlib.math
+local RQUAT = rtxlib and rtxlib.quat
+local RBONE = rtxlib and rtxlib.bone
 
-function TIFG.Smooth(x)
+TIFG.Smooth = RMATH and RMATH.Smoothstep01 or function(x)
 	if x <= 0 then return 0 end
 	if x >= 1 then return 1 end
 
 	return x * x * (3 - 2 * x)
 end
 
-function TIFG.QuatFromRows(m00, m01, m02, m10, m11, m12, m20, m21, m22)
+TIFG.QuatFromRows = RQUAT and RQUAT.FromBasis or function(m00, m01, m02, m10, m11, m12, m20, m21, m22)
 	local tr = m00 + m11 + m22
 	if tr > 0 then
 		local s = math_sqrt(tr + 1) * 2
@@ -90,30 +93,8 @@ end
 local MUZZLES = { "Gun_Muzzle", "muzzle", "muzzle_flash" }
 local HANDS = { "PH_R_Hand", "ValveBiped.Bip01_R_Hand" }
 
-local bone_ids = {}
-function TIFG.BoneOf(ent, name, model)
-	model = model or ent:GetModel() or ""
-	local ids = bone_ids[model]
-
-	if not ids then
-		ids = {}
-		bone_ids[model] = ids
-	end
-
-	local b = ids[name]
-	if b == nil then
-		b = ent:LookupBone(name)
-
-		if not b then
-			if ent:GetBoneCount() <= 0 then return nil end
-
-			b = false
-		end
-
-		ids[name] = b
-	end
-
-	return b or nil
+function TIFG.BoneOf(ent, name)
+	return RBONE.Id(ent, name)
 end
 
 function TIFG.HandData(w)

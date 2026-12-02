@@ -1,7 +1,9 @@
 local PMS = TIFG.PMS
 
-local string_lower, string_match, bit_band = string.lower, string.match, bit.band
-local math_sqrt, math_abs = math.sqrt, math.abs
+local string_lower, bit_band = string.lower, bit.band
+local math_sqrt = math.sqrt
+local RMATH, RQUAT, RMDL = rtxlib.math, rtxlib.quat, rtxlib.mdl
+local Unit, QuatFromTo, QuatToRotation = RMATH.Unit, RQUAT.FromTo, RQUAT.ToRotation
 
 local M = {}
 PMS.Math = M
@@ -39,31 +41,17 @@ function M.len(a)
 end
 
 function M.unit(a)
-	local l = M.len(a)
-	if l < 1e-6 then return nil end
+	local ux, uy, uz, len = Unit(a[1], a[2], a[3])
+	if len == 0 then return nil end
 
-	return { a[1] / l, a[2] / l, a[3] / l }
+	return { ux, uy, uz }
 end
 
 M.IDENTITY = { 1, 0, 0, 0, 1, 0, 0, 0, 1 }
 
 function M.swing(a, b)
-	local v, c = M.cross(a, b), M.dot(a, b)
-	if c > 0.999999 then return M.IDENTITY end
-
-	if c < -0.999999 then
-		local p = M.unit(M.cross(a, math_abs(a[1]) < 0.9 and { 1, 0, 0 } or { 0, 1, 0 }))
-		local x, y, z = p[1], p[2], p[3]
-		return { 2 * x * x - 1, 2 * x * y, 2 * x * z, 2 * x * y, 2 * y * y - 1, 2 * y * z, 2 * x * z, 2 * y * z, 2 * z * z - 1 }
-	end
-
-	local k = 1 / (1 + c)
-	local x, y, z = v[1], v[2], v[3]
-	return {
-		1 - (y * y + z * z) * k, -z + x * y * k, y + x * z * k,
-		z + x * y * k, 1 - (x * x + z * z) * k, -x + y * z * k,
-		-y + x * z * k, x + y * z * k, 1 - (x * x + y * y) * k,
-	}
+	local qx, qy, qz, qw = QuatFromTo(a[1], a[2], a[3], b[1], b[2], b[3])
+	return { QuatToRotation(qx, qy, qz, qw) }
 end
 
 function M.frame(a, b)
@@ -75,11 +63,7 @@ function M.frame(a, b)
 	return { a[1], n[1], c[1], a[2], n[2], c[2], a[3], n[3], c[3] }
 end
 
-local HDR_NUMBONES = 156
-local BONE_SIZE, BONE_POSETOBONE, BONE_FLAGS, BONE_PROCTYPE, BONE_PROCINDEX = 216, 96, 160, 164, 168
-local TRIGGER_SIZE = 48
-local HDR_NUMHITBOXSETS, HITBOX_SIZE = 172, 68
-local MAX_BONES, MAX_TRIGGERS, MAX_HITBOXES = 256, 32, 256
+local MAX_BONES = 256
 local VERTEX_MASK = 0x0003FC00
 
 PMS.PROC_QUAT, PMS.PROC_JIGGLE = 2, 5
@@ -96,65 +80,6 @@ PMS.Required = {
 }
 local UP_BONES = { "valvebiped.bip01_head1", "valvebiped.bip01_neck1", "valvebiped.bip01_spine4", "valvebiped.bip01_spine2",
 	"valvebiped.bip01_spine1", "valvebiped.bip01_spine" }
-
-local function read_name(f, at)
-	f:Seek(at)
-	return string_lower(string_match(f:Read(64) or "", "^[^%z]*"))
-end
-
-local function read_floats(f, at, n, out)
-	f:Seek(at)
-
-	for k = 1, n do
-		out[k] = f:ReadFloat()
-	end
-
-	return out
-end
-
-local function read_quat_rule(f, at, size)
-	f:Seek(at)
-	local control, count, index = f:ReadLong(), f:ReadLong(), f:ReadLong()
-
-	if count < 1 or count > MAX_TRIGGERS or at + index < 0 or at + index + count * TRIGGER_SIZE > size then
-		return nil
-	end
-
-	local triggers = {}
-	for k = 1, count do
-		local v = read_floats(f, at + index + (k - 1) * TRIGGER_SIZE, 12, {})
-		triggers[k] = { tol = v[1], trigger = { v[2], v[3], v[4], v[5] }, pos = { v[6], v[7], v[8] }, quat = { v[9], v[10], v[11], v[12] } }
-	end
-
-	return { control = control, triggers = triggers }
-end
-
-local function read_hitboxes(f, size, n)
-	f:Seek(HDR_NUMHITBOXSETS)
-	local sets, at = f:ReadLong(), f:ReadLong()
-	if sets < 1 or at < 0 or at + 12 > size then return {} end
-
-	f:Seek(at + 4)
-	local count, index = f:ReadLong(), f:ReadLong()
-
-	if count < 0 or count > MAX_HITBOXES or at + index < 0 or at + index + count * HITBOX_SIZE > size then
-		return {}
-	end
-
-	local out, v = {}, {}
-	for h = 0, count - 1 do
-		local o = at + index + h * HITBOX_SIZE
-		f:Seek(o)
-		local bone, group = f:ReadLong(), f:ReadLong()
-		read_floats(f, o + 8, 6, v)
-
-		if bone >= 0 and bone < n then
-			out[#out + 1] = { bone = bone, group = group, index = h, min = { v[1], v[2], v[3] }, max = { v[4], v[5], v[6] } }
-		end
-	end
-
-	return out
-end
 
 local BONE_GROUP = {
 	["valvebiped.bip01_head1"] = HITGROUP_HEAD,
@@ -188,39 +113,30 @@ local function infer_groups(sk)
 	end
 end
 
-local function read_bones(f, size)
-	if size < HDR_NUMBONES + 8 or f:Read(4) ~= "IDST" then return nil end
+local function build_skeleton(model)
+	local bones = model.bones
+	local n = bones and bones.count or 0
+	if n < 1 or n > MAX_BONES then return nil end
 
-	f:Seek(HDR_NUMBONES)
-	local n, base = f:ReadLong(), f:ReadLong()
-
-	if n < 1 or n > MAX_BONES or base < 0 or base + n * BONE_SIZE > size then
-		return nil
-	end
-
-	local sk = { n = n, name = {}, index = {}, parent = {}, R = {}, t = {}, weighted = {}, proc = {}, rule = {} }
-	local p = {}
+	local sk = { n = n, name = {}, index = {}, parent = {}, R = {}, t = {}, weighted = {}, proc = {}, rule = {}, hitboxes = {} }
 
 	for i = 0, n - 1 do
-		local o = base + i * BONE_SIZE
-		f:Seek(o)
-		local name_at, parent = f:ReadLong(), f:ReadLong()
-		read_floats(f, o + BONE_POSETOBONE, 12, p)
-		f:Seek(o + BONE_FLAGS)
-		local flags, proctype, procindex = f:ReadLong(), f:ReadLong(), f:ReadLong()
-		local name = read_name(f, o + name_at)
+		local b = bones[i]
+		local parent = b.parent
 		if parent < -1 or parent >= i then return nil end
 
+		local p = b.poseToBone
 		local R = { p[1], p[5], p[9], p[2], p[6], p[10], p[3], p[7], p[11] }
 		sk.R[i] = R
 		sk.t[i] = { -(R[1] * p[4] + R[2] * p[8] + R[3] * p[12]), -(R[4] * p[4] + R[5] * p[8] + R[6] * p[12]),
 			-(R[7] * p[4] + R[8] * p[8] + R[9] * p[12]) }
+		local name = string_lower(b.name)
 		sk.name[i], sk.parent[i] = name, parent
-		sk.weighted[i] = bit_band(flags, VERTEX_MASK) ~= 0
-		sk.proc[i] = procindex ~= 0 and proctype or 0
+		sk.weighted[i] = bit_band(b.flags, VERTEX_MASK) ~= 0
+		sk.proc[i] = b.procindex ~= 0 and b.proctype or 0
 
 		if sk.proc[i] == PMS.PROC_QUAT then
-			sk.rule[i] = read_quat_rule(f, o + procindex, size)
+			sk.rule[i] = b.quatRule
 		end
 
 		if not sk.index[name] then
@@ -228,7 +144,10 @@ local function read_bones(f, size)
 		end
 	end
 
-	sk.hitboxes = read_hitboxes(f, size, n)
+	for i, h in ipairs(model.hitboxes or {}) do
+		sk.hitboxes[i] = { bone = h.bone, group = h.group, index = h.index, min = h.min, max = h.max }
+	end
+
 	infer_groups(sk)
 	return sk
 end
@@ -262,12 +181,11 @@ local function to_entity_space(sk)
 end
 
 function PMS.ParseSkeleton(path)
-	local f = file.Open(path, "rb", "GAME")
-	if not f then return nil end
+	local model = RMDL.Read(path)
+	if not model then return nil end
 
-	local ok, sk = pcall(read_bones, f, f:Size())
-	f:Close()
-	if not ok or not sk then return nil end
+	local sk = build_skeleton(model)
+	if not sk then return nil end
 
 	for _, name in ipairs(PMS.Required) do
 		if not sk.index[name] then return nil end
@@ -286,6 +204,10 @@ function PMS.Skeleton(model)
 	local sk = PMS.Skeletons[model]
 
 	if sk == nil or (sk == false and CurTime() >= (PMS.SkeletonRetry[model] or 0)) then
+		if sk == false then
+			RMDL.Clear(model)
+		end
+
 		sk = PMS.ParseSkeleton(model) or false
 		PMS.Skeletons[model] = sk
 

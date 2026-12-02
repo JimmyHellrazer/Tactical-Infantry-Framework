@@ -20,6 +20,16 @@ function EyePos() return Vector(0, 0, 0) end
 function IsValid(x) return x ~= nil end
 local cvOn = true
 function GetConVar() return { GetBool = function() return cvOn end } end
+function Matrix()
+	local m = {}
+	function m:Set(o) self.src = o end
+	function m:GetTranslation() return self.src:GetTranslation() end
+	function m:GetAngles() return self.src:GetAngles() end
+	return m
+end
+function FindMetaTable() return { GetBoneMatrix = function(s, i) return s:GetBoneMatrix(i) end, SetBoneMatrix = function() end, LookupBone = function(s, n) return s:LookupBone(n) end } end
+rtxlib = { bone = {} }
+assert(loadfile(ROOT .. "tif/vendor/rtxlib/bone.lua"))()
 TIF = {}
 assert(loadfile(ROOT .. "tif/npc/cl_eyes.lua"))()
 local E = TIF.Eyes
@@ -29,7 +39,7 @@ local f = { GetModel = function() return "m.mdl" end, LookupAttachment = functio
 	SetEyeTarget = function(self, t) target = t end }
 local hm = { GetTranslation = function() return Vector(100, 0, 60) end, GetAngles = function() return fwdA end }
 local look = vector_origin
-local ent = { GetPos = function() return Vector(100, 0, 0) end, LookupBone = function() return 6 end,
+local ent = { GetModel = function() return "s.mdl" end, GetPos = function() return Vector(100, 0, 0) end, LookupBone = function() return 6 end,
 	GetBoneMatrix = function() return hm end, GetNW2Vector = function() return look end }
 local st = { follower = f }
 E.Update(ent, st)

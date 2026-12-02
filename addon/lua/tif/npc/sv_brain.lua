@@ -168,6 +168,39 @@ local function low_ready(npc, now, coverFire)
 	end
 end
 
+local RETREAT_ANGLES = { 0, 35, -35, 70, -70, 105, -105 }
+local function retreat_point(npc, threatPos, dist)
+	local pos = npc:GetPos()
+	local away = pos - threatPos
+	away.z = 0
+	local curDist = away:Length()
+	local baseYaw = curDist > 1 and math.deg(math.atan2(away.y, away.x)) or (npc:GetAngles().y + 180)
+	local best, bestScore
+
+	for _, step in ipairs({ dist, dist * 0.6 }) do
+		for i = 1, #RETREAT_ANGLES do
+			local ang = math.rad(baseYaw + RETREAT_ANGLES[i])
+			local raw = Vector(pos.x + math.cos(ang) * step, pos.y + math.sin(ang) * step, pos.z)
+			local cand = Move.Snap(raw)
+
+			if cand and cand:DistToSqr(pos) > 90 * 90 then
+				local gain = cand:Distance(threatPos) - curDist
+				if gain > 30 then
+					local tr = util.TraceLine({ start = pos + UP40, endpos = cand + UP40, mask = MASK_SOLID_BRUSHONLY })
+					local score = gain - (tr.Hit and 180 or 0) - math.abs(RETREAT_ANGLES[i]) * 0.8
+					if not bestScore or score > bestScore then
+						best, bestScore = cand, score
+					end
+				end
+			end
+		end
+
+		if best then return best end
+	end
+
+	return nil
+end
+
 local function sidestep_point(npc, threatPos, avoid)
 	local pos = npc:GetPos()
 	local to = threatPos - pos
@@ -190,7 +223,9 @@ local function update_awareness(npc, c, now)
 		local fix = math.max(c.seenAt, c.heardAt)
 		if c.visible then
 			if st ~= AW.ENGAGED then
-				npc.tifReactUntil = now + math.Rand(arch.reaction[1], arch.reaction[2]) * TIF.ReactionScale()
+				-- Already hit or fired on: the threat was announced by the bullet, so react much faster.
+				local urgent = now - (npc.tifHurtAt or -99) < 1 or (npc.tifSupp or 0) > 0.3
+				npc.tifReactUntil = now + math.Rand(arch.reaction[1], arch.reaction[2]) * (urgent and 0.35 or 1) * TIF.ReactionScale()
 				npc.tifEngagedAt = now
 				TIF.Say(npc, TIF.Chatter and TIF.Chatter.ContactEvent(c.ent) or "contact", 0.9)
 				Per.Share(npc, c)
@@ -562,12 +597,30 @@ local function engage(npc, c, now)
 
 			Move.SetGoal(npc, B.LineCap(npc, short_of(npc, c.pos, math.max(150, arch.prefRange[2] * 0.75)), c.pos, careful), sp, "advance")
 		elseif em and em.kind == "back" then
-			npc.tifAction = "back off"
-			local away = pos - c.pos
-			away.z = 0
-			away:Normalize()
+			local m = npc.tifMove
+			if em.goal and (pos:DistToSqr(em.goal) < 70 * 70 or (m.goal == nil and m.result ~= nil)) then
+				em.goal = nil
+				if m.result == "fail" or m.result == "stuck" or m.result == "timeout" then
+					npc.tifEngageMove = nil
+				end
+			end
 
-			if not Move.SetGoal(npc, pos + away * 280, "tactical", "back_off") then
+			if not em.goal and npc.tifEngageMove then
+				em.goal = retreat_point(npc, c.pos, 320)
+				if not em.goal then
+					npc.tifEngageMove = nil
+				end
+			end
+
+			if em.goal then
+				npc.tifAction = "back off"
+				f.want, npc.tifFace, npc.tifCoverFire = false, nil, nil
+				if not Move.Moving(npc) and not Move.SetGoal(npc, em.goal, "sprint", "back_off") then
+					em.goal = nil
+					npc.tifEngageMove = nil
+					Move.Stop(npc)
+				end
+			else
 				Move.Stop(npc)
 			end
 		elseif (npc.tifFFBlockedAt or 0) > now - 1 or now > (npc.tifNextShift or 0) then
@@ -1021,6 +1074,10 @@ function B.Think(npc, dt)
 
 	local exiting = false
 	if not fighting then
+		if TIF.GOAP then
+			TIF.GOAP.Clear(npc)
+		end
+
 		if TIF.CoverBehave.In(npc) then
 			exiting = TIF.CoverBehave.Exit(npc, "fight over")
 		end
@@ -1084,15 +1141,27 @@ function B.Think(npc, dt)
 
 		cqb(npc, c, now)
 	elseif st == AW.ENGAGED and c then
-		engage(npc, c, now)
+		if TIF.GOAP and TIF.GOAP.Enabled() then
+			TIF.GOAP.Think(npc, c, st, now)
+		else
+			engage(npc, c, now)
+		end
 	elseif st == AW.SEARCHING then
 		search(npc, now)
 	elseif st == AW.ALERTED and c then
-		alerted(npc, c, now)
+		if TIF.GOAP and TIF.GOAP.Enabled() then
+			TIF.GOAP.Think(npc, c, st, now)
+		else
+			alerted(npc, c, now)
+		end
 	elseif st == AW.SUSPICIOUS then
 		investigate(npc, now)
 	else
 		duty(npc, now)
+	end
+
+	if fighting and TIF.GOAP and TIF.GOAP.NoteBusy and TIF.GOAP.Enabled() then
+		TIF.GOAP.NoteBusy(npc, now)
 	end
 
 	if not (st == AW.ENGAGED and c) then
@@ -1142,6 +1211,7 @@ function B.Think(npc, dt)
 
 	if mv.goal and mv.speed == "sprint" and not coverFire and not exiting and npc.tifStance ~= 2 then
 		npc.tifFire.want = false
+		npc.tifFace = nil
 	end
 
 	if npc.tifMode == A.MODE_AIM and mv.goal and (mv.speed == "run" or mv.speed == "sprint")

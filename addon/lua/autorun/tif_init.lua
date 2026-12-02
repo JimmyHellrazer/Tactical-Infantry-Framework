@@ -53,6 +53,8 @@ local MANIFEST = {
 	"npc/sv_action.lua",
 
 	"tactics/sv_cover.lua",
+	"tactics/sv_cover_map.lua",
+	"tactics/cl_cover_map.lua",
 	"tactics/sv_cover_behave.lua",
 	"tactics/sv_cover_mw.lua",
 	"tactics/sv_smart_mw.lua",
@@ -87,6 +89,12 @@ local MANIFEST = {
 	"squad/sv_squad_tactics.lua",
 	"squad/sv_chatter.lua",
 	"squad/sv_radio.lua",
+
+	"ai/sh_goap.lua",
+	"ai/sv_goap_world.lua",
+	"ai/sv_goap_actions.lua",
+	"ai/sv_goap_brain.lua",
+	"ai/cl_goap_debug.lua",
 
 	"npc/sv_brain.lua",
 	"npc/cl_body.lua",

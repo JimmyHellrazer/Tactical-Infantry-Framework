@@ -20,6 +20,8 @@ P.START_AFTER = { 8, 35 }
 P.TAKE_CHANCE = 0.65
 P.SMART_CHANCE = 0.75
 P.REACT_DELAY = { 0.05, 0.5 }
+P.URGENT_DELAY = { 0, 0.08 }
+local URGENT_STIM = { hit = true, fired_on = true, explosion = true }
 P.CALM_DELAY = { 0.4, 2.5 }
 P.LOOP_FOR = { 15, 45 }
 P.COOLDOWN = { 25, 70 }
@@ -347,6 +349,9 @@ function P.OnAware(npc, old, new, now)
 	local c = npc.tifPrimaryC
 
 	local function later(delay, fn)
+		if stim and URGENT_STIM[stim.kind] and now - stim.time < 1 then
+			delay = P.URGENT_DELAY
+		end
 		npc.tifPendingReact = { at = now + math.Rand(delay[1], delay[2]), fn = fn }
 	end
 

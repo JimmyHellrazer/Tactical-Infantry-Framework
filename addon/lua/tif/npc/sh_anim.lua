@@ -9,28 +9,17 @@ A.SLOTS = 8
 A.LEG_SLOTS = { 0, 1, 2 }
 A.UB_SLOTS = { 3, 4 }
 
-local seqCache = {}
+local SequenceId = rtxlib and rtxlib.anim and rtxlib.anim.SequenceId
 
 function A.Seq(ent, clip, ub)
 	if not clip then return -1 end
 
-	local model = ent:GetModel()
-	local m = seqCache[model]
-
-	if not m then
-		m = {}
-		seqCache[model] = m
-	end
-
 	local name = ub and (clip.ub or clip.seq) or clip.seq
-	local s = m[name]
-
-	if s == nil then
-		s = ent:LookupSequence(name) or -1
-		m[name] = s
+	if SequenceId then
+		return SequenceId(ent, name) or -1
 	end
 
-	return s
+	return ent:LookupSequence(name) or -1
 end
 
 local function dir_set(clips, prefix)

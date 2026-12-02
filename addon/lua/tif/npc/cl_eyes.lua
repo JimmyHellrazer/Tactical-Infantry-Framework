@@ -12,10 +12,10 @@ Eyes.HEAD = "ValveBiped.Bip01_Head1"
 local eyeOffsets = {}
 local coneRad = math.rad(Eyes.CONE)
 local cosCone, sinCone = math.cos(coneRad), math.sin(coneRad)
+local RBONE = rtxlib.bone
+local BoneId = RBONE.Id
 local HEAD_MAT = Matrix and Matrix()
-local CopyBone = TIF.CopyBone or function(ent, bone)
-	return bone and ent:GetBoneMatrix(bone)
-end
+local CopyBone = TIF.CopyBone or RBONE.Copy
 
 local function get_eye_offset(follower, ent, headBone)
 	local model = follower:GetModel() or ""
@@ -57,12 +57,7 @@ function Eyes.Update(ent, state)
 	if not IsValid(follower) then return end
 	if ent:GetPos():DistToSqr(EyePos()) > Eyes.RANGE * Eyes.RANGE then return end
 
-	local headBone = state.eyeHead
-	if headBone == nil then
-		headBone = ent:LookupBone(Eyes.HEAD) or false
-		state.eyeHead = headBone
-	end
-
+	local headBone = BoneId(ent, Eyes.HEAD)
 	if not headBone then return end
 
 	local offset = get_eye_offset(follower, ent, headBone)

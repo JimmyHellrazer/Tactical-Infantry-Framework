@@ -37,6 +37,8 @@ util = {
 }
 local near = {}
 ents = { FindInSphere = function() return near end }
+rtxlib = { math = {} }
+assert(loadfile(ROOT .. "tif/vendor/rtxlib/math.lua"))()
 TIF = { Budget = { Take = function() return true end }, Prof = { Begin = function() end, End = function() end },
 	Anim = { Speeds = function() return { walk = 68, tactical = 100, alert = 90, run = 186, aimrun = 150, sprint = 278, crouch = 50 } end },
 	Factions = {}, Soldiers = {}, Weapon = {}, Action = { Done = function() return true end, Clear = function() end } }

@@ -48,7 +48,7 @@ local function ReadBone(mat)
     return x, y, z, w, m4, m8, m12, sx, sy, sz
 end
 
-function IK.Solve(ent, upperBone, lowerBone, endBone, target, pole, stretch)
+function IK.Solve(ent, upperBone, lowerBone, endBone, target, pole, stretch, endRot)
     if not CopyBone(ent, upperBone, ikUpper) or not CopyBone(ent, lowerBone, ikLower) or not CopyBone(ent, endBone, ikEnd) then
         return false
     end
@@ -85,6 +85,7 @@ function IK.Solve(ent, upperBone, lowerBone, endBone, target, pole, stretch)
     BONE.ApplyDelta(ent, lowerBone, ikOut, endBone)
 
     if CopyBone(ent, endBone, ikOut) then
+        if endRot then ikOut:Set(endRot) end
         ikOut:SetField(1, 4, hx)
         ikOut:SetField(2, 4, hy)
         ikOut:SetField(3, 4, hz)

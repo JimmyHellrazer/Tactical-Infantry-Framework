@@ -61,56 +61,54 @@ function R.Surface(area)
 	return s
 end
 
+local RDS = rtxlib.ds
+local function heap_less(a, b)
+	return a[1] < b[1]
+end
+
 local function nav_route(from, to)
 	local a0 = navmesh.GetNearestNavArea(from, false, 400, false, true)
 	local a1 = navmesh.GetNearestNavArea(to, false, 400, false, true)
 	if not (IsValid(a0) and IsValid(a1)) then return nil end
 
 	local goal = a1:GetCenter()
-	local open, came, g = { a0 }, {}, { [a0:GetID()] = 0 }
-	local f = { [a0:GetID()] = a0:GetCenter():Distance(goal) }
-	local inOpen = { [a0:GetID()] = true }
+	local open = RDS.Heap(heap_less)
+	local came, g, closed = {}, { [a0:GetID()] = 0 }, {}
+	open:Push({ a0:GetCenter():Distance(goal), a0 })
 	local expanded = 0
 
-	while #open > 0 and expanded < R.MAX_EXPAND do
-		local bi, best = 1, open[1]
-		for i = 2, #open do
-			if f[open[i]:GetID()] < f[best:GetID()] then
-				bi, best = i, open[i]
-			end
-		end
-
-		table.remove(open, bi)
+	while open:Count() > 0 and expanded < R.MAX_EXPAND do
+		local best = open:Pop()[2]
 		local bid = best:GetID()
-		inOpen[bid] = nil
-		expanded = expanded + 1
 
-		if best == a1 then
-			local path, cur = {}, best
-			while cur do
-				table.insert(path, 1, cur)
-				cur = came[cur:GetID()]
+		if not closed[bid] then
+			closed[bid] = true
+			expanded = expanded + 1
+
+			if best == a1 then
+				local path, cur = {}, best
+				while cur do
+					table.insert(path, 1, cur)
+					cur = came[cur:GetID()]
+				end
+
+				return path
 			end
 
-			return path
-		end
-
-		local bc = best:GetCenter()
-		for _, n in ipairs(best:GetAdjacentAreas()) do
-			local surf = n == a1 and "road" or R.Surface(n)
-			local nc = n:GetCenter()
-
-			if surf ~= "no" and math.abs(nc.z - bc.z) < 40 then
+			local bc = best:GetCenter()
+			for _, n in ipairs(best:GetAdjacentAreas()) do
 				local nid = n:GetID()
-				local cost = g[bid] + bc:Distance(nc) * (surf == "road" and 1 or R.OFFROAD_COST)
+				if not closed[nid] then
+					local surf = n == a1 and "road" or R.Surface(n)
+					local nc = n:GetCenter()
 
-				if not g[nid] or cost < g[nid] then
-					g[nid], came[nid] = cost, best
-					f[nid] = cost + nc:Distance(goal)
+					if surf ~= "no" and math.abs(nc.z - bc.z) < 40 then
+						local cost = g[bid] + bc:Distance(nc) * (surf == "road" and 1 or R.OFFROAD_COST)
 
-					if not inOpen[nid] then
-						open[#open + 1] = n
-						inOpen[nid] = true
+						if not g[nid] or cost < g[nid] then
+							g[nid], came[nid] = cost, best
+							open:Push({ cost + nc:Distance(goal), n })
+						end
 					end
 				end
 			end

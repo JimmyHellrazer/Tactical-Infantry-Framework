@@ -2,23 +2,19 @@ local PMS = TIFG.PMS
 local M = PMS.Math
 local MERGE, ENGINE, QUAT = PMS.MERGE, PMS.ENGINE, PMS.QUAT
 local IsValid, FrameNumber = IsValid, FrameNumber
-local math_sqrt, math_abs, math_acos, math_max = math.sqrt, math.abs, math.acos, math.max
+local math_max = math.max
 local F = PMS.Flat
 local read, write, copy, mul, mul_rot, inv, turn, place_merge = F.read, F.write, F.copy, F.mul, F.mul_rot, F.inv, F.turn, F.place_merge
 
 local T = {}
-local QuatFromRows = TIFG.QuatFromRows
+local RQUAT = rtxlib.quat
+local QuatFromRotation, QuatAngle, QuatNormalize, QuatToRotation = RQUAT.FromRotation, RQUAT.Angle, RQUAT.Normalize, RQUAT.ToRotation
 
 local function quat_of(A, a)
-	local sx = math_sqrt(A[a + 1] ^ 2 + A[a + 5] ^ 2 + A[a + 9] ^ 2)
-	local sy = math_sqrt(A[a + 2] ^ 2 + A[a + 6] ^ 2 + A[a + 10] ^ 2)
-	local sz = math_sqrt(A[a + 3] ^ 2 + A[a + 7] ^ 2 + A[a + 11] ^ 2)
-	if sx < 1e-6 or sy < 1e-6 or sz < 1e-6 then return 0, 0, 0, 1 end
-
-	local m00, m01, m02 = A[a + 1] / sx, A[a + 2] / sy, A[a + 3] / sz
-	local m10, m11, m12 = A[a + 5] / sx, A[a + 6] / sy, A[a + 7] / sz
-	local m20, m21, m22 = A[a + 9] / sx, A[a + 10] / sy, A[a + 11] / sz
-	return QuatFromRows(m00, m01, m02, m10, m11, m12, m20, m21, m22)
+	return QuatFromRotation(
+		A[a + 1], A[a + 2], A[a + 3],
+		A[a + 5], A[a + 6], A[a + 7],
+		A[a + 9], A[a + 10], A[a + 11])
 end
 
 local weights = {}
@@ -31,13 +27,7 @@ local function quat_local(triggers, A, a, C, c)
 	for i = 1, n do
 		local tr = triggers[i]
 		local q = tr.trigger
-		local d = math_abs(q[1] * x + q[2] * y + q[3] * z + q[4] * w)
-
-		if d > 1 then
-			d = 1
-		end
-
-		local wt = math_max(0, 1 - 2 * math_acos(d) * tr.tol)
+		local wt = math_max(0, 1 - QuatAngle(q[1], q[2], q[3], q[4], x, y, z, w) * tr.tol)
 		weights[i] = wt
 		total = total + wt
 	end
@@ -64,15 +54,13 @@ local function quat_local(triggers, A, a, C, c)
 			end
 		end
 
-		local l = math_sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
-		if l > 1e-9 then
-			qx, qy, qz, qw = qx / l, qy / l, qz / l, qw / l
-		end
+		qx, qy, qz, qw = QuatNormalize(qx, qy, qz, qw)
 	end
 
-	C[c + 1], C[c + 2], C[c + 3], C[c + 4] = 1 - 2 * (qy * qy + qz * qz), 2 * (qx * qy - qw * qz), 2 * (qx * qz + qw * qy), px
-	C[c + 5], C[c + 6], C[c + 7], C[c + 8] = 2 * (qx * qy + qw * qz), 1 - 2 * (qx * qx + qz * qz), 2 * (qy * qz - qw * qx), py
-	C[c + 9], C[c + 10], C[c + 11], C[c + 12] = 2 * (qx * qz - qw * qy), 2 * (qy * qz + qw * qx), 1 - 2 * (qx * qx + qy * qy), pz
+	local r1, r2, r3, r4, r5, r6, r7, r8, r9 = QuatToRotation(qx, qy, qz, qw)
+	C[c + 1], C[c + 2], C[c + 3], C[c + 4] = r1, r2, r3, px
+	C[c + 5], C[c + 6], C[c + 7], C[c + 8] = r4, r5, r6, py
+	C[c + 9], C[c + 10], C[c + 11], C[c + 12] = r7, r8, r9, pz
 end
 
 function PMS.Solve(ent, map, ik, origin)

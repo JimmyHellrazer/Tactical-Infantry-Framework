@@ -4,6 +4,7 @@ local ENTITY = FindMetaTable("Entity")
 local copyBoneMatrix, getBoneMatrix = ENTITY.CopyBoneMatrix, ENTITY.GetBoneMatrix
 
 function BONE.Copy(ent, bone, out)
+    if not bone then return end
     if not copyBoneMatrix then
         local mat = getBoneMatrix(ent, bone)
         if not mat then return end
@@ -39,7 +40,10 @@ function BONE.Id(ent, name)
     local id = ids[name]
     if id == nil then
         id = lookupBone(ent, name)
-        if not id or id < 0 then id = false end
+        if not id or id < 0 then
+            if ent.GetBoneCount and ent:GetBoneCount() <= 0 then return nil end
+            id = false
+        end
         ids[name] = id
     end
 

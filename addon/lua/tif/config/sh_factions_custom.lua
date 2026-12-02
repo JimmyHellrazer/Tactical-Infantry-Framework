@@ -255,31 +255,19 @@ if SERVER then
 				builtin = TIF.BuiltinFactions[id] ~= nil }
 		end
 
-		local data = util.Compress(util.TableToJSON(list))
-		if not data or #data == 0 then return end
+		local raw = util.TableToJSON(list)
+		if not raw or #raw == 0 then return end
 
-		net.Start("tif_factions")
-		net.WriteUInt(#data, 20)
-		net.WriteData(data, #data)
-
-		if to then
-			net.Send(to)
-		else
-			net.Broadcast()
-		end
+		rtxlib.net.SendLarge("tif_factions", raw, to)
 	end
 
 	local function admin(ply)
 		return not IsValid(ply) or ply:IsSuperAdmin() or game.SinglePlayer() or ply:IsListenServerHost()
 	end
 
-	net.Receive("tif_faction_save", function(_, ply)
+	rtxlib.net.ReceiveLarge("tif_faction_save", function(raw, ply)
 		if not admin(ply) then return end
 
-		local len = math.min(net.ReadUInt(20), 65536)
-		if len <= 0 then return end
-
-		local raw = util.Decompress(net.ReadData(len)) or ""
 		local def, err = FE.Sanitize(util.JSONToTable(raw) or {})
 
 		if not def then
@@ -354,8 +342,8 @@ if CLIENT then
 		net.Start("tif_ready")
 		net.SendToServer()
 	end)
-	net.Receive("tif_factions", function()
-		local t = util.JSONToTable(util.Decompress(net.ReadData(net.ReadUInt(20))) or "") or {}
+	rtxlib.net.ReceiveLarge("tif_factions", function(raw)
+		local t = util.JSONToTable(raw) or {}
 		FE.List = t
 
 		for id, def in pairs(t) do
@@ -633,11 +621,7 @@ if CLIENT then
 					out.loadouts[role] = { primary = split(fl.primary:GetValue()), secondary = split(fl.secondary:GetValue()) }
 				end
 
-				local data = util.Compress(util.TableToJSON(out))
-				net.Start("tif_faction_save")
-				net.WriteUInt(#data, 20)
-				net.WriteData(data, #data)
-				net.SendToServer()
+				rtxlib.net.SendLarge("tif_faction_save", util.TableToJSON(out))
 			end
 
 			if def.custom then

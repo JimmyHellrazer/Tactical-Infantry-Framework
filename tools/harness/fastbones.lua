@@ -24,6 +24,8 @@ function CreateClientConVar(name, def) cvVal = def return { GetBool = function()
 cvars = { AddChangeCallback = function(_, fn) cb = fn end }
 local counted = 0
 TIF = { Prof = { Count = function(k) if k == "cl_bone_rejects" then counted = counted + 1 end end } }
+rtxlib = { bone = {} }
+assert(loadfile(ROOT .. "tif/vendor/rtxlib/bone.lua"))()
 local src = io.open(ROOT .. "tif/sh_core.lua"):read("*a")
 local block = src:match("(local ENTITY = FindMetaTable and FindMetaTable%(\"Entity\"%).-\nend\n)\nfunction TIF.SpotInFront")
 check(block ~= nil, "found the bone copy block")

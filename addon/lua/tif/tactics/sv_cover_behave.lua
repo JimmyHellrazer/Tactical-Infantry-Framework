@@ -145,7 +145,7 @@ function CB.Leave(npc, reason)
 	end
 
 	if (reason == "exposed" or reason == "flanked") and cov.pt and cov.pt.key then
-		Cover.Cache[cov.pt.key] = nil
+		Cover.Cache:Remove(cov.pt.key)
 	end
 
 	Act.Clear(npc)
@@ -230,15 +230,8 @@ local function has_cover_clips(npc)
 	return npc.tifHasCoverClips
 end
 
-function CB.Seek(npc, threat, now, opts)
-	if now < (npc.tifNextCoverSearch or 0) or not has_cover_clips(npc) then
-		return false
-	end
-
-	if not TIF.Budget.Take("cover_search", 1) then return false end
-
+local function find_cover(npc, threat, now, opts)
 	local I = TIF.Indoor
-	npc.tifNextCoverSearch = now + (I and I.SearchDelay(npc) or math.Rand(2.5, 4))
 	local avoid = {}
 
 	for _, b in ipairs(npc.tifBadCover or {}) do
@@ -265,15 +258,82 @@ function CB.Seek(npc, threat, now, opts)
 		stats.outsideLeash = (stats.outsideLeash or 0) + 1
 	end
 
+	return pt, stats
+end
+
+local function acceptable(npc, pt)
+	return pt ~= nil and (pt.score or -99) >= -2.5 and not (npc.tifPress and not pt.canShoot)
+end
+
+CB.PROSPECT_EVERY = 2.0
+CB.PROSPECT_FRESH = 3.5
+
+-- Look for cover ahead of deciding to use it, so a planner knows whether any exists and how far it is.
+-- The result is cached on the soldier and handed to the next Seek, so the search isn't paid for twice.
+function CB.Prospect(npc, threat, now)
+	local pr = npc.tifCoverProspect
+	if pr and now < pr.next then return pr end
+	if npc.tifCov then return pr end
+
+	if not has_cover_clips(npc) then
+		pr = { at = now, next = now + 10, pt = nil, threat = Vector(threat), from = npc:GetPos() }
+		npc.tifCoverProspect = pr
+		return pr
+	end
+
+	if not TIF.Budget.Take("cover_search", 1) then return pr end
+
+	local pt, stats = find_cover(npc, threat, now, { radius = 750, maxTravel = 1000 })
+	if not acceptable(npc, pt) then pt = nil end
+
+	local from = npc:GetPos()
+	pr = {
+		at = now, next = now + CB.PROSPECT_EVERY * math.Rand(0.9, 1.3),
+		pt = pt, stats = stats, threat = Vector(threat), from = from,
+		dist = pt and from:Distance(pt.pos) or nil,
+	}
+	npc.tifCoverProspect = pr
+	return pr
+end
+
+local function usable_prospect(npc, threat, now, opts)
+	local pr = npc.tifCoverProspect
+	if not (pr and pr.pt) or now - pr.at > CB.PROSPECT_FRESH then return nil end
+	if pr.threat:DistToSqr(threat) > 250 * 250 or pr.from:DistToSqr(npc:GetPos()) > 250 * 250 then return nil end
+	if opts and opts.requireShoot and not pr.pt.canShoot then return nil end
+	if Cover.Available and not Cover.Available(pr.pt, npc) then return nil end
+
+	return pr
+end
+
+function CB.Seek(npc, threat, now, opts)
+	if not has_cover_clips(npc) then return false end
+
+	local I = TIF.Indoor
+	local pt, stats
+	local pr = usable_prospect(npc, threat, now, opts)
+
+	if pr then
+		pt, stats = pr.pt, pr.stats or {}
+		npc.tifCoverProspect = nil
+		npc.tifNextCoverSearch = now + (I and I.SearchDelay(npc) or math.Rand(2.5, 4))
+	else
+		if now < (npc.tifNextCoverSearch or 0) then return false end
+		if not TIF.Budget.Take("cover_search", 1) then return false end
+
+		npc.tifNextCoverSearch = now + (I and I.SearchDelay(npc) or math.Rand(2.5, 4))
+		pt, stats = find_cover(npc, threat, now, opts)
+	end
+
 	npc.tifCoverStats = stats
-	npc.tifCoverSearchFailed = pt == nil or (pt.score or -99) < -2.5 or (npc.tifPress and not pt.canShoot)
+	npc.tifCoverSearchFailed = not acceptable(npc, pt)
 	local parts = {}
 
 	for k, v in SortedPairs(stats or {}) do
 		parts[#parts + 1] = k .. "=" .. tostring(v)
 	end
 
-	dlog(npc, "search: ", table.concat(parts, " "), pt and string.format(" -> best %.1f %s %s", pt.score or -99,
+	dlog(npc, pr and "prospect: " or "search: ", table.concat(parts, " "), pt and string.format(" -> best %.1f %s %s", pt.score or -99,
 		pt.high and "high" or "low", pt.canShoot and "shoot" or "hide") or " -> nothing")
 	if npc.tifCoverSearchFailed then return false end
 
