@@ -958,7 +958,7 @@ function MW.Update(npc, c, now)
 
 	local phase = cov.phase
 
-	if npc.tifRole == "maneuver" and npc.tifCoverCenter and cov.origin:DistToSqr(npc.tifCoverCenter) > 360 * 360
+	if not cov.goap and npc.tifRole == "maneuver" and npc.tifCoverCenter and cov.origin:DistToSqr(npc.tifCoverCenter) > 360 * 360
 		and (phase == "idle" or phase == "look" or phase == "aim" or phase == "move") then
 		if phase ~= "move" and MW.ExitTo(npc, npc.tifCoverCenter, "maneuver") then
 			Prof.End()
@@ -1603,7 +1603,7 @@ end
 TIF.GrenadeMW = TIF.GrenadeMW or {}
 local GR = TIF.GrenadeMW
 GR.MAX = 1300
-GR.MARGIN = 150
+GR.MARGIN = 40
 GR.FRESH = 6
 GR.MAX_DZ = 250
 GR.LAND_TOL = 200
@@ -1613,8 +1613,8 @@ GR.ARC_SCALE = { 1, 1.35, 0.8, 0.55, 1.7 }
 GR.MIN_T = 0.35
 GR.MAX_SPEED = 1500
 -- When the enemy's own position can't be reached, try floor points around it that share its room
-GR.AIM_RING = 110
-GR.AIM_MAX = 4
+GR.AIM_RINGS = { 110, 220 }
+GR.AIM_MAX = 6
 GR.STEP = 0.06
 GR.RETRY = 4
 GR.OVERSHOOT = 4
@@ -1757,17 +1757,19 @@ function GR.Aims(npc, target)
 	local from = npc:GetPos()
 	local cands = {}
 
-	for i = 0, 7 do
-		local a = math.rad(i * 45)
-		local p = target + Vector(math.cos(a) * GR.AIM_RING, math.sin(a) * GR.AIM_RING, 0)
-		aimTr.start, aimTr.endpos = target + UP40G, p + UP40G
+	for _, ring in ipairs(GR.AIM_RINGS) do
+		for i = 0, 7 do
+			local a = math.rad(i * 45)
+			local p = target + Vector(math.cos(a) * ring, math.sin(a) * ring, 0)
+			aimTr.start, aimTr.endpos = target + UP40G, p + UP40G
 
-		if not util.TraceLine(aimTr).Hit then
-			aimTr.start, aimTr.endpos = p + UP40G, p - DOWN60
-			local g = util.TraceLine(aimTr)
+			if not util.TraceLine(aimTr).Hit then
+				aimTr.start, aimTr.endpos = p + UP40G, p - DOWN60
+				local g = util.TraceLine(aimTr)
 
-			if g.Hit and not g.StartSolid then
-				cands[#cands + 1] = { pos = g.HitPos, d = g.HitPos:DistToSqr(from) }
+				if g.Hit and not g.StartSolid then
+					cands[#cands + 1] = { pos = g.HitPos, d = g.HitPos:DistToSqr(from) }
+				end
 			end
 		end
 	end
@@ -1910,25 +1912,36 @@ local OPEN_Z = { [0] = 64, [1] = 44, [2] = 24 }
 
 function GR.OpenThrow(npc, c, now, lost)
 	local asked = (npc.tifGrenadeAsk or 0) > now
-	if npc.tifThrow or npc.tifAct or npc.tifCov or npc.tifVeh or npc.tifDowned or not c or (c.visible and not asked) then
-		return false
+
+	-- A stop/turn transition clip is not worth aborting a planned throw for
+	if asked and npc.tifAct and npc.tifAct.trans then
+		Act.Clear(npc)
 	end
 
-	if not (TIF.HitsMW and TIF.HitsMW.Use(npc)) then return false end
+	if npc.tifThrow then return false, "already throwing" end
+	if npc.tifAct then return false, "busy clip " .. tostring(npc.tifAct.name) end
+	if npc.tifCov then return false, "in cover" end
+	if npc.tifVeh or npc.tifDowned or not c then return false, "unable" end
+	if c.visible and not asked then return false, "target visible" end
+	if not (TIF.HitsMW and TIF.HitsMW.Use(npc)) then return false, "no MW body" end
 
 	local st = npc.tifProne and 2 or (npc:GetTIFStance() == A.STANCE_CROUCH and 1 or 0)
 	local name = OPEN[st]
 	local cl = name and clip_on_body(npc, name)
 
-	if not cl or TIF.Move.Moving(npc) or not GR.Want(npc, c, now, lost, GR.Srcs(npc, c.pos, OPEN_Z[st])) then
-		return false
+	if not cl then return false, "no throw clip " .. tostring(name) end
+	if TIF.Move.Moving(npc) then return false, "moving" end
+
+	npc.tifGrenadeWhy = nil
+	if not GR.Want(npc, c, now, lost, GR.Srcs(npc, c.pos, OPEN_Z[st])) then
+		return false, "no throw: " .. tostring(npc.tifGrenadeWhy or "cooldown/range")
 	end
 
 	local yaw = (c.pos - npc:GetPos()):Angle().y
 	local d = Act.Play(npc, name, { to = { pos = npc:GetPos(), yaw = yaw }, clear = true })
 	if not d then
 		npc.tifGrenadePlan = nil
-		return false
+		return false, "clip refused"
 	end
 
 	npc.tifThrow = { untilT = now + d * 0.85, releaseT = now + d * GR.ReleaseU(cl), target = c.pos, stance = st, name = name }

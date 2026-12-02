@@ -419,6 +419,7 @@ end
 
 P.MANDOWN_RANGE = 700
 P.MANDOWN_FIX_RANGE = 2500
+P.MANDOWN_EXPECT = 25
 
 -- A squadmate dropping nearby is a loud cue even when the shot was suppressed or out of earshot
 hook.Add("TIF_SoldierKilled", "tif_perception_mandown", function(victim, attacker)
@@ -441,6 +442,8 @@ hook.Add("TIF_SoldierKilled", "tif_perception_mandown", function(victim, attacke
 				P.Stimulus(ally, vpos, "hit", now)
 			end
 
+			-- They now expect contact: no startle clip, quicker trigger on the next sighting
+			ally.tifExpectEnemy = now + P.MANDOWN_EXPECT
 			TIF.Wake(ally, math.Rand(0.1, 0.35))
 		end
 	end

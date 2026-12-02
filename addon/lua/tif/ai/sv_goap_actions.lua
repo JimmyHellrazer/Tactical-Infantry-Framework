@@ -92,6 +92,11 @@ local function action_cooled(npc, name, now)
 	return cd and (cd[name] or 0) > now
 end
 
+-- Short reason attached to the next decision-trace line
+function G.Note(npc, text)
+	if npc.tifGoap then npc.tifGoap.note = text end
+end
+
 function G.MarkActionFailed(npc, name, secs, now)
 	local st = npc.tifGoap
 	if not st then return end
@@ -99,11 +104,13 @@ function G.MarkActionFailed(npc, name, secs, now)
 	st.cooldowns[name] = (now or CurTime()) + (secs or 3)
 end
 
+G.FIGHT_DIST = 300
+G.PINNED_SUPP = 0.65
 G.PUSH_FREE_DIST = 250
 G.PUSH_RUN_COST = 200
 G.COVER_NEAR = 150
 G.COVER_RUN_CALM = 400
-G.COVER_RUN_DANGER = 220
+G.COVER_RUN_DANGER = 350
 G.PUSH_FIRE_RANGE = 800
 G.COVER_SPRINT_DIST = 260
 G.UNDER_FIRE_HOLD = 3.0
@@ -142,7 +149,8 @@ function G.BuildWorld(npc, c, now)
 	else
 		grenadeReady = (npc.tifGrenades or 0) > 0
 	end
-	local hasGrenade = grenadeReady and GRN ~= nil and dist >= 200 and dist <= 900
+	local grenadeMin = GRN and GRN.SafeMin and GRN.SafeMin() or 200
+	local hasGrenade = grenadeReady and GRN ~= nil and dist >= grenadeMin and dist <= 900
 
 	-- Squad context: with 2+ live members the squad blackboard times pushes/flanks, so individuals
 	-- shouldn't trickle out of cover one by one. Also stagger voluntary reloads.
@@ -193,7 +201,8 @@ function G.BuildWorld(npc, c, now)
 		hasTarget = c ~= nil,
 		targetVisible = c ~= nil and c.visible == true,
 		hasFireLane = hasFireLane,
-		targetInCover = enemyInfo.entrenched,
+		-- A squad flush order stands on its own (e.g. answering a casualty at a doorway)
+		targetInCover = enemyInfo.entrenched or squadOrder == "flush",
 		targetFlanked = flanked,
 		targetSuppressed = false,
 		targetVulnerable = enemyInfo.vulnerable,
@@ -273,16 +282,21 @@ local function make_actions()
 						radius = 750,
 						maxTravel = 1000,
 						requireShoot = ctx.goal and ctx.goal.name == "EliminateTarget" or false,
+						noManeuver = true,
 					}
 					if not TIF.CoverBehave.Seek(npc, ctx.c.pos, now, opts) then
+						G.Note(npc, "no cover found")
 						G.MarkActionFailed(npc, "TakeCover", 4.0, now)
 						return false
 					end
 				end
+				-- The planner chose this spot: the cover system must not drop it for squad-role or press rules
+				if npc.tifCov then npc.tifCov.goap = true end
 				return true
 			end,
 			tick = function(npc, ctx, now)
 				if not TIF.CoverBehave.In(npc) then
+					G.Note(npc, "cover left: " .. tostring(npc.tifCoverLeaveReason))
 					G.MarkActionFailed(npc, "TakeCover", 3.0, now)
 					return "fail"
 				end
@@ -295,6 +309,7 @@ local function make_actions()
 
 				TIF.CoverBehave.Update(npc, ctx.c, now)
 				if not TIF.CoverBehave.In(npc) then
+					G.Note(npc, "cover left: " .. tostring(npc.tifCoverLeaveReason))
 					G.MarkActionFailed(npc, "TakeCover", 3.0, now)
 					return "fail"
 				end
@@ -330,10 +345,11 @@ local function make_actions()
 			enter = function(npc, ctx, now)
 				leave_cover_if_in(npc, "goap relocate")
 				npc.tifNextCoverSearch = 0
-				if not TIF.CoverBehave.Seek(npc, ctx.c.pos, now, { radius = 850, maxTravel = 1100 }) then
+				if not TIF.CoverBehave.Seek(npc, ctx.c.pos, now, { radius = 850, maxTravel = 1100, noManeuver = true }) then
 					G.MarkActionFailed(npc, "RelocateCover", 4.0, now)
 					return false
 				end
+				if npc.tifCov then npc.tifCov.goap = true end
 				TIF.Say(npc, "cover_me", 0.5)
 				return true
 			end,
@@ -361,8 +377,8 @@ local function make_actions()
 			cost = 4.2,
 			enter = function(npc, ctx, now)
 				leave_cover_if_in(npc, "goap dodge")
-				local pt = G.FindRetreatPoint(npc:GetPos(), ctx.c.pos, 260, ctx.world._faction, now)
-					or evasive_point(npc, ctx.c.pos, ctx.world._faction, now)
+				local pt = evasive_point(npc, ctx.c.pos, ctx.world._faction, now)
+					or G.FindRetreatPoint(npc:GetPos(), ctx.c.pos, 260, ctx.world._faction, now)
 				if not pt or not Move.SetGoal(npc, pt, "sprint", "goap_dodge") then
 					G.MarkActionFailed(npc, "BreakLOS", 2.5, now)
 					return false
@@ -609,8 +625,9 @@ local function make_actions()
 				Move.Stop(npc)
 				npc.tifFire.want = false
 				ad.mode = "open"
-				ad.retryUntil = now + 0.8
-				ad.opened = GRN.OpenThrow(npc, ctx.c, now, math_max(ctx.world._lost, 3)) or false
+				ad.retryUntil = now + 1.5
+				local ok, why = GRN.OpenThrow(npc, ctx.c, now, math_max(ctx.world._lost, 3))
+				ad.opened, ad.why = ok or false, why
 				return true
 			end,
 			tick = function(npc, ctx, now)
@@ -637,6 +654,7 @@ local function make_actions()
 
 					-- No arc from here / cooldown started / timed out: give up without leaving cover
 					if now >= ad.untilT or not ready then
+						G.Note(npc, "cover throw: " .. tostring(npc.tifGrenadeWhy or (ready and "timed out" or "cooldown")))
 						G.MarkActionFailed(npc, "ThrowGrenadeFlush", 6.0, now)
 						return "fail"
 					end
@@ -657,10 +675,12 @@ local function make_actions()
 				if now < (ad.retryUntil or 0) and ready then
 					Move.Stop(npc)
 					npc.tifFire.want = false
-					ad.opened = GRN.OpenThrow(npc, ctx.c, now, math_max(ctx.world._lost, 3)) or false
+					local ok, why = GRN.OpenThrow(npc, ctx.c, now, math_max(ctx.world._lost, 3))
+					ad.opened, ad.why = ok or false, why or ad.why
 					return "running"
 				end
 
+				G.Note(npc, tostring(ad.why or (ready and "timed out" or "cooldown")))
 				G.MarkActionFailed(npc, "ThrowGrenadeFlush", 6.0, now)
 				return "fail"
 			end,
@@ -979,7 +999,11 @@ local function make_actions()
 			check = function(npc, w)
 				return not action_cooled(npc, "FallbackMove", CurTime())
 			end,
-			cost = 2.0,
+			-- Withdrawing is for squad orders and the badly wounded; otherwise cover or a short dodge comes first
+			cost = function(npc, w)
+				if w.squadOrder == "fallback" then return 2.0 end
+				return w._hpFrac < 0.3 and 3.5 or 7.0
+			end,
 			enter = function(npc, ctx, now)
 				leave_cover_if_in(npc, "goap fallback")
 				local dir = ctx.world._directive
@@ -1039,9 +1063,26 @@ local function make_goals()
 			name = "EscapeDanger",
 			desired = { exposed = false, inKillzone = false },
 			priority = function(npc, w)
-				if w.inKillzone then return 96 end
-				if w.exposed and w.aimedAt and (w.underFire or w._hpFrac < 0.7) then return 92 end
-				if w.exposed and w._supp > 0.65 then return 88 end
+				-- A killzone is where a friend died, not a reason to run by itself: it steers cover and
+				-- route choice, and only becomes an emergency once we are being shot at in it.
+				-- Running is only worth it with cover to run to; with none, break off only when properly pinned.
+				local pinned = w._supp > G.PINNED_SUPP
+				if w.inKillzone and (w.underFire or w.aimedAt) then
+					if w.coverAvailable or w.atCover then return 96 end
+					if pinned then return 90 end
+				end
+				-- Face to face, turning to run just gets you shot in the back: fight it out
+				local closeFight = w.targetVisible and w._dist < G.FIGHT_DIST and w.hasAmmo
+				if closeFight then
+					if w.atCover and not w.coverValid then return 86 end
+					return 0
+				end
+				if w.exposed and w.aimedAt and (w.underFire or w._hpFrac < 0.7) then
+					if w.coverAvailable then return 92 end
+					-- Nowhere to hide: stand and shoot back unless the fire is overwhelming
+					return pinned and 88 or 0
+				end
+				if w.exposed and pinned then return 88 end
 				if w.atCover and not w.coverValid then return 86 end
 				return 0
 			end,
@@ -1062,7 +1103,7 @@ local function make_goals()
 			desired = { atSafePosition = true },
 			priority = function(npc, w)
 				if w.squadOrder == "fallback" then return 90 end
-				if w._hpFrac < 0.28 and w.underFire then return 84 end
+				if w._hpFrac < 0.18 and w.underFire and not w.atCover then return 84 end
 				return 0
 			end,
 		}),
@@ -1073,7 +1114,10 @@ local function make_goals()
 			priority = function(npc, w)
 				if not w.targetInCover then return 0 end
 				if w.squadOrder == "flush" then return 82 end
-				if w.hasGrenade and w._dist >= 220 and w._dist <= 850 then return 66 end
+				-- Only while a throw is actually on the table; otherwise this goal degrades into a solo flank
+				if w.hasGrenade and w._dist <= 850 and not action_cooled(npc, "ThrowGrenadeFlush", CurTime()) then
+					return 66
+				end
 				return 0
 			end,
 		}),

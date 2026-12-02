@@ -243,7 +243,7 @@ local function find_cover(npc, threat, now, opts)
 	opts = opts or (I and I.CoverOpts(npc)) or { radius = 650, maxTravel = 900 }
 	opts.avoid = avoid
 
-	if npc.tifRole == "maneuver" and npc.tifCoverCenter then
+	if not opts.noManeuver and npc.tifRole == "maneuver" and npc.tifCoverCenter then
 		opts.center, opts.radius, opts.maxTravel = npc.tifCoverCenter, 380, (I and I.Is(npc)) and I.COVER_MANEUVER_TRAVEL or 1600
 	end
 
@@ -283,7 +283,7 @@ function CB.Prospect(npc, threat, now)
 
 	if not TIF.Budget.Take("cover_search", 1) then return pr end
 
-	local pt, stats = find_cover(npc, threat, now, { radius = 750, maxTravel = 1000 })
+	local pt, stats = find_cover(npc, threat, now, { radius = 750, maxTravel = 1000, noManeuver = true })
 	if not acceptable(npc, pt) then pt = nil end
 
 	local from = npc:GetPos()
@@ -382,7 +382,7 @@ function CB.Update(npc, c, now)
 		cov = npc.tifCov
 	end
 
-	if npc.tifPress and c and not c.visible and now - (c.seenAt or -99) > CB.PRESS_UNSEEN
+	if npc.tifPress and not cov.goap and c and not c.visible and now - (c.seenAt or -99) > CB.PRESS_UNSEEN
 		and cov.phase ~= "exit" and cov.phase ~= "move" then
 		npc.tifNextCoverSearch = now + CB.PRESS_COOLDOWN
 		npc.tifAction = "pressing"
@@ -405,7 +405,7 @@ function CB.Update(npc, c, now)
 	npc.tifBlind = false
 	local phase = cov.phase
 
-	if npc.tifRole == "maneuver" and npc.tifCoverCenter and cov.origin:DistToSqr(npc.tifCoverCenter) > 360 * 360
+	if not cov.goap and npc.tifRole == "maneuver" and npc.tifCoverCenter and cov.origin:DistToSqr(npc.tifCoverCenter) > 360 * 360
 		and (phase == "idle" or phase == "peek" or phase == "aim" or phase == "move") then
 		CB.Leave(npc, "maneuver")
 		npc.tifNextCoverSearch = 0

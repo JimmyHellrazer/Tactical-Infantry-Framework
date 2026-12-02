@@ -68,16 +68,21 @@ local function trace(npc, st, world, now)
 
 	local prevG, prevA = st.logGoal or "-", st.logAct or "-"
 	st.logGoal, st.logAct = gName, aName
-	if not (TIF.Event and G.LogEnabled()) then return end
+	if not (TIF.Event and G.LogEnabled()) then
+		st.note = nil
+		return
+	end
 
 	local w = world
 	TIF.Event("goap", string.format(
-		"#%s %s[%s] <- %s[%s] why=%s p=%d | vis=%d lane=%d lost=%.1f d=%d supp=%.2f hp=%.2f uf=%d aim=%d exp=%d kz=%d ammo=%d gren=%d tcov=%d cov=%s cavail=%d cd=%s sq=%s calm=%d",
-		npc.EntIndex and npc:EntIndex() or "?", gName, aName, prevG, prevA, tostring(st.why or "?"), st.priority or 0,
+		"#%s %s[%s] <- %s[%s] why=%s%s p=%d | vis=%d lane=%d lost=%.1f d=%d supp=%.2f hp=%.2f uf=%d aim=%d exp=%d kz=%d ammo=%d gren=%d tcov=%d cov=%s cavail=%d cd=%s sq=%s calm=%d",
+		npc.EntIndex and npc:EntIndex() or "?", gName, aName, prevG, prevA, tostring(st.why or "?"),
+		st.note and (" (" .. st.note .. ")") or "", st.priority or 0,
 		b(w.targetVisible), b(w.hasFireLane), math.min(w._lost or 0, 99), w._dist or 0, w._supp or 0, w._hpFrac or 0,
 		b(w.underFire), b(w.aimedAt), b(w.exposed), b(w.inKillzone), b(w.hasAmmo), b(w.hasGrenade), b(w.targetInCover),
 		tostring(npc.tifCov and npc.tifCov.phase or "-"), b(w.coverAvailable),
 		w._coverDist and tostring(math.floor(w._coverDist)) or "?", tostring(w.squadOrder), b(w._recentDanger)))
+	st.note = nil
 end
 
 local MOVE_ACTIONS = {
@@ -94,8 +99,12 @@ local function stalled(npc, st, now)
 		return false
 	end
 
+	-- A gap in thinking (reaction clip, hit, downed) is not a stall: start the clock again
+	local gap = now - (st.stallSeen or now)
+	st.stallSeen = now
+
 	local pos = npc:GetPos()
-	if not st.stallPos or pos:DistToSqr(st.stallPos) > G.STALL_DIST * G.STALL_DIST then
+	if gap > 0.6 or not st.stallPos or pos:DistToSqr(st.stallPos) > G.STALL_DIST * G.STALL_DIST then
 		st.stallPos, st.stallAt = Vector(pos), now
 		return false
 	end
@@ -167,7 +176,7 @@ local function needs_urgent_replan(st, world)
 
 	local evading = EVADING_ACTIONS[st.action.name] == true
 	local evasiveGoal = EVASIVE_GOALS[st.goal.name] == true
-	if world.inKillzone and not evading and not evasiveGoal then return "hard" end
+	if world.inKillzone and (world.underFire or world.aimedAt) and not evading and not evasiveGoal then return "hard" end
 	if not world.hasAmmo and st.goal.name ~= "ReloadSafely" and not evasiveGoal then
 		return "hard"
 	end
@@ -334,6 +343,19 @@ function G.Think(npc, c, awareState, now)
 			finish_action(npc, st, ctx, now)
 			st.plan = nil
 			st.nextReplan = 0
+		end
+
+		-- Plan finished or failed: pick the next one now instead of idling until the next think
+		if not st.action then
+			local g2, p2, _, pr2 = RGOAP.Choose(G.Planner, G.Goals, world, npc)
+			if g2 and p2 then
+				if g2 ~= st.goal then st.goalSince = now end
+				st.goal, st.priority, st.plan, st.step = g2, pr2, p2, 1
+				st.lastOrder = world.squadOrder
+				if start_step(npc, st, ctx, now) then
+					st.nextReplan = now + G.REPLAN_INTERVAL
+				end
+			end
 		end
 	else
 		npc.tifAction = "goap: idle"

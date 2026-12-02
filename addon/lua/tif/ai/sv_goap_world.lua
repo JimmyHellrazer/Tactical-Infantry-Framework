@@ -130,6 +130,23 @@ hook.Add("TIF_SoldierKilled", "tif_goap_killzones", function(victim, attacker)
 	G.RecordKillzone(fac, victim:GetPos(), killerPos, CurTime())
 end)
 
+-- A squadmate going down tells the squad where the enemy is and that he is covering that approach.
+G.CASUALTY_WINDOW = 14
+G.CASUALTY_NEAR = 900
+
+hook.Add("TIF_SoldierKilled", "tif_goap_casualty", function(victim, attacker)
+	if not G.SquadEnabled() or not IsValid(victim) then return end
+
+	local sq = victim.tifDiedInSquad or victim.tifSquad
+	if not sq then return end
+
+	sq.goapCasualty = {
+		time = CurTime(),
+		pos = victim:GetPos(),
+		killerPos = IsValid(attacker) and attacker:GetPos() or nil,
+	}
+end)
+
 hook.Add("PostCleanupMap", "tif_goap_cleanup", function()
 	G.ClearKillzones()
 end)
@@ -609,6 +626,50 @@ function G.PlanSquad(sq, now)
 		return
 	end
 
+	-- 1b. Answer a casualty: someone just died going in, so the enemy's position is known and he is watching
+	-- that approach. Grenade first if anyone can throw, then everyone goes in together; no cooldowns apply.
+	local cas = sq.goapCasualty
+	if cas and now - cas.time > G.CASUALTY_WINDOW then
+		sq.goapCasualty, cas = nil, nil
+	end
+
+	if cas and not cas.stage then
+		local near = cas.pos:DistToSqr(threat) < G.CASUALTY_NEAR * G.CASUALTY_NEAR
+			or (cas.killerPos and cas.killerPos:DistToSqr(threat) < 500 * 500)
+
+		if not near then
+			cas.stage = "done"
+		else
+			local GRN = TIF.GrenadeMW
+			local grenadier
+
+			for i = 1, #active do
+				local m = active[i]
+				local d = m:GetPos():Distance(threat)
+				local ready
+				if GRN and GRN.Ready then ready = GRN.Ready(m, now) else ready = (m.tifGrenades or 0) > 0 end
+				if ready and d >= (GRN and GRN.SafeMin and GRN.SafeMin() or 220) and d <= 850 and (m.tifSupp or 0) < 0.8 then
+					grenadier = m
+					break
+				end
+			end
+
+			if grenadier then
+				cas.stage = "flush"
+				board.tactic, board.flusher, board.flusherGrenades = "flush", grenadier, grenadier.tifGrenades or 0
+				board.started, board.untilT, board.lastFlush = now, now + 4.5, now + 16
+				board.holdForFlush = true
+				sq.tactic = { kind = "flush", started = now }
+				TIF.Say(grenadier, "grenade", 0.95)
+			else
+				cas.stage = "push"
+				board.tactic, board.untilT, board.lastPush = "push", now + 8, now + 11
+				sq.tactic = { kind = "push", started = now }
+				TIF.Say(active[1], "advance", 0.95)
+			end
+		end
+	end
+
 	-- 2. Exploit vulnerability: enemy reloading or low HP within push range
 	if enemyInfo.vulnerable and dist < 950 and avgSupp < 0.5 and now > board.lastPush then
 		board.tactic = "push"
@@ -641,7 +702,7 @@ function G.PlanSquad(sq, now)
 			local GRN = TIF.GrenadeMW
 			local ready
 			if GRN and GRN.Ready then ready = GRN.Ready(m, now) else ready = (m.tifGrenades or 0) > 0 end
-			if ready and d >= 220 and d <= 850 and (m.tifSupp or 0) < 0.7 then
+			if ready and d >= (GRN and GRN.SafeMin and GRN.SafeMin() or 220) and d <= 850 and (m.tifSupp or 0) < 0.7 then
 				grenadier = m
 				break
 			end
@@ -673,6 +734,9 @@ function G.PlanSquad(sq, now)
 				elseif suppCount < 2 and G.CanSuppress(m, threat, k.time, now) then
 					suppCount = suppCount + 1
 					set_directive(board, m, "suppress", nil, "pin for flush")
+				elseif board.holdForFlush then
+					-- Wait for the bang instead of walking into the same doorway
+					set_directive(board, m, "none", nil, "wait for grenade")
 				else
 					set_directive(board, m, "push", threat, "press flush")
 				end
@@ -681,6 +745,20 @@ function G.PlanSquad(sq, now)
 		end
 
 		board.tactic = nil
+		board.holdForFlush = nil
+
+		-- Casualty response, part two: follow the grenade in, all together
+		if cas and cas.stage == "flush" then
+			cas.stage = "push"
+			board.tactic, board.untilT, board.lastPush = "push", now + 8, now + 11
+			sq.tactic = { kind = "push", started = now }
+			TIF.Say(active[1], "advance", 0.95)
+
+			for i = 1, #active do
+				set_directive(board, active[i], "push", threat, "follow the grenade")
+			end
+			return
+		end
 	end
 
 	-- 4. Suppress-and-Flank handshake (requires >=2 fighters, entrenched or mid-long range, valid concealed flank point)

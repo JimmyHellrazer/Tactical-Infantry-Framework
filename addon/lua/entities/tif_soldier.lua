@@ -625,6 +625,7 @@ function ENT:OnKilled(dmg)
 
 	TIF.Unregister(self)
 	TIF.Cover.Release(self)
+	self.tifDiedInSquad = self.tifSquad
 	TIF.Squad.Remove(self)
 	TIF.Say(self, "death")
 
