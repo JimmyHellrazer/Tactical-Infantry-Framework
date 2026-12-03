@@ -27,6 +27,8 @@ CM.RAY_DIST = 160
 CM.SEEDS_PER_TICK = 6
 CM.MAX_TRACES_PER_TICK = 64
 CM.CELL_XY = 44
+CM.SWEEP_STEP = 48
+CM.SWEEP_STEPS = 3
 CM.CELL_Z = 64
 
 local AIN_VERSION = 37
@@ -129,6 +131,8 @@ local function spot_quality(spot)
 	return q
 end
 
+local spot_on_wall
+
 local function probe_wall(seedPos, dir, source, traces)
 	local pWaist = seedPos + VEC_WAIST
 	traces.n = traces.n + 1
@@ -150,7 +154,11 @@ local function probe_wall(seedPos, dir, source, traces)
 	local n = flat(w.HitNormal)
 	if n:LengthSqr() < 0.1 then return nil end
 
-	local origin = w.HitPos + n * HUG
+	return spot_on_wall(Vector(w.HitPos), n, ent, source, traces)
+end
+
+function spot_on_wall(hitPos, n, ent, source, traces)
+	local origin = hitPos + n * HUG
 	traces.n = traces.n + 1
 	local g = line(origin + VEC_24, origin - VEC_64)
 	if not g.Hit or g.StartSolid then return nil end
@@ -225,6 +233,46 @@ local function add_spot(spot)
 	return true
 end
 
+local function rehit_wall(base, n, traces)
+	for _, h in ipairs({ VEC_WAIST, VEC_CHEST }) do
+		local a = base + n * 28 + h
+		traces.n = traces.n + 1
+		local w = line(a, base - n * (HUG + 24) + h)
+
+		if w.Hit and not w.StartSolid and not w.HitSky and flat(w.HitNormal):Dot(n) > 0.9 then
+			return w
+		end
+	end
+
+	return nil
+end
+
+local function sweep_wall(spot, traces)
+	local n = spot.normal
+	local tangent = Vector(-n.y, n.x, 0)
+	local added = 0
+
+	for _, sign in ipairs({ -1, 1 }) do
+		for k = 1, CM.SWEEP_STEPS do
+			local base = spot.pos + tangent * (sign * k * CM.SWEEP_STEP)
+
+			if not CM.ByKey[spot_key(base, spot.ny)] then
+				local w = rehit_wall(base, n, traces)
+				local ent = w and IsValid(w.Entity) and w.Entity or nil
+
+				if w and not (ent and ent:GetClass() == "prop_physics") then
+					local s = spot_on_wall(Vector(w.HitPos), flat(w.HitNormal), ent, spot.source, traces)
+					if s and add_spot(s) then
+						added = added + 1
+					end
+				end
+			end
+		end
+	end
+
+	return added
+end
+
 local function bake_seed(seed, traces)
 	local pos = seed.pos
 	local src = seed.source
@@ -232,8 +280,12 @@ local function bake_seed(seed, traces)
 
 	for i = 1, 8 do
 		local spot = probe_wall(pos, RAY_DIRS[i], src, traces)
-		if spot and add_spot(spot) then
-			added = added + 1
+		if spot then
+			if add_spot(spot) then
+				added = added + 1
+			end
+
+			added = added + sweep_wall(spot, traces)
 		end
 	end
 

@@ -15,6 +15,12 @@ R.GRENADE_WORDS = { "grenade", "nade", "frag", "molotov", "semtex", "thr_", "thr
 R.NOT_GRENADE = { "weapon", "wep_", "ammo", "item", "launcher", "prop_", "env_", "info_", "pickup", "box", "crate",
 	"spawner", "gib", "effect", "tracer", "viewmodel", "shell", "smoke" }
 R.SHOCK_MIN, R.SHOCK_CHANCE = 45, 0.35
+R.TOSS_R = 110
+R.TOSS_DZ = 50
+R.TOSS_MIN_FUSE = 1.1
+R.TOSS_UNKNOWN_AGE = 1.6
+R.TOSS_AWAY = 550
+R.TOSS_CLIP = "mwg_throw_stand"
 R.ASSESS_CHANCE = 0.8
 
 local cvOn = CreateConVar("tif_react22", "1", FCVAR_ARCHIVE, "MW22 reactions: grenade dodges, pain shock, hit while unaware")
@@ -333,8 +339,131 @@ local tracked = {}
 
 local function track(ent)
 	if R.IsGrenade(ent) then
-		tracked[ent] = true
+		tracked[ent] = CurTime()
 	end
+end
+
+local cvToss = CreateConVar("tif_grenade_throwback", "0.45", FCVAR_ARCHIVE,
+	"Chance a soldier next to an enemy grenade picks it up and throws it back (0 = never)", 0, 1)
+
+local function toss_time_ok(g, now)
+	if g.tifFuseAt then return g.tifFuseAt - now > R.TOSS_MIN_FUSE end
+
+	local born = tracked[g]
+	return type(born) == "number" and now - born < R.TOSS_UNKNOWN_AGE
+end
+
+local function toss_target(npc, gp)
+	local GR = TIF.GrenadeMW
+	local c = npc.tifPrimaryC
+	local pos = npc:GetPos()
+
+	if c and c.pos and GR and pos:Distance(c.pos) >= GR.SafeMin() and pos:Distance(c.pos) <= GR.MAX then
+		return c.pos
+	end
+
+	local away = pos - gp
+	local sq = npc.tifSquad
+	if sq and sq.members then
+		local cx, cy, n = 0, 0, 0
+		for _, m in ipairs(sq.members) do
+			if IsValid(m) and m ~= npc and not m.tifDead then
+				local mp = m:GetPos()
+				cx, cy, n = cx + mp.x, cy + mp.y, n + 1
+			end
+		end
+		if n > 0 then
+			away = pos - Vector(cx / n, cy / n, pos.z)
+		end
+	end
+
+	away.z = 0
+	if away:LengthSqr() < 1 then away = npc:GetForward() end
+	away:Normalize()
+
+	local raw = pos + away * R.TOSS_AWAY
+	return (Move.Snap and Move.Snap(raw)) or raw
+end
+
+local function release(g, npc, plan, target)
+	if not IsValid(g) then return end
+
+	local GR = TIF.GrenadeMW
+	local alive = IsValid(npc) and not npc.tifDead
+	local src = alive and (plan and plan.src or (npc:GetPos() + Vector(0, 0, 64) + npc:GetForward() * 24)) or g:GetPos()
+	local vel = plan and plan.vel
+
+	if alive and not vel and GR then
+		vel = GR.Velocity(src, target, GR.BaseT(src, target))
+	end
+
+	g:SetPos(src)
+	g:SetNoDraw(false)
+
+	if alive and g:GetClass() == "tif_grenade" then
+		g:SetOwner(npc)
+	end
+
+	local ph = g:GetPhysicsObject()
+	if IsValid(ph) then
+		ph:EnableMotion(true)
+		ph:Wake()
+		ph:SetVelocity(alive and vel or Vector())
+	end
+
+	g.tifDodged = nil
+end
+
+function R.TryToss(g, now)
+	local chance = cvToss:GetFloat()
+	if chance <= 0 or g.tifTossed or not toss_time_ok(g, now) then return nil end
+
+	local GR = TIF.GrenadeMW
+	if not GR then return nil end
+
+	local gp = g:GetPos()
+	local owner = thrower_of(g)
+	local best, bd
+
+	for _, s in ipairs(TIF.Soldiers) do
+		if IsValid(s) and s ~= owner and free(s) and not s.tifThrow and clip(s, R.TOSS_CLIP)
+			and not (IsValid(owner) and TIF.Relation(s, owner) == TIF.REL_ALLY) then
+			local p = s:GetPos()
+			local d2 = p:DistToSqr(gp)
+
+			if d2 < R.TOSS_R * R.TOSS_R and math.abs(p.z - gp.z) < R.TOSS_DZ and (not bd or d2 < bd) then
+				best, bd = s, d2
+			end
+		end
+	end
+
+	if not best or math.random() > chance then return nil end
+
+	local target = toss_target(best, gp)
+	local yaw = (target - best:GetPos()):Angle().y
+	local d = play(best, R.TOSS_CLIP, { to = { pos = best:GetPos(), yaw = yaw }, clear = true })
+	if not d then return nil end
+
+	g.tifTossed, g.tifDodged = true, true
+	local ph = g:GetPhysicsObject()
+	if IsValid(ph) then
+		ph:EnableMotion(false)
+	end
+	g:SetNoDraw(true)
+	g:SetPos(best:GetPos() + Vector(0, 0, 40))
+
+	local plan = GR.Plan(best, target, GR.Srcs(best, target, 64))
+	local at = d * GR.ReleaseU(clip(best, R.TOSS_CLIP))
+
+	hold(best, now, d * 0.85, "throwing a grenade back")
+	TIF.Say(best, "grenade_incoming", 1)
+	timer.Simple(at, function() release(g, best, plan, target) end)
+
+	if TIF.Event then
+		TIF.Event("grenade", "soldier ", best:EntIndex(), " threw back a ", g:GetClass())
+	end
+
+	return best
 end
 
 hook.Add("OnEntityCreated", "tif_react22_grenades", function(ent)
@@ -366,7 +495,12 @@ hook.Add("Think", "tif_react22_grenades", function()
 				local any = false
 				local hero
 
-				if not g.tifSmotherRolled then
+				if not g.tifTossRolled then
+					g.tifTossRolled = true
+					hero = R.TryToss(g, now)
+				end
+
+				if not hero and not g.tifSmotherRolled then
 					g.tifSmotherRolled = true
 					local ng
 					ng, hero = R.TrySmother(g, now)

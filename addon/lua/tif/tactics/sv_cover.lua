@@ -450,7 +450,7 @@ function C.Find(npc, threat, opts)
 		table.sort(ranked, function(a, b) return a.pre > b.pre end)
 		stats.baked = #ranked
 
-		local limit = math_min(#ranked, 10)
+		local limit = math_min(#ranked, 14)
 		for i = 1, limit do
 			if traces.n >= C.MAX_TRACES then break end
 			tested = tested + 1
@@ -485,7 +485,7 @@ function C.Find(npc, threat, opts)
 		end
 	end
 
-	if not best or (not best.canShoot and bakedUsable < 2) then
+	if not best or not best.canShoot or bakedUsable < 3 then
 		local function fan(origin, yawCenter, spread, count, len)
 			local low, high = origin + Vector(0, 0, C.WAIST), origin + Vector(0, 0, C.CHEST)
 
@@ -537,6 +537,23 @@ function C.Find(npc, threat, opts)
 
 	local toT = flat(threat - center)
 	local propProbes = {}
+
+	if spend(traces, 1) then
+		local from = npcPos + VEC_40
+		local lf = line(from, threatEye)
+		local d = lf.Hit and not lf.StartSolid and lf.Fraction * from:Distance(threatEye) or 0
+
+		if d > 90 and (not maxTravel2 or d * d <= maxTravel2) and lf.HitPos:DistToSqr(threat) > 140 * 140 then
+			local p = lf.HitPos - flat(threatEye - from) * (C.HUG - 4)
+			p.z = npcPos.z
+			local k = math.floor(p.x / 32) .. ":" .. math.floor(p.y / 32)
+
+			if not seen[k] then
+				seen[k] = true
+				propProbes[1] = p
+			end
+		end
+	end
 
 	for _, ent in ipairs(ents.FindInSphere(center, radius)) do
 		if C.IsCoverEntity(ent) then

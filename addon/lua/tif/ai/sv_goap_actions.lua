@@ -9,6 +9,7 @@ local Unit = rtxlib.math.Unit
 local math_max, math_min = math.max, math.min
 
 local UP40 = Vector(0, 0, 40)
+local UP56 = Vector(0, 0, 56)
 local HEAD_OFF = Vector(0, 0, 3)
 local CHEST_OFF = Vector(0, 0, 6)
 
@@ -68,6 +69,76 @@ local function evasive_point(npc, threatPos, faction, now)
 	end
 
 	return best
+end
+
+G.SHIFT_EVERY = { 3.5, 6.5 }
+G.SHIFT_SPAN = { 120, 240 }
+G.CLEAR_SPAN = { 70, 110 }
+G.SHIFT_MIN_DIST = 250
+G.SHIFT_MAX_SUPP = 0.5
+G.CLOSE_RELOAD = 650
+
+local laneTr = { mask = MASK_SOLID_BRUSHONLY }
+local function open_lane(a, b)
+	laneTr.start, laneTr.endpos = a, b
+	return not util.TraceLine(laneTr).Hit
+end
+
+local function lateral_spot(npc, threatPos, avoid, span)
+	local pos = npc:GetPos()
+	local ux, uy = Unit(threatPos.x - pos.x, threatPos.y - pos.y, 0)
+	if ux == 0 and uy == 0 then return nil end
+
+	local sx, sy = -uy, ux
+	local first = math.random() < 0.5 and -1 or 1
+	if IsValid(avoid) then
+		local ap = avoid:GetPos()
+		first = ((ap.x - pos.x) * sx + (ap.y - pos.y) * sy) > 0 and -1 or 1
+	end
+
+	local eye = threatPos + UP40
+	for _, side in ipairs({ first, -first }) do
+		local d = math.Rand(span[1], span[2])
+		local raw = Vector(pos.x + sx * side * d, pos.y + sy * side * d, pos.z)
+		local p = Move.Snap and Move.Snap(raw) or raw
+
+		if p and p:DistToSqr(pos) > (span[1] * 0.6) ^ 2 and open_lane(pos + UP40, p + UP40) and open_lane(p + UP56, eye) then
+			return p
+		end
+	end
+
+	return nil
+end
+
+local function keep_moving_fire(npc, ctx, now, voluntary)
+	local ad = ctx.actionData
+	local m = npc.tifMove
+
+	if ad.shiftGoal and (npc:GetPos():DistToSqr(ad.shiftGoal) < 40 * 40 or not (m and m.goal) or m.tag ~= "shift") then
+		ad.shiftGoal = nil
+	end
+	if ad.shiftGoal then return true end
+
+	local blocked = (npc.tifFFBlockedAt or 0) > now - 0.6
+	ad.nextShift = ad.nextShift or now + math.Rand(2, 4)
+
+	local w = ctx.world
+	local wants = blocked
+	if not wants and voluntary and now >= ad.nextShift then
+		ad.nextShift = now + math.Rand(G.SHIFT_EVERY[1], G.SHIFT_EVERY[2])
+		wants = ctx.c.visible and w._supp < G.SHIFT_MAX_SUPP and w._dist > G.SHIFT_MIN_DIST and not npc.tifBipod
+			and not npc.tifProne and math.random() < 0.35 + w._aggression * 0.4
+	end
+	if not wants then return false end
+
+	local p = lateral_spot(npc, ctx.c.pos, blocked and npc.tifFFBlocker or nil, blocked and G.CLEAR_SPAN or G.SHIFT_SPAN)
+	if p and Move.SetGoal(npc, p, "tactical", "shift") then
+		ad.shiftGoal = p
+		npc.tifStance = A.STANCE_STAND
+		return true
+	end
+
+	return false
 end
 
 local function cover_valid(npc, c, faction, now)
@@ -442,6 +513,10 @@ local function make_actions()
 				if not Weapon.Reloading(npc) then
 					Weapon.StartReload(npc)
 				end
+				if ctx.world._dist < G.CLOSE_RELOAD then
+					Move.Stop(npc)
+					return true
+				end
 				local back = G.FindRetreatPoint(npc:GetPos(), ctx.c.pos, 260, ctx.world._faction, now)
 					or evasive_point(npc, ctx.c.pos, ctx.world._faction, now)
 				if back and Move.SetGoal(npc, back, "sprint", "goap_reload") then
@@ -456,6 +531,34 @@ local function make_actions()
 				local moving = Move.Moving(npc)
 				npc.tifStance = moving and A.STANCE_STAND or A.STANCE_CROUCH
 				npc.tifFace = moving and nil or (ctx.c.pos + UP40)
+				if not Weapon.Reloading(npc) then
+					return "done"
+				end
+				return "running"
+			end,
+		}),
+
+		RGOAP.Action({
+			name = "ReloadConcealed",
+			pre = {},
+			eff = { hasAmmo = true, ammoLow = false },
+			check = function(npc, w)
+				return not w.targetVisible and not w.underFire and not w.atCover
+			end,
+			cost = 1.3,
+			enter = function(npc, ctx, now)
+				npc.tifFire.want = false
+				Move.Stop(npc)
+				if not Weapon.Reloading(npc) then
+					Weapon.StartReload(npc)
+				end
+				return true
+			end,
+			tick = function(npc, ctx, now)
+				npc.tifFire.want = false
+				npc.tifMode = A.MODE_AIM
+				npc.tifStance = A.STANCE_CROUCH
+				npc.tifFace = ctx.c.pos + UP40
 				if not Weapon.Reloading(npc) then
 					return "done"
 				end
@@ -563,7 +666,7 @@ local function make_actions()
 				local c = ctx.c
 				local aim = c.visible and aim_point(npc, c, now) or (c.pos + UP40)
 				npc.tifMode = A.MODE_AIM
-				npc.tifStance = A.STANCE_CROUCH
+				npc.tifStance = keep_moving_fire(npc, ctx, now, false) and A.STANCE_STAND or A.STANCE_CROUCH
 				npc.tifFace = aim
 				npc.tifFire.aimPos = aim
 				npc.tifFire.target = c.ent
@@ -946,9 +1049,8 @@ local function make_actions()
 					end
 
 					if ad.backGoal then
-						npc.tifFace, npc.tifFire.want, npc.tifCoverFire = nil, false, nil
 						npc.tifStance = A.STANCE_STAND
-						if not Move.Moving(npc) and not Move.SetGoal(npc, ad.backGoal, "sprint", "back_off") then
+						if not Move.Moving(npc) and not Move.SetGoal(npc, ad.backGoal, "tactical", "back_off") then
 							ad.backGoal = nil
 							ad.backBlockedUntil = now + 2.5
 							Move.Stop(npc)
@@ -967,6 +1069,9 @@ local function make_actions()
 					npc.tifStance = A.STANCE_STAND
 				else
 					ctx.actionData.backGoal = nil
+					if keep_moving_fire(npc, ctx, now, true) then
+						return "running"
+					end
 					Move.Stop(npc)
 
 					local BP = TIF.BipodMW
