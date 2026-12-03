@@ -154,13 +154,9 @@ function TIF.SpawnSoldiers(ply, faction, count, arch, center, face, opts)
 	end
 
 	for _, p in ipairs(pts) do
-		local ent = ents.Create("tif_soldier_" .. faction)
-		if not IsValid(ent) then
-			ent = ents.Create("tif_soldier")
-
-			if IsValid(ent) then
-				ent.tifSpawnFaction = faction
-			end
+		local ent = ents.Create("tif_soldier")
+		if IsValid(ent) then
+			ent.tifSpawnFaction = faction
 		end
 
 		if IsValid(ent) then

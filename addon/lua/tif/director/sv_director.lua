@@ -99,11 +99,181 @@ local function all_areas()
 end
 D.Areas = all_areas
 
+D.REACH_EVERY = 15
+D.REACH_SNAP = 250
+
+local cvReach = GetConVar("tif_dir_reachable")
+
+local reach = { set = nil, list = nil, at = -99 }
+local clipCache = {}
+local clipTr = { mask = CONTENTS_PLAYERCLIP }
+local CLIP_HEIGHTS = { 18, 48 }
+
+local function player_area(ply)
+	return navmesh.GetNearestNavArea(ply:GetPos(), false, D.REACH_SNAP, false, true)
+		or navmesh.GetNearestNavArea(ply:GetPos(), false, D.REACH_SNAP * 4, false, false)
+end
+
+local function inward(p, toward, dist)
+	local d = toward - p
+	d.z = 0
+	local len = d:Length()
+	if len < 1 then return p end
+
+	return p + d * (math.min(dist, len) / len)
+end
+
+local function clipped(a, b)
+	local key = a:GetID() * 65536 + b:GetID()
+	local hit = clipCache[key]
+	if hit ~= nil then return hit end
+
+	local ac, bc = a:GetCenter(), b:GetCenter()
+	local pa = inward(a:GetClosestPointOnArea(bc), ac, 16)
+	local pb = inward(b:GetClosestPointOnArea(ac), bc, 16)
+	hit = false
+
+	for _, h in ipairs(CLIP_HEIGHTS) do
+		clipTr.start = pa + Vector(0, 0, h)
+		clipTr.endpos = pb + Vector(0, 0, h)
+		if util.TraceLine(clipTr).Hit then
+			hit = true
+			break
+		end
+	end
+
+	clipCache[key] = hit
+	return hit
+end
+
+local function flood(seeds, step)
+	local seen, queue, head = {}, {}, 1
+	for _, a in ipairs(seeds) do
+		if not seen[a] then
+			seen[a] = true
+			queue[#queue + 1] = a
+		end
+	end
+
+	while queue[head] do
+		local a = queue[head]
+		head = head + 1
+		step(a, function(b)
+			if IsValid(b) and not seen[b] then
+				seen[b] = true
+				queue[#queue + 1] = b
+			end
+		end)
+	end
+
+	return seen
+end
+
+local function forward(a, push)
+	for _, b in ipairs(a:GetAdjacentAreas()) do
+		if not clipped(a, b) then
+			push(b)
+		end
+	end
+end
+
+local function backward(a, push)
+	for _, b in ipairs(a:GetAdjacentAreas()) do
+		if b:IsConnected(a) and not clipped(b, a) then
+			push(b)
+		end
+	end
+
+	for _, b in ipairs(a:GetIncomingConnections()) do
+		if not clipped(b, a) then
+			push(b)
+		end
+	end
+end
+
+local function rebuild_reach(seeds)
+	local fwd, back = flood(seeds, forward), flood(seeds, backward)
+	local set, list = {}, {}
+
+	for _, a in ipairs(all_areas()) do
+		if fwd[a] and back[a] then
+			set[a] = true
+			list[#list + 1] = a
+		end
+	end
+
+	reach.set, reach.list = set, list
+end
+
+function D.PlayableAreas(players)
+	if not cvReach:GetBool() then return all_areas() end
+
+	local now = CurTime()
+	local seeds, stale = {}, now - reach.at > D.REACH_EVERY
+
+	for _, ply in ipairs(players) do
+		local a = player_area(ply)
+		if IsValid(a) then
+			seeds[#seeds + 1] = a
+			if not (reach.set and reach.set[a]) then
+				stale = true
+			end
+		end
+	end
+
+	if stale and #seeds > 0 then
+		reach.at = now
+		rebuild_reach(seeds)
+	end
+
+	if reach.list and #reach.list > 0 then
+		return reach.list
+	end
+
+	return #seeds == 0 and {} or all_areas()
+end
+
+hook.Add("PostCleanupMap", "tif_director_reach", function()
+	clipCache, reach.set, reach.list, reach.at = {}, nil, nil, -99
+end)
+
+concommand.Add("tif_dir_reach_debug", function(ply)
+	if IsValid(ply) and not ply:IsSuperAdmin() and not game.SinglePlayer() then return end
+
+	local players = D.Players()
+	reach.at = -99
+	local list = D.PlayableAreas(players)
+	local all = all_areas()
+	local msg = string.format("[TIF] playable areas %d of %d", #list, #all)
+
+	if IsValid(ply) then
+		ply:ChatPrint(msg)
+	else
+		print(msg)
+	end
+
+	local set = {}
+	for _, a in ipairs(list) do
+		set[a] = true
+	end
+
+	for _, a in ipairs(all) do
+		debugoverlay.Box(a:GetCenter(), Vector(-8, -8, 0), Vector(8, 8, 24), 20, set[a] and Color(40, 220, 60, 40) or Color(230, 40, 40, 80))
+	end
+end, nil, "Show which navmesh areas the directors may spawn in (green) and which are skipped (red), 20 s. Needs developer 1")
+
+function D.Reachable(pos)
+	if not (cvReach:GetBool() and reach.set) then return true end
+
+	local a = navmesh.GetNearestNavArea(pos, false, D.REACH_SNAP, false, true)
+	return IsValid(a) and reach.set[a] == true
+end
+
 function D.FindSpawn(minD, maxD, opts)
 	opts = opts or {}
 	local players = D.Players()
 	if #players == 0 then return nil end
-	local areas = all_areas()
+	local areas = D.PlayableAreas(players)
 	if #areas == 0 then return nil end
 	local found = {}
 	local want = opts.ahead and 5 or 1

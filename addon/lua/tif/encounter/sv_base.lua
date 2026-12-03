@@ -31,17 +31,10 @@ end
 
 local function spawn_one(faction, arch, pos, yaw)
 	local p = TIF.FreeSpot(TIF.Move.Snap(pos) or pos)
-	local ent = ents.Create("tif_soldier_" .. faction)
-
-	if not IsValid(ent) then
-		ent = ents.Create("tif_soldier")
-
-		if IsValid(ent) then
-			ent.tifSpawnFaction = faction
-		end
-	end
-
+	local ent = ents.Create("tif_soldier")
 	if not IsValid(ent) then return nil end
+
+	ent.tifSpawnFaction = faction
 
 	ent.tifArchId = TIF.Archetypes[arch or ""] and arch or "rifleman"
 	ent.tifNoAutoSquad = true

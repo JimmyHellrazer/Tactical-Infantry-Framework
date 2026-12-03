@@ -117,6 +117,11 @@ local function build_clip(row, seq, longNames)
 	end
 
 	local x, y, _, yaw = move_at(keys, frames - 1)
+	if row.move then
+		local m = numbers(row.move)
+		x, y, yaw = m[1] or x, m[2] or y, m[3] or yaw
+	end
+
 	local tags, lplant, rplant = read_events(seq, longNames)
 	local clip = {
 		seq = seq.label,
@@ -166,8 +171,10 @@ local function read_guns(rows, guns)
 		end
 
 		local hold = { a = joined(row, "a"), r = joined(row, "r"), o = joined(row, "o") }
-		if hold.a or hold.r or hold.o then
+		if hold.a and #hold.a == 12 and hold.r and #hold.r > 0 then
 			guns.hold[src] = hold
+		elseif hold.a or hold.r or hold.o then
+			guns.broken = (guns.broken or 0) + 1
 		end
 	end
 end
@@ -225,4 +232,8 @@ end
 
 local clips, guns = load_pack()
 Rig.GunHold, Rig.GunUndriven, Rig.GunLow = guns.hold, guns.undriven, guns.low
+
+if guns.broken then
+	MsgC(Color(255, 120, 80), "[TIF] ", guns.broken, " gun hold entries in the tif_mw models are incomplete and were skipped (", table.Count(guns.hold), " loaded)\n")
+end
 Rig.RegisterClips(PACK, clips)

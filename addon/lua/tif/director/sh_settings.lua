@@ -47,6 +47,7 @@ for _, spec in pairs(DS.Specs) do
 end
 
 CreateConVar("tif_surv_rewards", "1", FLAGS, "Soldier Survival wave rewards")
+CreateConVar("tif_dir_reachable", "1", FLAGS, "Directors only spawn soldiers in navmesh areas the players can walk to (and back from)")
 
 local function value_of(s, raw)
 	if s[4] == "bool" then return tobool(raw) end

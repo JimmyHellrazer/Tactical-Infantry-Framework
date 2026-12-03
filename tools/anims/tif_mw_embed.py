@@ -33,15 +33,7 @@ def z_at(z, frame):
 
 def motion(clip, frames):
     c, z = clip.get("curve") or [], clip.get("zcurve") or []
-    pts = [(curve_at(c, f, 0), curve_at(c, f, 1), z_at(z, f), curve_at(c, f, 2)) for f in range(frames)]
-    move, last = clip.get("move"), frames - 1
-    held = last - last % 3
-    if move and c and frames == clip.get("frames") and held < last:
-        a, b = pts[held], (move[0], move[1], pts[last][2], move[2])
-        for f in range(held + 1, last + 1):
-            t = (f - held) / float(last - held)
-            pts[f] = tuple(a[k] + (b[k] - a[k]) * t for k in range(4))
-    return pts
+    return [(curve_at(c, f, 0), curve_at(c, f, 1), z_at(z, f), curve_at(c, f, 2)) for f in range(frames)]
 
 
 def fits(pts, a, b, eps_pos, eps_yaw):
@@ -294,6 +286,10 @@ def main(src_root, cat_path, dst_root, guns_path=None):
                     row += [kv_quote("from"), kv_quote(c["from"])]
                 if c["frames"] != frames:
                     row += [kv_quote("frames"), kv_quote(c["frames"])]
+                end = motion(c, c["frames"])[-1] if c.get("curve") else (0, 0, 0, 0)
+                mv = c.get("move") or [0, 0, 0]
+                if max(abs(mv[0] - end[0]), abs(mv[1] - end[1]), abs(mv[2] - end[3])) > 0.05:
+                    row += [kv_quote("move"), kv_quote(" ".join(num(v) for v in mv))]
                 if bool(c.get("loop")) != is_loop:
                     row += [kv_quote("loop"), kv_quote("1" if c.get("loop") else "0")]
                 if c.get("ub"):

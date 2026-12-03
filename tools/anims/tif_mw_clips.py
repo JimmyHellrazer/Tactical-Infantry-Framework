@@ -115,6 +115,8 @@ def build(models_dir):
                 if k in row:
                     c[k] = [float(v) for v in row[k].split()]
             x, y, _, yaw = move_at(moves, frames - 1)
+            if "move" in row:
+                x, y, yaw = [float(v) for v in row["move"].split()]
             c.update({"from": row.get("from", row["seq"]), "dur": round(dur, 3), "frames": frames,
                       "loop": (row["loop"] == "1") if "loop" in row else bool(s["flags"] & 1),
                       "move": [r1(x), r1(y), r1(yaw)], "speed": r1(math.hypot(x, y) / max(0.01, dur)), "curve": []})
