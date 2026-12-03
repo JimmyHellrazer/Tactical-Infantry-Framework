@@ -31,7 +31,7 @@ local function lmg(npc)
 end
 
 function B.Use(npc)
-	return npc.tifHomeHost ~= nil and lmg(npc) and TIF.Rig.Clip("mwb_stand_aim", npc.tifHomeHost) ~= nil
+	return npc.tifHomeHost ~= nil and lmg(npc)
 end
 
 function B.Set(npc, now)

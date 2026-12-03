@@ -17,10 +17,6 @@ local function has(npc, n)
 	return npc.tifHomeHost and TIF.Rig.Clip(n, npc.tifHomeHost) ~= nil
 end
 
-function LS.Use(npc)
-	return TIF.HitsMW and TIF.HitsMW.Use(npc) and has(npc, "mwls_idle") and has(npc, "mwls_getup")
-end
-
 local function frame(npc)
 	local r = math.rad(npc:GetAngles().y)
 	return Vector(math.cos(r), math.sin(r), 0), Vector(-math.sin(r), math.cos(r), 0)

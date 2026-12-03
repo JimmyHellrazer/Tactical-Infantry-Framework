@@ -57,7 +57,7 @@ local function setup(npc)
 	npc.tifBomberSetup = true
 	npc.tifBomberState = B.NW_ARMED
 	npc.TIFDropWeapon = no_drop
-	npc.tifMwPassive = false
+	npc.tifNoPassive = true
 	npc.tifPendingReact = nil
 	npc.loco:SetAcceleration(B.ACCEL)
 	npc:SetTIFWeapon("")

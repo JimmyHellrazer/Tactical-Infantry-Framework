@@ -11,7 +11,7 @@ Damage, range and falloff stay the weapon base's (_tif_bases.lua). Per gun here:
   reload   seconds out of the fight reloading (the MW reload clip is stretched to it: rifle clip 3.3 s, SMG 3.3 s,
            LMG 2.9 s, shotgun 3.2 s, pistol 1.5 s, RPG 2.7 s)
 Values follow the real guns / their MW19 / MWII versions, rounded. gun_compile.py writes them into each gun's Lua
-(lua_block); apply_tune.py (scratchpad) applied them to the built guns.
+(apply); apply_tune.py (scratchpad) applied them to the built guns.
 """
 
 TUNE = {
@@ -74,17 +74,23 @@ TUNE = {
 }
 
 
-def lua_block(gid):
-    """The gun's tuning as Lua lines (after SWEP = table.Copy(base)), or "" if it isn't in TUNE."""
-    t = TUNE.get(gid)
+def apply(entry):
+    t = TUNE.get(entry["id"])
     if not t:
-        return ""
-    auto = "true" if t["auto"] else "false"
-    return ("SWEP.Primary = { ClipSize = %d, DefaultClip = %d, Automatic = %s, Ammo = SWEP.Primary and SWEP.Primary.Ammo }\n"
-            "SWEP.TIFDef.rate = %.4f\nSWEP.TIFDef.auto = %s\nSWEP.TIFDef.reload_time = %.2f\n") % (
-        t["mag"], t["mag"], auto, 60.0 / t["rpm"], auto, t["reload"]) + (
-        # (0.38.2) the semi-auto fire pattern, by range (TIF sv_weapon W.SEMI): "dmr" or "heavy"
-        'SWEP.TIFDef.semi = "%s"\n' % t["semi"] if t.get("semi") else "") + (
-        # (0.38.3) a damage override, only where the user asked (FAL: between the rifles' 22 and the DMRs' 44)
-        'SWEP.TIFDef.damage = %d\n' % t["dmg"] if t.get("dmg") else "") + (
-        'SWEP.TIFDef.batch_spread = %g\n' % t["spread"] if t.get("spread") else "")
+        return entry
+    entry["clip"], entry["auto"] = t["mag"], t["auto"]
+    entry["rate"], entry["reload"] = round(60.0 / t["rpm"], 4), t["reload"]
+    extra = {}
+    if t.get("semi"):
+        extra["semi"] = t["semi"]
+    if t.get("dmg"):
+        extra["damage"] = t["dmg"]
+    if t.get("spread"):
+        extra["batch_spread"] = t["spread"]
+    keep = {k: v for k, v in (entry.get("def") or {}).items() if k not in ("semi", "damage", "batch_spread")}
+    keep.update(extra)
+    if keep:
+        entry["def"] = keep
+    else:
+        entry.pop("def", None)
+    return entry

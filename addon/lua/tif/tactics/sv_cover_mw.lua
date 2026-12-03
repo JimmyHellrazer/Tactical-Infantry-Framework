@@ -39,14 +39,7 @@ local function clip_on_body(npc, name)
 end
 
 function MW.Use(npc)
-	local home = npc.tifHomeHost
-	if not home then return false end
-
-	if npc.tifMwCover == nil then
-		npc.tifMwCover = clip_on_body(npc, "mwc_ls_hide") ~= nil
-	end
-
-	return npc.tifMwCover
+	return npc.tifHomeHost ~= nil
 end
 
 local function role(cov, r)
@@ -139,7 +132,6 @@ end
 MW.HoldsPistol = holds_pistol
 
 function MW.Prepare(npc, cov)
-	cov.mw = true
 	cov.host = npc.tifHomeHost
 	cov.pstl = holds_pistol(npc)
 
@@ -217,7 +209,6 @@ local function arrival_start(c)
 	return Vector(-mx * cs + my * sn, -mx * sn - my * cs, 0), -myaw
 end
 
-local GAITS = { jog = true, run = true }
 
 MW.CQB_WALK_MAX = 130
 
@@ -713,7 +704,7 @@ local PAIN_HIDDEN = { idle = true, look = true, look_in = true, look_out = true,
 local PAIN_EXPOSED = { aim_in = true, aim = true }
 function MW.Pain(npc, region, dir, big, now)
 	local cov = npc.tifCov
-	if not (cov and cov.mw and cov.t) then return nil end
+	if not (cov and cov.t) then return nil end
 
 	local phase = cov.phase
 	local exposed = PAIN_EXPOSED[phase]
@@ -770,7 +761,7 @@ MW.KEEP_CROUCH = 2
 
 function MW.SwitchClip(npc, slot)
 	local cov = npc.tifCov
-	if not cov or not cov.mw or not cov.t then return nil end
+	if not cov or not cov.t then return nil end
 
 	if cov.phase ~= "idle" and cov.phase ~= "look" and cov.phase ~= "twitch" then
 		return nil
@@ -832,7 +823,7 @@ end
 
 function MW.ExitTo(npc, goal, reason)
 	local cov = npc.tifCov
-	if not cov or not cov.mw or not goal then return false end
+	if not cov or not goal then return false end
 
 	local now = CurTime()
 	if cov.phase == "exit" then

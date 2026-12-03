@@ -35,14 +35,7 @@ local function has(npc, name)
 end
 
 function P.Use(npc)
-	local home = npc.tifHomeHost
-	if not home then return false end
-
-	if npc.tifMwPassive == nil then
-		npc.tifMwPassive = has(npc, "mwa_idle")
-	end
-
-	return npc.tifMwPassive
+	return npc.tifHomeHost ~= nil and not npc.tifNoPassive
 end
 
 local function moving(npc)

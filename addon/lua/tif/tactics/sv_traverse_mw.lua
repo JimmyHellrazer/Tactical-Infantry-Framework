@@ -29,7 +29,7 @@ local function trace(a, b, skip)
 end
 
 function T.Use(npc)
-	return npc.tifHomeHost ~= nil and TIF.Rig.Clip("mwtr_mantle_sm", npc.tifHomeHost) ~= nil
+	return npc.tifHomeHost ~= nil
 end
 
 local function tag_u(c, name)

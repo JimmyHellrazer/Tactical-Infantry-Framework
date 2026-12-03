@@ -8,13 +8,11 @@ FF = sorted(glob.glob(os.path.join(os.environ.get("LOCALAPPDATA", ""), "Medal", 
 FF = FF[-1] if FF else "ffmpeg"
 MW_DIRS = [d for d in glob.glob(os.path.join(ADDONS, "*")) if os.path.isdir(d) and re.match(r"(modern_|mw_base_|black_ops_)", os.path.basename(d))]
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import guns_lua
 need = set()
-for f in glob.glob(os.path.join(TIF, "lua", "tif", "gta", "weapons", "weapon_tifmw_*.lua")):
-    t = open(f, encoding="utf-8").read()
-    m = re.search(r"SWEP\.TIFDef\.mw = (\{.*\})\s*$", t, re.M)
-    if not m:
-        continue
-    need.update(re.findall(r'"([^"]+)"', m.group(1)))
+for g in guns_lua.load():
+    need.update(re.findall(r'"([^"]+)"', json.dumps(g.get("mw") or {})))
 need.discard("")
 print(len(need), "sound names used by TIF's guns")
 
@@ -76,9 +74,8 @@ if "--miss" in sys.argv:
     g = collections.Counter(re.sub(r"[._](\w+)$", "", m) for m in missing)
     print(g.most_common(40))
     print([m for m in missing if m.startswith(("ps", "wfoly"))][:30])
-    for w in glob.glob(os.path.join(TIF, "lua", "tif", "gta", "weapons", "weapon_tifmw_*.lua")):
-        t = open(w, encoding="utf-8").read()
-        if any(m in t for m in missing): print("  uses missing:", os.path.basename(w))
+    for g in guns_lua.load():
+        if any(m in json.dumps(g.get("mw") or {}) for m in missing): print("  uses missing:", g["id"])
 
 def clean(p):
     return re.sub(r"^[\^\)\(\*\#\@\>\<\!\?\&\~\$\%\]\[\}\{]+", "", p).replace("\\", "/")

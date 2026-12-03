@@ -159,7 +159,7 @@ local function base_situation(npc, dmg)
 		return "sit"
 	end
 
-	if cov and cov.mw and cov.t and not OUT_OF_COVER[cov.phase] then
+	if cov and cov.t and not OUT_OF_COVER[cov.phase] then
 		return "cover_" .. cov.t
 	end
 
@@ -243,7 +243,7 @@ local function situation(npc, dmg)
 		return { "act_" .. act.name, "stand" }
 	end
 
-	if cov and cov.mw and cov.t and not OUT_OF_COVER[cov.phase] then
+	if cov and cov.t and not OUT_OF_COVER[cov.phase] then
 		if cov.t == "cr" and (cov.phase == "aim" or cov.phase == "aim_in" or cov.phase == "aim_out") then
 			return { "cover_crexp", "cover_cr" }
 		end
@@ -284,7 +284,6 @@ H.Situation = situation
 H.PRONE_SHIFT = 26.6
 H.PRONE_CUT = { 0.4, 0.5 }
 H.VEL_WINDOW = 0.1
-local SHIFT_MIN, SHIFT_MAX = Vector(-6, -6, 0), Vector(6, 6, 8)
 
 local function prone_death_shift(npc)
 	npc.tifProne = nil
@@ -615,7 +614,7 @@ function H.Pain(npc, dmg)
 	if R22 and R22.Assess(npc, dmg, now) then return true end
 
 	local cov = npc.tifCov
-	if cov and cov.mw and now >= (npc.tifNextPain or 0) and not npc.tifDowned and TIF.CoverBehave.MW.Pain then
+	if cov and now >= (npc.tifNextPain or 0) and not npc.tifDowned and TIF.CoverBehave.MW.Pain then
 		if math.random() > math.Clamp(dmg:GetDamage() / 30, 0.4, 0.9) then
 			return false
 		end

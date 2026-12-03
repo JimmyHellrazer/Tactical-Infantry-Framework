@@ -190,94 +190,50 @@ def model(gid, meta, lod1, lod2):
     return notes
 
 
-# TIF's weapon bases (lua/tif/rig/weapons/_tif_bases.lua, TIF 0.38.0: no GTA weapon definitions any more)
 BASE = {"rifle": "rifle", "dmr": "marksman", "lmg": "lmg", "smg": "smg", "shotgun": "shotgun", "pistol": "pistol",
         "rpg": "launcher"}
 DMR = ("ebr", "ebr_sup", "sks", "svd", "svd_plague", "m13_dmr", "rytec")
 
-WEAPON_LUA = '''local base = TIF.Rig.WeaponBases and TIF.Rig.WeaponBases["{base}"]
-if not base then return end
-local SWEP = table.Copy(base)
-SWEP.ClassName = "weapon_tifmw_{id}"
-SWEP.PrintName = "{name}"
-SWEP.Category = "TIF MW guns"
-SWEP.WorldModel = "models/tif_guns/{id}.mdl"
-SWEP.TIFDef.mag = nil
-SWEP.TIFBaked = {{ id = "{id}", swep = "{swep}", tiers = {{ {tiers} }} }}
-{suppressed}{mw}{hold}TIF.Rig.RegisterWeaponDef(SWEP)
-'''
-
-
-def lua(v):
-    """Python value -> Lua literal (strings, numbers, lists, dicts)."""
-    if isinstance(v, str):
-        return '"%s"' % v.replace("\\", "/").replace('"', '\\"')
-    if isinstance(v, bool):
-        return "true" if v else "false"
-    if isinstance(v, (int, float)):
-        return "%g" % v
-    if isinstance(v, list):
-        return "{ " + ", ".join(lua(x) for x in v) + " }"
-    if isinstance(v, dict):
-        def key(k):
-            return k if re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", k) else '["%s"]' % k
-        return "{ " + ", ".join("%s = %s" % (key(k), lua(x)) for k, x in v.items() if x is not None) + " }"
-    return "nil"
-
-
 def holds(gid):
-    """The gun's place on the MW body's j_gun and its left-hand finger pose (gun_holds.py), as SWEP.TIFBaked.hold."""
     p = os.path.join(BUILD, gid + "_hold.json")
     if not os.path.exists(p):
-        return ""
+        return None
     h = json.load(open(p))
-    if not h:
-        return ""
-    return "SWEP.TIFBaked.hold = %s\n" % lua(h)
+    return h or None
 
 
 def mw_sounds(gid):
-    """The MW sounds recorded by tif_gunbake_sounds (data/tif_gunbake/<id>_sounds.json), as SWEP.TIFDef.mw."""
     p = os.path.join(DATA, gid + "_sounds.json")
     if not os.path.exists(p):
-        return ""
+        return None
     s = json.load(open(p, encoding="utf-8-sig"))
     keep ={k: s.get(k) for k in ("fire", "tailOut", "tailIn", "reload", "reloadEmpty") if s.get(k)}
-    # (util.TableToJSON writes the reload events as {time, sound} lists)
     for k in ("reload", "reloadEmpty"):
         if k in keep:
             keep[k] = [[float(e[0]), str(e[1])] for e in keep[k]]
-    return "SWEP.TIFDef.mw = %s\n" % lua(keep)
+    return keep
 
 
 def weapon_lua(gid, meta):
-    kind = "dmr" if gid in DMR else meta.get("kind", "rifle")
-    out_dir = os.path.join(ADDON, "lua", "tif", "gta", "weapons")
-    os.makedirs(out_dir, exist_ok=True)
-    text = WEAPON_LUA.format(id=gid, note=(meta.get("note") or "").replace("\n", " "), base=BASE[kind],
-                             name=gid.replace("_", " ").upper(), swep=meta.get("swep", ""),
-                             tiers=", ".join('"%s"' % t for t in meta.get("tiers") or []),
-                             suppressed="SWEP.MWA_Suppressed = true\n" if meta.get("suppressed") else "",
-                             mw=mw_sounds(gid), hold=holds(gid))
-    # (TIF 0.38.1) per-gun rate of fire / fire mode / magazine / reload time from gun_tune.py, after the model line
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import gun_tune
-    tune = gun_tune.lua_block(gid)
-    if tune:
-        text = re.sub(r'(SWEP\.WorldModel = "[^"]*"\n)', lambda m: m.group(1) + tune, text, count=1)
-    with open(os.path.join(out_dir, "weapon_tifmw_%s.lua" % gid), "w") as f:
-        f.write(strip_comments(text))
+    import guns_lua
+    kind = "dmr" if gid in DMR else meta.get("kind", "rifle")
+    old = next((g for g in guns_lua.load() if g["id"] == gid), {}) if os.path.exists(guns_lua.GUNS_JSON) else {}
+    entry = {"id": gid, "base": BASE[kind], "name": old.get("name") or gid.replace("_", " ").upper(),
+             "tiers": meta.get("tiers") or [], "clip": old.get("clip", 30), "auto": old.get("auto", True),
+             "rate": old.get("rate", 0.1), "reload": old.get("reload", 2.0)}
+    if meta.get("swep"):
+        entry["swep"] = meta["swep"]
+    if meta.get("suppressed"):
+        entry["suppressed"] = True
+    for key, value in (("mw", mw_sounds(gid)), ("hold", holds(gid))):
+        if value:
+            entry[key] = value
+    gun_tune.apply(entry)
+    guns_lua.upsert(entry)
     return "weapon_tifmw_" + gid
 
-
-def strip_comments(text):
-    out = []
-    for line in text.splitlines():
-        if line.lstrip().startswith("--"):
-            out.append("")
-            continue
-        out.append(re.sub(r'\s+--\s[^"]*$', "", line))
-    return re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip("\n") + "\n"
 
 
 def main():

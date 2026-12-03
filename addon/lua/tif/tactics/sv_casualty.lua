@@ -1,5 +1,4 @@
 local TIF = TIF
-local AW = TIF.AWARE
 TIF.Anim = TIF.Anim or {}
 local A = TIF.Anim
 TIF.Action = TIF.Action or {}
@@ -15,7 +14,6 @@ local cvOn = CreateConVar("tif_downed", "1", FCVAR_ARCHIVE, "Soldiers can be wou
 local cvChance = CreateConVar("tif_downed_chance", "0.2", FCVAR_ARCHIVE, "Chance that a killing hit downs a soldier instead (0..1)")
 local cvBleed = CreateConVar("tif_bleedout", "45", FCVAR_ARCHIVE, "Seconds a downed soldier lasts without treatment")
 
-CAS.TREAT_TIME = 5
 CAS.MEDIC_RANGE = 1500
 
 CAS.MIN_ALLIES = 2
@@ -47,24 +45,11 @@ function CAS.CanGoDown(npc, now)
 	return false
 end
 
-local DOWN_CLIPS = { "getup_tki_back", "getup_tk_back", "getup_ts_back" }
-local UP_CLIPS = { { "getup_tki_back", "getup_tk_back" }, { "getup_dki_getup_r_0", "getup_dki_getup_l_0" } }
-
 local function log(npc, ...)
 	local sq = npc.tifSquad
 	if sq and TIF.Squad.Log then
 		TIF.Squad.Log(sq, "[casualty] #", npc:EntIndex(), " ", ...)
 	end
-end
-
-local function first_clip(npc, list)
-	for _, n in ipairs(list) do
-		if Act.Clip(npc, n) then
-			return n
-		end
-	end
-
-	return nil
 end
 
 function CAS.TryDown(npc, dmg)
@@ -117,16 +102,7 @@ function CAS.Down(npc, dmg)
 	npc.tifDownedWeapon = npc:GetTIFWeapon()
 	npc:SetTIFWeapon("")
 
-	local LS = TIF.LastStandMW
-	if LS and LS.Use(npc) then
-		LS.Down(npc, dmg, now)
-	else
-		local clip = first_clip(npc, DOWN_CLIPS)
-		if clip then
-			Act.Play(npc, clip)
-			npc:SetNW2Float("tif_act_cycle", 0)
-		end
-	end
+	TIF.LastStandMW.Down(npc, dmg, now)
 
 	npc.tifHitboxPose = "down"
 	npc:SetNW2Bool("tif_downed", true)
@@ -171,34 +147,7 @@ CAS.BackUp = back_up
 
 local function revive(npc, now)
 	local d = npc.tifDowned
-	if not d then return end
-
-	local LS = TIF.LastStandMW
-	if LS and LS.Use(npc) then
-		if LS.GetUp(npc, d, now) then
-			back_up(npc)
-		end
-
-		return
-	end
-
-	d.getUp = d.getUp or { step = 0 }
-	local g = d.getUp
-
-	if g.step == 0 then
-		npc:SetNW2Float("tif_act_cycle", -1)
-		local c1 = first_clip(npc, UP_CLIPS[1])
-		g.step, g.until_ = 1, now + (c1 and Act.Play(npc, c1, { root = true }) or 0)
-		return
-	end
-
-	if g.step == 1 and now >= g.until_ then
-		local c2 = first_clip(npc, UP_CLIPS[2])
-		g.step, g.until_ = 2, now + (c2 and Act.Play(npc, c2, { root = true }) or 0)
-		return
-	end
-
-	if g.step == 2 and now >= g.until_ then
+	if d and TIF.LastStandMW.GetUp(npc, d, now) then
 		back_up(npc)
 	end
 end
@@ -212,17 +161,9 @@ function CAS.DownThink(npc, now)
 	npc.tifStance = A.STANCE_CROUCH
 	npc.tifMode = A.MODE_RELAXED
 	local LS = TIF.LastStandMW
-	local mw = LS and LS.Use(npc)
 
-	if not mw then
+	if d.treated then
 		Move.Stop(npc)
-	end
-
-	if d.treated or d.getUp then
-		if mw then
-			Move.Stop(npc)
-		end
-
 		npc.tifAction = "getting up"
 		revive(npc, now)
 		return
@@ -230,14 +171,12 @@ function CAS.DownThink(npc, now)
 
 	npc.tifAction = string.format("downed (%ds)", math.max(0, d.bleed - now))
 
-	if mw then
-		if d.revive and LS.ReviveAlive(npc, d, now) then
-			Move.Stop(npc)
-			return
-		end
-
-		if LS.Think(npc, d, now) then return end
+	if d.revive and LS.ReviveAlive(npc, d, now) then
+		Move.Stop(npc)
+		return
 	end
+
+	if LS.Think(npc, d, now) then return end
 
 	if now >= d.bleed then
 		log(npc, "bled out")
@@ -313,28 +252,11 @@ function CAS.MedicThink(npc, c, now)
 		return true
 	end
 
-	local LS = TIF.LastStandMW
-	if LS and LS.Use(npc) and LS.Use(p) then
-		npc.tifAction = "treating"
-		if LS.MedicThink(npc, p, m, now) then return true end
-
-		npc.tifMedic = nil
-		return false
-	end
-
-	Move.Stop(npc)
-	npc.tifStance = A.STANCE_CROUCH
-	npc.tifFace = pos + Vector(0, 0, 10)
 	npc.tifAction = "treating"
-	m.start = m.start or now
+	if TIF.LastStandMW.MedicThink(npc, p, m, now) then return true end
 
-	if now - m.start >= CAS.TREAT_TIME then
-		p.tifDowned.treated = true
-		npc.tifMedic = nil
-		log(npc, "treated #", p:EntIndex())
-	end
-
-	return true
+	npc.tifMedic = nil
+	return false
 end
 
 timer.Create("tif_casualty_tick", 0.5, 0, function()
