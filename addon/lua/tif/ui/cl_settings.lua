@@ -494,9 +494,9 @@ local function reward_controls(form)
 	local function sync(k)
 		kind = k
 		local f = REWARD_FIELDS[k] or {}
-		target:SetDisabled(f.target == nil)
+		target:SetEnabled(f.target ~= nil)
 		target:SetPlaceholderText(f.target or "")
-		amount:SetDisabled(f.amount == nil)
+		amount:SetEnabled(f.amount ~= nil)
 
 		if f.amount then
 			amount:SetMinMax(f.amount[1], f.amount[2])
@@ -581,7 +581,7 @@ local function DirectorsPanel(panel)
 	end)
 
 	local rewards = Section(panel, "Wave Rewards", false, function() end)
-	rewards:Help("Given to every living player when a survival wave is cleared")
+	rewards:Help("Given to every living player when a survival wave is cleared, or in onslaught when the heat level goes up (heat counts as the wave)")
 	reward_controls(rewards)
 end
 

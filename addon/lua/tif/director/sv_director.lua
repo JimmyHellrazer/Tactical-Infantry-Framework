@@ -587,7 +587,18 @@ function D.SurvivalThink(ent, now)
 		local O = D.ONSLAUGHT
 		local m = D.OnslaughtMinutes(ent, now)
 		local level = 1 + math.floor(m * 60 / O.HEAT_STEP)
-		if level ~= ent:GetHeat() then ent:SetHeat(level) end
+		local heat = ent:GetHeat()
+		if level ~= heat then
+			ent:SetHeat(level)
+
+			if level > heat and heat > 0 then
+				if TIF.Rewards and TIF.Rewards.GiveWave then
+					TIF.Rewards.GiveWave(heat)
+				end
+
+				hook.Run("TIF_SurvivalHeatUp", ent, level)
+			end
+		end
 		local dt = math.min(now - (st.lastT or now), 2)
 		st.lastT = now
 		local bankMax = O.BANK_MAX
