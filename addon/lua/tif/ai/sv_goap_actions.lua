@@ -167,6 +167,32 @@ local function action_cooled(npc, name, now)
 	return cd and (cd[name] or 0) > now
 end
 
+G.GUNNER_PRONE = 900
+G.GUNNER_UP = 600
+
+function G.Gunner(npc)
+	local w = npc.tifWep
+	return w ~= nil and TIF.Rig.WeaponKind(w.class) == "lmg"
+end
+
+function G.GunnerProne(npc, c, dist, now)
+	if not G.Gunner(npc) then return false end
+
+	local p = npc.tifProne
+	if p then
+		if p.reason == "gunner" and dist < G.GUNNER_UP then
+			TIF.ProneB.GetUp(npc)
+		end
+
+		return false
+	end
+
+	if not c.visible or dist < G.GUNNER_PRONE or (npc.tifSupp or 0) > 0.5 or now < (npc.tifNextGunnerProne or 0) then return false end
+
+	npc.tifNextGunnerProne = now + 10
+	return TIF.ProneB.GoDown(npc, "gunner")
+end
+
 function G.Note(npc, text)
 	if npc.tifGoap then npc.tifGoap.note = text end
 end
@@ -1087,7 +1113,12 @@ action({
 				return "running"
 			end
 
-			npc.tifStance = (dist > 450 and (arch.crouchChance or 0.4) > 0.25) and A.STANCE_CROUCH or A.STANCE_STAND
+			if G.GunnerProne(npc, c, dist, now) then
+				return "running"
+			end
+
+			local crouch = G.Gunner(npc) or (arch.crouchChance or 0.4) > 0.25
+			npc.tifStance = (dist > 450 and crouch) and A.STANCE_CROUCH or A.STANCE_STAND
 		end
 
 		return "running"

@@ -7,6 +7,8 @@ local BLD = TIF.Building
 
 TIF.CQB = TIF.CQB or {}
 local CQB = TIF.CQB
+TIF.GrenadeTypes = TIF.GrenadeTypes or {}
+local GT = TIF.GrenadeTypes
 
 CQB.TEAM = 4
 CQB.STACK_TIMEOUT = 15
@@ -889,7 +891,7 @@ local function flash_in(sq, cq, team, now)
 	local GR = TIF.GrenadeMW
 	local m = team[2] or team[1]
 
-	if mode == 0 or not (GR and GR.Throw) or not IsValid(m) or cq.door.stair then
+	if mode == 0 or not (GR and GR.Throw) or not IsValid(m) or cq.door.stair or not GT.Stuns("flash") then
 		return nil
 	end
 
@@ -952,7 +954,7 @@ end
 local function flash_ok(m)
 	local mode = cvFlash:GetInt()
 	local GR = TIF.GrenadeMW
-	if mode == 0 or not (GR and GR.Throw) or not IsValid(m) then return false end
+	if mode == 0 or not (GR and GR.Throw) or not IsValid(m) or not GT.Stuns("flash") then return false end
 	if GR.HL2 and GR.HL2(m) then return false end
 
 	return mode == 2 or allied_to_players(m)

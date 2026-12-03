@@ -59,6 +59,10 @@ if SERVER then
 		local p = def and def.projectile
 		if not p then return nil end
 
+		if TIF.Projectiles.Def(class) then
+			return TIF.Projectiles.Launch(npc, class, p, pos, dir)
+		end
+
 		local e = ents.Create(p.entity or "tif_rocket")
 		if not IsValid(e) then return nil end
 

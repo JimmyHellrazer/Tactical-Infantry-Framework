@@ -7,6 +7,8 @@ local Prof = TIF.Prof
 TIF.Weapon = TIF.Weapon or {}
 local W = TIF.Weapon
 
+W.DAMAGE_BASE = 0.75
+
 local cvDamage = CreateConVar("tif_damage_scale", "1", FCVAR_ARCHIVE, "Multiplier on soldier weapon damage")
 
 local cvDamageFriendly = CreateConVar("tif_damage_friendly", "1", FCVAR_ARCHIVE, "Multiplier on damage dealt by soldiers on the players' side")
@@ -803,7 +805,7 @@ local function fire_one(npc, w, aimPos, now)
 
 	BULLET_DATA.Attacker = npc
 	BULLET_DATA.Inflictor = npc
-	BULLET_DATA.Damage = (def and def.damage or 20) * cvDamage:GetFloat() * TIF.SideDamageScale(npc)
+	BULLET_DATA.Damage = (def and def.damage or 20) * W.DAMAGE_BASE * cvDamage:GetFloat() * TIF.SideDamageScale(npc)
 	local pellets = def and def.pellets or 1
 	local ps = pellets > 1 and def.batch_spread or 0
 	BULLET_DATA.Num = pellets

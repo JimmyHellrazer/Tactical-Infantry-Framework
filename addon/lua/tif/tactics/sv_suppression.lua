@@ -1,4 +1,6 @@
 local TIF = TIF
+TIF.Weapon = TIF.Weapon or {}
+local W = TIF.Weapon
 TIF.Prof = TIF.Prof or {}
 local Prof = TIF.Prof
 
@@ -106,7 +108,7 @@ hook.Add("EntityFireBullets", "tif_suppression", function(shooter, data)
 	local srcX, srcY, srcZ = src.x, src.y, src.z
 	local maxDist = math.min(data.Distance or MAX_RANGE, MAX_RANGE)
 	local rounds = math.Clamp(data.Num or 1, 1, 8)
-	local dmgScale = data.Damage and data.Damage > 0 and math.Clamp(data.Damage / 25, 0.5, 2) or 1
+	local dmgScale = data.Damage and data.Damage > 0 and math.Clamp(data.Damage / (25 * W.DAMAGE_BASE), 0.5, 2) or 1
 	local suppMult = PER_ROUND * dmgScale * math.sqrt(rounds)
 	local relAlly = TIF.REL_ALLY
 	local getRelation = TIF.Relation

@@ -136,6 +136,11 @@ end)
 
 G.CASUALTY_WINDOW = 14
 G.CASUALTY_NEAR = 900
+G.FUNNEL_WINDOW = 30
+G.FUNNEL_DEATHS = 2
+G.FUNNEL_NEAR = 500
+G.FUNNEL_HOLD = 25
+G.FLUSH_MAX = 1100
 
 hook.Add("TIF_SoldierKilled", "tif_goap_casualty", function(victim, attacker)
 	if not G.SquadEnabled() or not IsValid(victim) then return end
@@ -143,12 +148,31 @@ hook.Add("TIF_SoldierKilled", "tif_goap_casualty", function(victim, attacker)
 	local sq = victim.tifDiedInSquad or victim.tifSquad
 	if not sq then return end
 
-	sq.goapCasualty = {
-		time = CurTime(),
-		pos = victim:GetPos(),
-		killerPos = IsValid(attacker) and attacker:GetPos() or nil,
-	}
+	local now = CurTime()
+	local killerPos = IsValid(attacker) and attacker:GetPos() or nil
+	sq.goapCasualty = { time = now, pos = victim:GetPos(), killerPos = killerPos }
+
+	local deaths = sq.goapDeaths or {}
+	for i = #deaths, 1, -1 do
+		if now - deaths[i].time > G.FUNNEL_WINDOW then
+			table.remove(deaths, i)
+		end
+	end
+
+	deaths[#deaths + 1] = { time = now, killerPos = killerPos }
+	sq.goapDeaths = deaths
 end)
+
+function G.Funnel(sq, threat, now)
+	local n, near2 = 0, G.FUNNEL_NEAR * G.FUNNEL_NEAR
+	for _, d in ipairs(sq.goapDeaths or {}) do
+		if now - d.time < G.FUNNEL_WINDOW and (not d.killerPos or d.killerPos:DistToSqr(threat) < near2) then
+			n = n + 1
+		end
+	end
+
+	return n >= G.FUNNEL_DEATHS
+end
 
 hook.Add("PostCleanupMap", "tif_goap_cleanup", function()
 	G.ClearKillzones()
@@ -496,15 +520,38 @@ end
 
 local function pick_grenadier(active, threat, now, maxSupp)
 	local GRN = TIF.GrenadeMW
+	local lo, hi = GRN.SafeMin(), math_min(G.FLUSH_MAX, GRN.MAX)
+	local best, bestD
+
 	for i = 1, #active do
 		local m = active[i]
 		local d = m:GetPos():Distance(threat)
-		local ready
-		if GRN and GRN.Ready then ready = GRN.Ready(m, now) else ready = (m.tifGrenades or 0) > 0 end
-		if ready and d >= (GRN and GRN.SafeMin and GRN.SafeMin() or 220) and d <= 850 and (m.tifSupp or 0) < maxSupp then
-			return m
+		if d >= lo and d <= hi and (m.tifSupp or 0) < maxSupp and GRN.Ready(m, now) and (not bestD or d < bestD) then
+			best, bestD = m, d
 		end
 	end
+
+	return best
+end
+
+local function clear_room(s)
+	local sq, active, threat, now = s.sq, s.active, s.threat, s.now
+	if #active < 2 or not (TIF.CQB and TIF.Building and TIF.Building.Indoor(threat)) then return false end
+	if not TIF.CQB.Start(sq, threat, true) then return false end
+
+	s.board.tactic = nil
+	sq.tactic = { kind = "clear", started = now }
+	SQ.Log(sq, "goap: enemy is holding a room, clearing it")
+	TIF.Say(active[1], "advance", 0.9)
+	return true
+end
+
+local function start_flush(s, grenadier, untilT)
+	local sq, board, now = s.sq, s.board, s.now
+	board.tactic, board.flusher, board.flusherGrenades = "flush", grenadier, grenadier.tifGrenades or 0
+	board.started, board.untilT, board.lastFlush = now, now + untilT, now + 16
+	sq.tactic = { kind = "flush", started = now }
+	TIF.Say(grenadier, "cover_me", 0.9)
 end
 
 local function push_with_overwatch(board, active, threat, k, now, why)
@@ -545,7 +592,9 @@ local function consider_withdraw(s)
 	if not playerLed and not sq.static and now > board.lastWithdraw then
 		local lostHalf = sq.peakSize >= 3 and #members <= sq.peakSize * 0.5
 		local moraleLow = TIF.Morale and TIF.Morale.Enabled() and TIF.Morale.SquadAverage(sq) < 0.32
-		if (lostHalf and avgSupp > 0.55) or (inKZ >= math.ceil(#active * 0.5) and avgSupp > 0.65) or moraleLow then
+		local flushing = now < (board.funnelUntil or 0) or G.Funnel(sq, threat, now)
+		local beaten = (lostHalf and avgSupp > 0.55) or (inKZ >= math.ceil(#active * 0.5) and avgSupp > 0.65)
+		if (beaten and not flushing) or moraleLow then
 			local rally = G.FindRetreatPoint(from, threat, 650, sq.faction, now)
 			if not rally then
 				local ux, uy = flat_dir(threat.x, threat.y, from.x, from.y)
@@ -604,33 +653,53 @@ local function run_hold(s)
 	end
 end
 
+local function casualty_push(s)
+	local sq, board, active, now = s.sq, s.board, s.active, s.now
+	board.tactic, board.untilT, board.lastPush = "push", now + 8, now + 11
+	sq.tactic = { kind = "push", started = now }
+	TIF.Say(active[1], "advance", 0.95)
+end
+
 local function casualty_response(s)
 	local sq, board, active, threat, cas, now = s.sq, s.board, s.active, s.threat, s.cas, s.now
+	if not cas or cas.stage then return false end
 
-	if cas and not cas.stage then
-		local near = cas.pos:DistToSqr(threat) < G.CASUALTY_NEAR * G.CASUALTY_NEAR
-			or (cas.killerPos and cas.killerPos:DistToSqr(threat) < 500 * 500)
+	local near = cas.pos:DistToSqr(threat) < G.CASUALTY_NEAR * G.CASUALTY_NEAR
+		or (cas.killerPos and cas.killerPos:DistToSqr(threat) < 500 * 500)
 
-		if not near then
-			cas.stage = "done"
-		else
-			local grenadier = pick_grenadier(active, threat, now, 0.8)
-
-			if grenadier then
-				cas.stage = "flush"
-				board.tactic, board.flusher, board.flusherGrenades = "flush", grenadier, grenadier.tifGrenades or 0
-				board.started, board.untilT, board.lastFlush = now, now + 4.5, now + 16
-				board.holdForFlush = true
-				sq.tactic = { kind = "flush", started = now }
-				TIF.Say(grenadier, "grenade", 0.95)
-			else
-				cas.stage = "push"
-				board.tactic, board.untilT, board.lastPush = "push", now + 8, now + 11
-				sq.tactic = { kind = "push", started = now }
-				TIF.Say(active[1], "advance", 0.95)
-			end
-		end
+	if not near then
+		cas.stage = "done"
+		return false
 	end
+
+	cas.funnel = G.Funnel(sq, threat, now)
+	if cas.funnel then
+		board.funnelUntil = now + G.FUNNEL_HOLD
+		SQ.Log(sq, "goap: lost men to the same position, flushing it")
+	end
+
+	local grenadier = pick_grenadier(active, threat, now, cas.funnel and 1.01 or 0.8)
+	if grenadier then
+		cas.stage = "flush"
+		start_flush(s, grenadier, 4.5)
+		board.holdForFlush = true
+		return false
+	end
+
+	if clear_room(s) then
+		cas.stage = "clear"
+		return true
+	end
+
+	if cas.funnel then
+		cas.stage = "flank"
+		board.lastFlank = 0
+		return false
+	end
+
+	cas.stage = "push"
+	casualty_push(s)
+	return false
 end
 
 local function consider_push(s)
@@ -657,18 +726,11 @@ end
 local function consider_flush(s)
 	local sq, board, active, threat, dist, enemyInfo, now = s.sq, s.board, s.active, s.threat, s.dist, s.enemyInfo, s.now
 
-	if enemyInfo.entrenched and dist >= 220 and dist <= 900 and now > board.lastFlush then
+	if enemyInfo.entrenched and dist >= 220 and dist <= G.FLUSH_MAX and now > board.lastFlush then
 		local grenadier = pick_grenadier(active, threat, now, 0.7)
 
 		if grenadier then
-			board.tactic = "flush"
-			board.flusher = grenadier
-			board.flusherGrenades = grenadier.tifGrenades or 0
-			board.started = now
-			board.untilT = now + 3.5
-			board.lastFlush = now + 16
-			sq.tactic = { kind = "flush", started = now }
-			TIF.Say(grenadier, "grenade", 0.85)
+			start_flush(s, grenadier, 3.5)
 		end
 	end
 end
@@ -703,10 +765,19 @@ local function run_flush(s)
 		board.holdForFlush = nil
 
 		if cas and cas.stage == "flush" then
+			if clear_room(s) then
+				cas.stage = "clear"
+				return true
+			end
+
+			if cas.funnel then
+				cas.stage = "flank"
+				board.lastFlank = 0
+				return false
+			end
+
 			cas.stage = "push"
-			board.tactic, board.untilT, board.lastPush = "push", now + 8, now + 11
-			sq.tactic = { kind = "push", started = now }
-			TIF.Say(active[1], "advance", 0.95)
+			casualty_push(s)
 
 			for i = 1, #active do
 				set_directive(board, active[i], "push", threat, "follow the grenade")
@@ -927,7 +998,7 @@ function G.PlanSquad(sq, now)
 		sq.goapCasualty, cas = nil, nil
 	end
 	s.cas = cas
-	casualty_response(s)
+	if casualty_response(s) then return end
 
 	consider_push(s)
 	if run_push(s) then return end

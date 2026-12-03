@@ -209,39 +209,46 @@ local function ActionsPanel(panel)
 
 	Section(panel, "Menus", true, function(ui)
 		ui.Key("Squad wheel key", "tif_cl_key_squad", "Hold to open the squad wheel, release on an order. Right-click to unbind")
+		ui.Key("Ping key", "tif_cl_key_ping", "Tap to mark what is under your crosshair, hold for the ping wheel. Right-click to unbind")
+		ui.Check("Show squad and order markers", "tif_cl_squad_markers", "An icon above soldiers you lead and a marker where you sent them")
 		ui.Button("Squad order menu", "tif_menu")
 		ui.Button("Faction editor", "tif_factions")
-		ui.Button("Settings window", "tif_settings")
 	end)
+end
+
+local function server_general(ui)
+	ui.Check("Freeze all soldiers", "tif_ai_disabled")
+	ui.Check("Ignore players", "ai_ignoreplayers")
+	ui.FactionChoice("Players' side", "tif_player_faction")
+	ui.Slider("Friendly kills before allies turn on you", "tif_teamkill_limit", 0, 10, 0, "0 turns this off. Lasts until the player dies")
+	ui.Slider("Friendly kill forgotten after (seconds)", "tif_teamkill_forgive", 10, 1800, 0)
+	ui.Check("HL2 & addon NPC relations", "tif_hl2_npcs")
+	ui.Check("Crowd steering & unstacking", "tif_crowd")
+	ui.Check("Indoor CQB pacing", "tif_indoor_cqb")
+	ui.Check("Professional animations", "tif_professional")
+	ui.Check("Avoid blank bodygroups", "tif_no_blank_bodygroups",
+		"Skips empty submodels when randomizing NPCs (applies to new spawns)")
+end
+
+local function server_damage(ui)
+	ui.Slider("Damage multiplier (all)", "tif_damage_scale", 0.1, 3, 2)
+	ui.Slider("Friendly damage multiplier", "tif_damage_friendly", 0, 3, 2)
+	ui.Slider("Enemy damage multiplier", "tif_damage_enemy", 0, 3, 2)
+	ui.Slider("Accuracy multiplier", "tif_accuracy_scale", 0.25, 3, 2)
+	ui.Slider("Health multiplier", "tif_health_scale", 0.25, 4, 2, "Applies to newly spawned soldiers")
+	ui.Slider("Headshot multiplier", "tif_headshot_mult", 1, 5, 1)
+	ui.Slider("Blast damage taken", "tif_blast_scale", 0.25, 3, 2)
+	ui.Check("Fall damage", "tif_fall_damage")
+	ui.Slider("Fall damage multiplier", "tif_fall_damage_mult", 0.25, 3, 2)
 end
 
 local function ServerPanel(panel)
 	panel:ClearControls()
 	panel:Help("Host or admin only")
 
-	Section(panel, "General & Factions", true, function(ui)
-		ui.Check("Freeze all soldiers", "tif_ai_disabled")
-		ui.Check("Ignore players", "ai_ignoreplayers")
-		ui.FactionChoice("Players' side", "tif_player_faction")
-		ui.Check("HL2 & addon NPC relations", "tif_hl2_npcs")
-		ui.Check("Crowd steering & unstacking", "tif_crowd")
-		ui.Check("Indoor CQB pacing", "tif_indoor_cqb")
-		ui.Check("Professional animations", "tif_professional")
-		ui.Check("Avoid blank bodygroups", "tif_no_blank_bodygroups",
-			"Skips empty submodels when randomizing NPCs (applies to new spawns)")
-	end)
+	Section(panel, "General & Factions", true, server_general)
 
-	Section(panel, "Damage & Health", false, function(ui)
-		ui.Slider("Damage multiplier (all)", "tif_damage_scale", 0.1, 3, 2)
-		ui.Slider("Friendly damage multiplier", "tif_damage_friendly", 0, 3, 2)
-		ui.Slider("Enemy damage multiplier", "tif_damage_enemy", 0, 3, 2)
-		ui.Slider("Accuracy multiplier", "tif_accuracy_scale", 0.25, 3, 2)
-		ui.Slider("Health multiplier", "tif_health_scale", 0.25, 4, 2, "Applies to newly spawned soldiers")
-		ui.Slider("Headshot multiplier", "tif_headshot_mult", 1, 5, 1)
-		ui.Slider("Blast damage taken", "tif_blast_scale", 0.25, 3, 2)
-		ui.Check("Fall damage", "tif_fall_damage")
-		ui.Slider("Fall damage multiplier", "tif_fall_damage_mult", 0.25, 3, 2)
-	end)
+	Section(panel, "Damage & Health", false, server_damage)
 
 	Section(panel, "Senses & Reactions", false, function(ui)
 		ui.Choice("Perception profile", "tif_perception", { "long", "standard" }, "DTW always uses standard")
@@ -636,49 +643,3 @@ hook.Add("PopulateToolMenu", "tif_settings", function()
 	spawnmenu.AddToolMenuOption("Options", CATEGORY, "tif_factions_tab", "Factions", "", "", FactionsPanel)
 	spawnmenu.AddToolMenuOption("Options", CATEGORY_EXP, "tif_exp_ai", "GOAP AI", "", "", ExperimentalPanel)
 end)
-
-concommand.Add("tif_settings", function()
-	local frame = vgui.Create("DFrame")
-	frame:SetTitle("Tactical Infantry Settings")
-	frame:SetSize(460, math.min(ScrH() - 80, 760))
-	frame:Center()
-	frame:MakePopup()
-
-	local sheet = vgui.Create("DPropertySheet", frame)
-	sheet:Dock(FILL)
-
-	local function add_tab(name, buildFn)
-		local scroll = vgui.Create("DScrollPanel", sheet)
-		scroll:Dock(FILL)
-		scroll:SetPaintBackground(true)
-		scroll:SetBackgroundColor(Color(245, 245, 245))
-
-		local adapter = {
-			ClearControls = function() end,
-			Help = function(_, text)
-				local lbl = scroll:Add("DLabel")
-				lbl:Dock(TOP)
-				lbl:DockMargin(6, 4, 6, 4)
-				lbl:SetText(text)
-				lbl:SetDark(true)
-				lbl:SetWrap(true)
-				lbl:SetAutoStretchVertical(true)
-			end,
-			AddItem = function(_, item)
-				scroll:AddItem(item)
-				item:Dock(TOP)
-				item:DockMargin(4, 0, 4, 6)
-			end,
-		}
-
-		buildFn(adapter)
-		sheet:AddSheet(name, scroll)
-	end
-
-	add_tab("Actions", ActionsPanel)
-	add_tab("Server", ServerPanel)
-	add_tab("Directors", DirectorsPanel)
-	add_tab("Client", ClientPanel)
-	add_tab("Factions", FactionsPanel)
-	add_tab("Experimental", ExperimentalPanel)
-end, nil, "Open the Tactical Infantry settings window")

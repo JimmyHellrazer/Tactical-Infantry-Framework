@@ -158,11 +158,11 @@ end
 [*][b]Modular factions[/b]: soldiers assembled from body / head / headgear parts on one skeleton. Set [i]modular = { main = "body", slots = { body = {...}, head = {...}, helmet = {...} }, chance = { helmet = 0.7 } }[/i]. Combos limit which parts go together and which archetypes wear them.
 [*][b]noBlank = true[/b] stops random looks from picking empty bodygroup options.
 [*]Pack factions show in the spawn menu and can be overridden in game by the faction editor ([i]tif_factions[/i]).
-[*]Guns: use the 45 [i]weapon_tifmw_*[/i] classes. Custom guns are definitions registered with [i]TIFG.RegisterWeaponDef[/i]; copy one of the [i]weapon_tifmw_*[/i] files as a template.
+[*]Guns: use the 45 [i]weapon_tifmw_*[/i] classes. Custom guns are definitions registered with [i]TIF.Rig.RegisterWeaponDef[/i]; copy one of the [i]weapon_tifmw_*[/i] files as a template.
 [/list]
 
 [h2]Gamemodes: the API[/h2]
-Server-side, in [i]TIF.API[/i]. Check [i]TIF.API.VERSION[/i] (currently 4) before relying on newer calls.
+Server-side, in [i]TIF.API[/i]. Check [i]TIF.API.VERSION[/i] (currently 5) before relying on newer calls.
 [code]
 hook.Add("InitPostEntity", "mymode_tif", function()
     local API = TIF and TIF.API
@@ -184,14 +184,53 @@ end)
 [*][b]Who fights whom[/b]: SetEngageFilter(owner, fn): fn(soldier, target) returns "fight", "cover" (aim, never shoot) or "ignore". Good for SWAT-style rules of engagement. SetPerception changes view / detection profiles.
 [*][b]Bases[/b]: Garrison, GarrisonAdopt, GarrisonRelease, GarrisonSoldiers, GarrisonLevel, RemoveGarrison.
 [*][b]Civilians[/b]: SpawnCivilian, Civilians, ScareCivilians, SetCivilianLeaveShare. [b]Human shields[/b]: HumanShield(captor, civilian, opts), HumanShieldOf.
+[*][b]Grenades and rockets[/b] (version 5): SetGrenade(kind, class) and SetProjectile(launcher, class) swap in your own entities. See below.
 [*][b]Vehicles[/b] (Glide): SpawnVehicle, Mount, MountSeated, MountPassive, DriveTo, Dismount, Convoy, VehicleRoute.
 [/list]
+
+[h2]Replacing grenades[/h2]
+[i]API.SetGrenade("frag" or "flash", "your_entity_class")[/i] makes soldiers throw your entity instead of TIF's grenade. Soldiers plan their throws before the grenade exists, so the entity class has to describe itself with fields TIF reads from the class:
+[list]
+[*][b]ENT.TIFRadius[/b] (number, required): how far the effect reaches. Soldiers keep it away from their squad and themselves.
+[*][b]ENT:TIFDetonate(pos, thrower)[/b] (required): TIF calls this once when the fuse runs out, then removes the entity. Do not explode or remove the entity yourself.
+[*][b]ENT.TIFDangerous[/b] (true / false, optional; default true for frag, false for flash): whether it hurts. A harmless frag means soldiers stop throwing frags and nobody dives away from them.
+[*][b]ENT.TIFStuns[/b] (true / false, optional, flash only; default true): whether it blinds people. If false, room clearing goes in without flashbangs.
+[/list]
+TIF spawns the entity, gives it its owner, velocity and fuse, and turns off physics drag so it flies the planned arc. The entity needs a physics model; keep it grenade-sized, or throws land off target. If the class is missing or broken, TIF warns once and throws its own grenade.
+[code]
+ENT.Type = "anim"
+ENT.Base = "base_anim"
+ENT.TIFRadius = 220
+ENT.TIFDangerous = true
+
+function ENT:Initialize()
+    self:SetModel("models/weapons/w_grenade.mdl")
+    self:PhysicsInit(SOLID_VPHYSICS)
+end
+
+function ENT:TIFDetonate(pos, thrower)
+    local fire = ents.Create("my_fire_patch")
+    fire:SetPos(pos)
+    fire:SetOwner(thrower)
+    fire:Spawn()
+end
+[/code]
+Register it with [i]TIF.API.SetGrenade("frag", "my_incendiary")[/i]; pass [i]nil[/i] to go back to TIF's grenade.
+
+[h2]Replacing launcher projectiles[/h2]
+[i]API.SetProjectile("weapon_class" or "*", "your_entity_class")[/i] makes AT gunners fire your entity from that launcher ("*" for every launcher). The entity flies and explodes by itself; TIF only needs to know what it does so gunners pick sensible targets:
+[list]
+[*][b]ENT.TIFRadius[/b] (number, required): blast radius. Gunners do not fire if a friendly is that close to the aim point, or if they themselves are within 1.5 times the radius.
+[*][b]ENT.TIFAntiTank[/b] (true / false, required): whether it is meant to kill vehicles. If false, gunners never fire it at vehicles, only at infantry clusters and dug-in enemies. Set it to true only if your explosion actually damages vehicles (HEAT or similar).
+[*][b]ENT:TIFLaunch(dir, shooter, params)[/b] (required): called right after the entity spawns at the muzzle, facing [i]dir[/i], owned by the shooter. Start your flight here. [i]params[/i] is the launcher's projectile table (speed, gravity...) if you want to match it.
+[/list]
+If the class is missing or broken, TIF warns once and fires its own rocket. Pass [i]nil[/i] to go back to TIF's rocket.
 
 [h2]Directors from code[/h2]
 The Soldier Director and Soldier Survival are plain entities ([i]tif_director[/i], [i]tif_survival[/i]) with their settings as network vars, so a gamemode can spawn one and set it up like any other entity. [i]TIF.Director[/i] holds the pieces they use: hidden spawn points ahead of the players (FindSpawn), hunting squads (Hunt), the intensity meter and the survival stages (STAGES).
 
 [h2]Hooks TIF fires[/h2]
-TIF_SoldierKilled (soldier, attacker), TIF_CQBRoomClear (squad, room, cq), TIF_CQBDone (squad, reason, cq), TIF_ShieldStart (scene), TIF_ShieldEnd (scene, outcome), TIF_CivilianUse / TIF_CivilianHurt / TIF_CivilianKilled / TIF_CivilianLeft, TIF_BaseLevel (base, level, why).
+TIF_SoldierKilled (soldier, attacker), TIF_CQBRoomClear (squad, room, cq), TIF_CQBDone (squad, reason, cq), TIF_ShieldStart (scene), TIF_ShieldEnd (scene, outcome), TIF_CivilianUse / TIF_CivilianHurt / TIF_CivilianKilled / TIF_CivilianLeft, TIF_BaseLevel (base, level, why), TIF_SurvivalWaveClear (survival, wave), TIF_SurvivalHeatUp (survival, heat).
 
 [h2]Your own NPCs and NextBots[/h2]
 Set [i]ent:SetNW2String("tif_faction", "some_faction_id")[/i] on your NPC or NextBot and TIF soldiers treat it as a member of that faction: they see it, fight it or fight beside it. "hl2_monster" is hostile to everyone. HL2 NPCs get a side automatically (rebels with the players, Combine and monsters against).

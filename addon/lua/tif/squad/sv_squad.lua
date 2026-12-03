@@ -164,6 +164,7 @@ function SQ.Remove(npc)
 
 	if IsValid(npc) then
 		npc:SetNW2Int("tif_squad", 0)
+		npc:SetNW2Entity("tif_sqlead", NULL)
 	end
 
 	if sq.leader == npc then
@@ -683,6 +684,10 @@ timer.Create("tif_squad_gc", 1, 0, function()
 			local m = members[i]
 			if not IsValid(m) or m.tifDead then
 				table.remove(members, i)
+
+				if IsValid(m) then
+					m:SetNW2Entity("tif_sqlead", NULL)
+				end
 			end
 		end
 

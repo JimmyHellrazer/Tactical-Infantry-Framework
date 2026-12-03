@@ -419,6 +419,28 @@ function P.OnSuppressed(npc, shooter, srcPos)
 	TIF.Wake(npc, math.Rand(0, 0.08))
 end
 
+P.TOLD_UNC = 60
+
+function P.Told(npc, target, pos)
+	if not TIF.IsLiveCombatant(target) or TIF.Relation(npc, target) ~= TIF.REL_HOSTILE then return false end
+
+	local now = CurTime()
+	local c = contact(npc, target)
+	c.confirmed = true
+
+	if not c.visible then
+		c.pos = pos + rand2d(P.TOLD_UNC)
+		c.baseUnc = P.TOLD_UNC
+		c.heardAt = now
+		c.lostAt = c.lostAt or now
+		c.source = "told"
+	end
+
+	P.Stimulus(npc, c.pos, "heard", now)
+	TIF.Wake(npc, math.Rand(0.1, 0.4))
+	return true
+end
+
 P.MANDOWN_RANGE = 700
 P.MANDOWN_FIX_RANGE = 2500
 P.MANDOWN_EXPECT = 25

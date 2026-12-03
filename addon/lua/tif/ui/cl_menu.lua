@@ -18,11 +18,11 @@ local MENUS = {
 		title = "SQUAD",
 		items = {
 			{ name = "Follow", label = "Follow me", icon = "follow", cmd = "tif_order follow" },
-			{ name = "Hold", label = "Hold", hint = "at your crosshair", icon = "hold", cmd = "tif_order hold" },
-			{ name = "Advance", label = "Advance", hint = "to your crosshair", icon = "advance", cmd = "tif_order advance" },
-			{ name = "Regroup", label = "Regroup", hint = "close in on you", icon = "regroup", cmd = "tif_order regroup" },
-			{ name = "Clear", label = "Clear building", hint = "at your crosshair", icon = "clear", cmd = "tif_order clear" },
-			{ name = "Free", label = "Free", hint = "act on their own", icon = "free", cmd = "tif_order free" },
+			{ name = "Hold", label = "Hold", icon = "hold", cmd = "tif_order hold" },
+			{ name = "Advance", label = "Advance", icon = "advance", cmd = "tif_order advance" },
+			{ name = "Regroup", label = "Regroup", icon = "regroup", cmd = "tif_order regroup" },
+			{ name = "Clear", label = "Clear building", icon = "clear", cmd = "tif_order clear" },
+			{ name = "Free", label = "Free", icon = "free", cmd = "tif_order free" },
 			{ name = "Formation", label = "Formation", icon = "formation", sub = "formation" },
 			{ name = "Squad", label = "Squad", icon = "squad", sub = "squad" },
 		},
@@ -36,17 +36,30 @@ local MENUS = {
 			{ name = "File", label = "File", icon = "file", cmd = "tif_formation file" },
 		},
 	},
+	ping = {
+		title = "PING",
+		root = true,
+		items = {
+			{ name = "Enemy", label = "Enemy there", icon = "ping_enemy", cmd = "tif_ping enemy" },
+			{ name = "Grenade", label = "Grenade there", icon = "ping_grenade", cmd = "tif_ping grenade" },
+			{ name = "Check", label = "Check it out", icon = "ping_search", cmd = "tif_ping search" },
+			{ name = "Look", label = "Look there", icon = "ping_look", cmd = "tif_ping look" },
+		},
+	},
 	squad = {
 		title = "SQUAD",
 		items = {
-			{ name = "Take command", label = "Take command", hint = "nearby allies join you", icon = "command", cmd = "tif_follow" },
-			{ name = "Dismiss", label = "Dismiss", hint = "squad holds here", icon = "dismiss", cmd = "tif_dismiss" },
+			{ name = "Take command", label = "Take command", icon = "command", cmd = "tif_follow" },
+			{ name = "Dismiss", label = "Dismiss", icon = "dismiss", cmd = "tif_dismiss" },
 		},
 	},
 }
 
 local cvKey = CreateClientConVar("tif_cl_key_squad", "", true, false,
 	"Key that opens the squad wheel while held (key name, empty = unbound)")
+local cvPing = CreateClientConVar("tif_cl_key_ping", "", true, false,
+	"Key to ping: tap to mark what is under your crosshair, hold for the ping wheel (key name, empty = unbound)")
+local TAP = 0.2
 
 surface.CreateFont("tif_radial_title", { font = "Roboto", size = 24, weight = 800, antialias = true })
 surface.CreateFont("tif_radial_hint", { font = "Roboto", size = 15, weight = 500, antialias = true })
@@ -105,7 +118,7 @@ local function hovered(self)
 end
 
 local function back(self)
-	if self.key ~= "main" then
+	if self.key ~= "main" and not self.menu.root then
 		surface.PlaySound("tif/ui/wheel_back.wav")
 		show(self, "main")
 	else
@@ -182,24 +195,19 @@ local function paint(self, w, h)
 
 	local item = hover and items[hover]
 	if item then
-		draw.SimpleText(item.label, "tif_radial_title", cx, cy - (item.hint and 9 or 0), ColorAlpha(COL_TEXT, 255 * a), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-
-		if item.hint then
-			draw.SimpleText(item.hint, "tif_radial_hint", cx, cy + 14, ColorAlpha(COL_DIM, 255 * a), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-		end
-	elseif self.key ~= "main" then
+		draw.SimpleText(item.label, "tif_radial_title", cx, cy, ColorAlpha(COL_TEXT, 255 * a), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+	elseif self.key ~= "main" and not self.menu.root then
 		tex("icon_back", cx, cy - 10, 34 * k, 0, COL_DIM, 255 * a)
 		draw.SimpleText("Back", "tif_radial_hint", cx, cy + 20, ColorAlpha(COL_DIM, 255 * a), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
 	else
-		draw.SimpleText(self.menu.title, "tif_radial_title", cx, cy - 9, ColorAlpha(COL_TEXT, 255 * a), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-		draw.SimpleText(self.hold and "release to order" or "click to order", "tif_radial_hint", cx, cy + 14, ColorAlpha(COL_DIM, 255 * a), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+		draw.SimpleText(self.menu.title, "tif_radial_title", cx, cy, ColorAlpha(COL_TEXT, 255 * a), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
 	end
 
 	local mx, my = input.GetCursorPos()
 	tex("center", mx, my, DOT * k, 0, color_white, 235 * a)
 end
 
-local function open(hold)
+local function open(hold, key)
 	close()
 
 	panel = vgui.Create("EditablePanel")
@@ -227,7 +235,7 @@ local function open(hold)
 		end
 	end
 
-	show(panel, "main")
+	show(panel, key or "main")
 end
 
 local function release()
@@ -241,8 +249,8 @@ local function release()
 	end
 end
 
-local function key_code()
-	local name = string.lower(string.Trim(cvKey:GetString()))
+local function key_code(cv)
+	local name = string.lower(string.Trim(cv:GetString()))
 	if name == "" then return 0 end
 
 	local code = input.GetKeyCode(name)
@@ -259,23 +267,51 @@ local function input_blocked()
 	return IsValid(focus) and focus ~= panel
 end
 
-local keyWasDown, keyOpened = false, false
+local KEYS = {
+	{ cv = cvKey, menu = "main" },
+	{ cv = cvPing, menu = "ping", tap = "tif_ping auto" },
+}
 
-hook.Add("Think", "tif_squad_wheel_key", function()
-	local code = key_code()
-	local down = code > 0 and input.IsButtonDown(code)
+local function key_pressed(k)
+	k.downAt = RealTime()
+	if not k.tap and not IsValid(panel) and not input_blocked() then
+		open(true, k.menu)
+		k.opened = true
+	end
+end
 
-	if down and not keyWasDown then
-		if not IsValid(panel) and not input_blocked() then
-			open(true)
-			keyOpened = true
-		end
-	elseif not down and keyWasDown and keyOpened then
-		keyOpened = false
+local function key_held(k)
+	if k.tap and not k.opened and k.downAt and RealTime() - k.downAt > TAP and not IsValid(panel) and not input_blocked() then
+		open(true, k.menu)
+		k.opened = true
+	end
+end
+
+local function key_released(k)
+	if k.opened then
 		release()
+	elseif k.tap and k.downAt and not input_blocked() then
+		LocalPlayer():ConCommand(k.tap)
 	end
 
-	keyWasDown = down
+	k.opened, k.downAt = false, nil
+end
+
+hook.Add("Think", "tif_squad_wheel_key", function()
+	for _, k in ipairs(KEYS) do
+		local code = key_code(k.cv)
+		local down = code > 0 and input.IsButtonDown(code)
+
+		if down and not k.wasDown then
+			key_pressed(k)
+		elseif down then
+			key_held(k)
+		elseif k.wasDown then
+			key_released(k)
+		end
+
+		k.wasDown = down
+	end
 end)
 
 concommand.Add("tif_menu", function()
@@ -286,4 +322,11 @@ concommand.Add("tif_menu", function()
 	end
 end, nil, "Open the squad order wheel")
 concommand.Add("+tif_menu", function() open(true) end)
+concommand.Add("tif_ping_menu", function()
+	if IsValid(panel) then
+		close()
+	else
+		open(false, "ping")
+	end
+end, nil, "Open the ping wheel")
 concommand.Add("-tif_menu", release)

@@ -1,5 +1,7 @@
 local TIF = TIF
 local SQUAD_MIX = TIF.SquadMix
+TIF.Orders = TIF.Orders or {}
+local Orders = TIF.Orders
 
 local function admin(name, fn, help)
 	concommand.Add(name, function(ply, cmd, args)
@@ -8,6 +10,38 @@ local function admin(name, fn, help)
 		fn(ply, args)
 	end, nil, help)
 end
+
+local function command(name, fn, help)
+	concommand.Add(name, function(ply, cmd, args)
+		if not IsValid(ply) then return end
+
+		fn(ply, args)
+	end, nil, help)
+end
+
+util.AddNetworkString("tif_order_ack")
+
+function Orders.Tell(ply, text, kind, pos, members)
+	net.Start("tif_order_ack")
+	net.WriteString(text)
+	net.WriteString(kind or "")
+	net.WriteBool(pos ~= nil)
+
+	if pos then
+		net.WriteVector(pos)
+	end
+
+	members = members or {}
+	net.WriteUInt(math.min(#members, 32), 6)
+
+	for i = 1, math.min(#members, 32) do
+		net.WriteEntity(members[i])
+	end
+
+	net.Send(ply)
+end
+
+local tell = Orders.Tell
 
 local function crosshair(ply)
 	local tr = ply:GetEyeTrace()
@@ -71,10 +105,8 @@ local function nearest_allied_squad(ply)
 	return best
 end
 
-admin("tif_follow", function(ply, args)
-	if not IsValid(ply) then return end
-
-	local radius = tonumber(args[1]) or 1200
+command("tif_follow", function(ply, args)
+	local radius = math.Clamp(tonumber(args[1]) or 1200, 100, 2000)
 	local sq = TIF.Squad.ForPlayer(ply)
 	local n = 0
 
@@ -87,12 +119,16 @@ admin("tif_follow", function(ply, args)
 	end
 
 	TIF.Squad.SetOrder(sq, "follow")
-	TIF.Log(n, " soldier(s) joined your squad (", #TIF.Squad.Members(sq), " total), following you")
+	local members = TIF.Squad.Members(sq)
+
+	if #members == 0 then
+		tell(ply, "No allied soldiers nearby to take command of")
+	else
+		tell(ply, n .. " joined, " .. #members .. " following you", "follow", nil, members)
+	end
 end, "tif_follow [radius]: allied soldiers near you join your squad and follow you")
 
-admin("tif_dismiss", function(ply)
-	if not IsValid(ply) then return end
-
+command("tif_dismiss", function(ply)
 	for _, sq in pairs(TIF.Squad.List) do
 		if sq.leader == ply then
 			local members = TIF.Squad.Members(sq)
@@ -106,21 +142,20 @@ admin("tif_dismiss", function(ply)
 			end
 
 			TIF.Squad.List[sq.id] = nil
-			TIF.Log("Your squad now holds here on its own")
+			tell(ply, "Squad dismissed, holding here", "dismiss", nil, members)
 			return
 		end
 	end
 
-	TIF.Log("You don't lead a squad")
+	tell(ply, "You don't lead a squad")
 end, "tif_dismiss: your squad stops following you and holds where it is")
 
 local ORDERS = { hold = true, follow = true, regroup = true, advance = true, free = true, clear = true }
-admin("tif_order", function(ply, args)
-	if not IsValid(ply) then return end
-
+local ORDER_TEXT = { hold = "Holding there", follow = "Following you", regroup = "Regrouping on you", advance = "Advancing", free = "Acting on their own" }
+command("tif_order", function(ply, args)
 	local kind = args[1]
 	if not ORDERS[kind] then
-		TIF.Log("Orders: hold, follow, regroup, advance, free, clear")
+		tell(ply, "Orders: hold, follow, regroup, advance, free, clear")
 		return
 	end
 
@@ -142,8 +177,13 @@ admin("tif_order", function(ply, args)
 
 	sq = sq or nearest_allied_squad(ply)
 
+	if sq and IsValid(sq.leader) and sq.leader:IsPlayer() and sq.leader ~= ply then
+		tell(ply, sq.leader:Nick() .. " leads that squad")
+		return
+	end
+
 	if not sq then
-		TIF.Log("No squad to order: look at a soldier, or use tif_follow first")
+		tell(ply, "No allied squad to order: look at a soldier or take command first")
 		return
 	end
 
@@ -153,9 +193,9 @@ admin("tif_order", function(ply, args)
 
 	if kind == "clear" then
 		if TIF.CQB.Start(sq, tr.HitPos) then
-			ply:ChatPrint("[TIF] Squad " .. sq.id .. " clearing the building at your crosshair")
+			tell(ply, "Clearing the building", "clear", tr.HitPos, TIF.Squad.Members(sq))
 		else
-			ply:ChatPrint("[TIF] No way into a building found near your crosshair (look at or into a building)")
+			tell(ply, "No way into a building there: look at or into a building")
 		end
 
 		return
@@ -171,15 +211,14 @@ admin("tif_order", function(ply, args)
 	end
 
 	TIF.Squad.SetOrder(sq, kind, pos, yaw)
-	TIF.Log("Squad ", sq.id, " (", #TIF.Squad.Members(sq), " soldiers): ", kind, pos and " at your crosshair" or "")
+	local members = TIF.Squad.Members(sq)
+	tell(ply, ORDER_TEXT[kind] .. " (" .. #members .. ")", kind, pos, members)
 end, "tif_order <hold|follow|regroup|advance|free|clear>: order your squad (or the looked-at soldier's). hold/advance/clear use your crosshair")
 
-admin("tif_formation", function(ply, args)
-	if not IsValid(ply) then return end
-
+command("tif_formation", function(ply, args)
 	local f = args[1]
 	if not table.HasValue(TIF.Squad.FORMATIONS, f or "") then
-		TIF.Log("Formations: ", table.concat(TIF.Squad.FORMATIONS, ", "))
+		tell(ply, "Formations: " .. table.concat(TIF.Squad.FORMATIONS, ", "))
 		return
 	end
 
@@ -196,11 +235,11 @@ admin("tif_formation", function(ply, args)
 	end
 
 	if not sq then
-		TIF.Log("No squad: look at a soldier, or lead one with tif_follow")
+		tell(ply, "No squad: look at a soldier or take command first")
 		return
 	end
 
 	sq.formation = f
 	TIF.Squad.Publish(sq)
-	TIF.Log("Squad ", sq.id, " formation: ", f)
+	tell(ply, "Formation: " .. f, nil, nil, TIF.Squad.Members(sq))
 end, "tif_formation <wedge|column|line|file>: formation of your squad (or the looked-at soldier's)")

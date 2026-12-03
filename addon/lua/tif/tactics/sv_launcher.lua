@@ -1,6 +1,8 @@
 local TIF = TIF
 TIF.Launcher = TIF.Launcher or {}
 local L = TIF.Launcher
+TIF.Projectiles = TIF.Projectiles or {}
+local Proj = TIF.Projectiles
 
 local cvRockets = CreateConVar("tif_rpg_rockets", "2", FCVAR_ARCHIVE, "Rockets an AT gunner carries for a reusable launcher (disposables always 1)")
 local cvLone = CreateConVar("tif_rpg_lone_chance", "0.1", FCVAR_ARCHIVE, "Chance an AT gunner fires at a single exposed soldier (per check)")
@@ -126,7 +128,11 @@ end
 function L.Worth(npc, c, now)
 	local e = c.ent
 	if not IsValid(e) then return nil end
-	if L.IsVehicle(e) then return "vehicle" end
+
+	if L.IsVehicle(e) then
+		local w = launcher(npc)
+		return w and Proj.AntiTank(w.class) and "vehicle" or nil
+	end
 
 	if hostiles_near(npc, c.pos, L.CLUSTER_R) >= L.CLUSTER then
 		return "cluster"
@@ -192,7 +198,8 @@ function L.Consider(npc, c, now)
 
 	local aim = L.AimAt(e, kind)
 	if not clear_line(npc, e, aim) then return false end
-	if friendly_near(npc, aim, L.FRIENDLY_R) then return false end
+	local blast = Proj.Radius(w.class, L.FRIENDLY_R)
+	if friendly_near(npc, aim, blast) or npc:GetPos():DistToSqr(aim) < (blast * 1.5) ^ 2 then return false end
 
 	if TIF.CoverBehave and TIF.CoverBehave.In(npc) then
 		TIF.CoverBehave.Leave(npc, "launcher")

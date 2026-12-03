@@ -2,7 +2,7 @@ local TIF = TIF
 
 TIF.API = TIF.API or {}
 local API = TIF.API
-API.VERSION = 4
+API.VERSION = 5
 
 function API.SpawnSquad(faction, pos, archetypes, opts)
 	opts = opts or {}
@@ -624,4 +624,20 @@ function API.VehicleRoute(from, to, dvOnly)
 	end
 
 	return TIF.Routes.Build(from, to)
+end
+
+function API.SetGrenade(kind, class)
+	TIF.GrenadeTypes.Set(kind, class)
+end
+
+function API.GrenadeClass(kind)
+	return TIF.GrenadeTypes.Classes[kind]
+end
+
+function API.SetProjectile(launcher, class)
+	TIF.Projectiles.Set(launcher, class)
+end
+
+function API.ProjectileClass(launcher)
+	return TIF.Projectiles.Classes[launcher]
 end

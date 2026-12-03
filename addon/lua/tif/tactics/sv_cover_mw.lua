@@ -1,4 +1,6 @@
 local TIF = TIF
+TIF.GrenadeTypes = TIF.GrenadeTypes or {}
+local GT = TIF.GrenadeTypes
 TIF.Action = TIF.Action or {}
 local Act = TIF.Action
 TIF.Cover = TIF.Cover or {}
@@ -1720,7 +1722,7 @@ end
 
 function GR.Radius()
 	local cv = GetConVar("tif_grenade_radius")
-	return cv and cv:GetFloat() or 320
+	return GT.Radius("frag", cv and cv:GetFloat() or 320)
 end
 
 function GR.SafeMin()
@@ -2035,7 +2037,7 @@ function GR.Count(npc)
 end
 
 function GR.Ready(npc, now)
-	if not cvGrenades:GetBool() or GR.Count(npc) <= 0 or now < (npc.tifNextGrenade or 0) then return false end
+	if not cvGrenades:GetBool() or not GT.Dangerous("frag") or GR.Count(npc) <= 0 or now < (npc.tifNextGrenade or 0) then return false end
 
 	local sq = npc.tifSquad
 	return not (sq and now < (sq.nextGrenade or 0))
@@ -2043,7 +2045,8 @@ end
 
 function GR.Want(npc, c, now, lost, srcs)
 	local asked = (npc.tifGrenadeAsk or 0) > now
-	if not cvGrenades:GetBool() or (not asked and (lost < 1.5 or lost > GR.FRESH)) then return false end
+	if not cvGrenades:GetBool() or not GT.Dangerous("frag") then return false end
+	if not asked and (lost < 1.5 or lost > GR.FRESH) then return false end
 
 	GR.Count(npc)
 
@@ -2078,6 +2081,20 @@ end
 local OPEN = { [0] = "mwg_throw_stand", [1] = "mwg_throw_crouch", [2] = "mwg_throw_prone" }
 local OPEN_Z = { [0] = 64, [1] = 44, [2] = 24 }
 
+local function start_open_throw(npc, target, st, name, cl, now)
+	local yaw = (target - npc:GetPos()):Angle().y
+	local d = Act.Play(npc, name, { to = { pos = npc:GetPos(), yaw = yaw }, clear = true })
+	if not d then
+		npc.tifGrenadePlan = nil
+		return false, "clip refused"
+	end
+
+	npc.tifThrow = { untilT = now + d * 0.85, releaseT = now + d * GR.ReleaseU(cl), target = target, stance = st, name = name }
+	npc.tifFire.want = false
+	npc.tifAction = "grenade (open)"
+	return true
+end
+
 function GR.OpenThrow(npc, c, now, lost)
 	local asked = (npc.tifGrenadeAsk or 0) > now
 
@@ -2104,17 +2121,35 @@ function GR.OpenThrow(npc, c, now, lost)
 		return false, "no throw: " .. tostring(npc.tifGrenadeWhy or "cooldown/range")
 	end
 
-	local yaw = (c.pos - npc:GetPos()):Angle().y
-	local d = Act.Play(npc, name, { to = { pos = npc:GetPos(), yaw = yaw }, clear = true })
-	if not d then
-		npc.tifGrenadePlan = nil
-		return false, "clip refused"
-	end
+	return start_open_throw(npc, c.pos, st, name, cl, now)
+end
 
-	npc.tifThrow = { untilT = now + d * 0.85, releaseT = now + d * GR.ReleaseU(cl), target = c.pos, stance = st, name = name }
-	npc.tifFire.want = false
-	npc.tifAction = "grenade (open)"
-	return true
+function GR.CanCommandThrow(npc, pos, now)
+	if npc.tifThrow or npc.tifAct or npc.tifCov or npc.tifVeh or npc.tifDowned or npc.tifCQB then return false, "busy" end
+	if not (TIF.HitsMW and TIF.HitsMW.Use(npc)) then return false, "no MW body" end
+	if not GR.Ready(npc, now) then return false, "no grenade" end
+
+	local d = npc:GetPos():Distance(pos)
+	if d < GR.SafeMin() or d > GR.MAX or math.abs(pos.z - npc:GetPos().z) > GR.MAX_DZ then return false, "range" end
+
+	local st = npc.tifProne and 2 or (npc:GetTIFStance() == A.STANCE_CROUCH and 1 or 0)
+	local name = OPEN[st]
+	local cl = name and clip_on_body(npc, name)
+	if not cl then return false, "no throw clip" end
+
+	local plan, why = GR.Plan(npc, pos, GR.Srcs(npc, pos, OPEN_Z[st]))
+	if not plan then return false, why end
+
+	return true, plan, st, name, cl
+end
+
+function GR.CommandThrow(npc, pos, now)
+	local ok, plan, st, name, cl = GR.CanCommandThrow(npc, pos, now)
+	if not ok then return false, plan end
+
+	plan.at = now
+	npc.tifGrenadePlan = plan
+	return start_open_throw(npc, pos, st, name, cl, now)
 end
 
 function GR.OpenThink(npc, now)
@@ -2172,6 +2207,40 @@ local function release_plan(npc, target, src, now)
 	return GR.Plan(npc, aim, srcs, true)
 end
 
+local function launch(npc, kind, hl2, src, vel, T, force)
+	local custom = not hl2 and GT.Create(kind)
+	local g = custom or ents.Create(hl2 and "npc_grenade_frag" or "tif_grenade")
+	if not IsValid(g) then return nil end
+
+	if not (hl2 or custom) then
+		g:SetKind(kind)
+		g.tifForce = force
+	end
+
+	g:SetPos(src)
+	g:SetOwner(npc)
+	g:Spawn()
+	g:Activate()
+
+	local fuse = T + (kind == "flash" and 0.35 or 0.5)
+	if hl2 then
+		g:SetSaveValue("m_hThrower", npc)
+		g:Fire("SetTimer", tostring(T + 0.5))
+	elseif custom then
+		GT.Arm(g, fuse, force)
+	else
+		g:SetFuse(fuse)
+	end
+
+	local ph = g:GetPhysicsObject()
+	if IsValid(ph) then
+		ph:SetVelocity(vel)
+		ph:AddAngleVelocity(Vector(math.Rand(-300, 300), math.Rand(-300, 300), math.Rand(-300, 300)))
+	end
+
+	return g
+end
+
 function GR.Throw(npc, target, src, kind, opts)
 	if not (IsValid(npc) and target) then return end
 
@@ -2213,17 +2282,6 @@ function GR.Throw(npc, target, src, kind, opts)
 		return nil
 	end
 
-	local g = ents.Create(hl2 and "npc_grenade_frag" or "tif_grenade")
-	if not IsValid(g) then return end
-
-	if not hl2 then
-		g:SetKind(kind)
-
-		if opts and opts.force then
-			g.tifForce = opts.force
-		end
-	end
-
 	local vel, T
 	if plan then
 		vel, T = plan.vel, plan.T
@@ -2232,26 +2290,11 @@ function GR.Throw(npc, target, src, kind, opts)
 		vel = GR.Velocity(src, target, T)
 	end
 
-	g:SetPos(src)
-	g:SetOwner(npc)
-	g:Spawn()
-	g:Activate()
-
-	if hl2 then
-		g:SetSaveValue("m_hThrower", npc)
-		g:Fire("SetTimer", tostring(T + 0.5))
-	else
-		g:SetFuse(T + (kind == "flash" and 0.35 or 0.5))
-	end
-
-	local ph = g:GetPhysicsObject()
-	if IsValid(ph) then
-		ph:SetVelocity(vel)
-		ph:AddAngleVelocity(Vector(math.Rand(-300, 300), math.Rand(-300, 300), math.Rand(-300, 300)))
-	end
+	local g = launch(npc, kind, hl2, src, vel, T, opts and opts.force)
+	if not g then return end
 
 	TIF.Say(npc, "grenade_out", 0.9)
-	if kind ~= "frag" then return g end
+	if not GT.Dangerous(kind) then return g end
 
 	local called = false
 	for _, s in ipairs(TIF.Soldiers) do

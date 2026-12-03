@@ -681,7 +681,7 @@ A squad whose average morale is under 0.3 withdraws (added to the withdraw condi
 
 ### Settings (`tif/debug/cl_config.lua`)
 
-Spawn menu > Utilities > Tactical Infantry > Settings, or `tif_settings` for a window:
+Spawn menu > Utilities > Tactical Infantry > Settings:
 - **AI:** freeze, ignore players, players' side.
 - **Combat:** damage, accuracy, headshot multiplier, drive-bys.
 - **Morale and casualties:** on/off, downed chance, bleed-out time.
@@ -2928,7 +2928,7 @@ K:\jimmyproject\_addon_backups\2026-11-19\tif_lua_before_devsplit (all of lua/ +
   entity tif_mw_viewer). tif_modular_debug stays in config/sh_modular.lua (private tables), registered only if TIF.Dev.
 - Shipped (player / admin, listen host or superadmin as before): squad orders tif_follow / tif_dismiss / tif_order /
   tif_formation (squad/sv_orders.lua; the tif_menu buttons), tif_spawn / tif_spawn_squad / tif_clear (the settings
-  panel's quick actions), all tif_base_* (encounter/sv_base_commands.lua), tif_menu + tif_settings (ui/), tif_factions,
+  panel's quick actions), all tif_base_* (encounter/sv_base_commands.lua), tif_menu (ui/), tif_factions,
   tif_selftest, tif_dv_build, tif_cl_reset_bodies. Spawn helpers TIF.Room / FreeSpot / SpawnPoints / SpawnSoldiers /
   SquadMix (used by the API, spawn menu and DTW) moved out of the debug file into core/sv_spawn.lua.
 - Fixed while there: tif_order / tif_formation took a looked-at ENEMY soldier's squad: allies only now.
