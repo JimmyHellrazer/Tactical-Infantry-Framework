@@ -16,6 +16,7 @@ CHARACTER (id), MODEL_DIR (models/<dir>), FAMILIES = { family: [ (role, clip, op
 opts: {"loop": bool} overrides the SEAnim's loop flag.
 """
 
+import json
 import argparse
 import numpy as np
 import fnmatch
@@ -549,66 +550,28 @@ def clip_entry(seq, clip, frames, loop, root, tags, lplant, rplant):
     return e
 
 
-CLIP_PART = 600  # roles per part
+CLIPS_JSON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mw_male_clips.json")
 
 
 def write_clip_lua(path, pack, entries):
-    """The clip table in parts, each registered from its own function (2026-11-18: 2700 roles in one table passed
-    LuaJIT's 65536-constants-per-function limit: "main function has more than 65536 constants", the whole file failed
-    to load; GMod runs LuaJIT). TIFG.RegisterClips merges parts (meta part / parts)."""
-    role_lines = []
-    for role in sorted(entries):
-        e = entries[role]
-        parts = []
-        for k in ("seq", "ub", "aim9", "kick", "cut", "fall", "push", "from", "dur", "frames", "loop", "move", "speed", "curve",
-                  "zcurve", "tags", "lplant", "rplant"):
-            if k in e:
-                parts.append(f"{k} = {lua_val(e[k])}")
-        role_lines.append(f'\t["{role}"] = {{ ' + ", ".join(parts) + " },")
-    write_clip_parts(os.path.dirname(path), pack, role_lines)
-
-
-CLIP_FILE_BYTES = 120000
-
-
-def clip_part_name(pack, i):
-    return f"{pack}_p{i:02d}.lua"
-
-
-def write_clip_parts(folder, pack, role_lines):
-    chunks, cur, size = [], [], 0
-    for line in role_lines:
-        n = len(line.encode("utf-8")) + 1
-        if cur and (size + n > CLIP_FILE_BYTES or len(cur) >= CLIP_PART):
-            chunks.append(cur)
-            cur, size = [], 0
-        cur.append(line)
-        size += n
-    if cur or not chunks:
-        chunks.append(cur)
-    os.makedirs(folder, exist_ok=True)
-    keep = set()
-    for ci, chunk in enumerate(chunks, start=1):
-        name = clip_part_name(pack, ci)
-        keep.add(name)
-        lines = [f'(function() TIFG.RegisterClips("{pack}", {{'] + chunk + [f"}}, {{ part = {ci}, parts = {len(chunks)} }}) end)();"]
-        with open(os.path.join(folder, name), "w", encoding="utf-8", newline="\n") as f:
-            f.write("\n".join(lines) + "\n")
-    for f in os.listdir(folder):
-        if f == f"{pack}.lua" or (f.startswith(f"{pack}_p") and f.endswith(".lua") and f not in keep):
-            os.remove(os.path.join(folder, f))
-    return [os.path.join(folder, clip_part_name(pack, i)) for i in range(1, len(chunks) + 1)]
+    with open(CLIPS_JSON, "w", encoding="utf-8") as f:
+        json.dump(entries, f, sort_keys=True)
+    folder = os.path.dirname(path)
+    if os.path.isdir(folder):
+        for name in os.listdir(folder):
+            if name.startswith(f"{pack}_p") and name.endswith(".lua"):
+                os.remove(os.path.join(folder, name))
 
 
 def read_clip_lua(folder, pack):
-    names = sorted(f for f in os.listdir(folder) if f.startswith(f"{pack}_p") and f.endswith(".lua"))
-    if not names and os.path.exists(os.path.join(folder, f"{pack}.lua")):
-        names = [f"{pack}.lua"]
-    out = []
-    for n in names:
-        with open(os.path.join(folder, n), encoding="utf-8") as f:
-            out.append(f.read())
-    return "\n".join(out)
+    with open(CLIPS_JSON, encoding="utf-8") as f:
+        entries = json.load(f)
+    rows = []
+    for role in sorted(entries):
+        e = entries[role]
+        ub = f'ub = "{e["ub"]}", ' if "ub" in e else ""
+        rows.append(f'\t["{role}"] = {{ seq = "{e["seq"]}", {ub}from = "{e["from"]}", frames = {e["frames"]} }},')
+    return "\n".join(rows)
 
 
 def gun_rest(res):

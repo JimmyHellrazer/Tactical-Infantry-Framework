@@ -40,11 +40,17 @@ CLIPS_DIR = os.path.join(ADDONS, r"tactical_infantry_framework\lua\tif\gta\clips
 CLIPS_LUA = os.path.join(CLIPS_DIR, "mw_male.lua")
 
 
+CLIPS_JSON = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "anims", "mw_male_clips.json")
+
+
 def read_clips():
-    names = sorted(f for f in os.listdir(CLIPS_DIR) if f.startswith("mw_male_p") and f.endswith(".lua"))
-    if not names:
-        return open(CLIPS_LUA, encoding="utf-8").read()
-    return "\n".join(open(os.path.join(CLIPS_DIR, n), encoding="utf-8").read() for n in names)
+    entries = json.load(open(CLIPS_JSON, encoding="utf-8"))
+    rows = []
+    for role in sorted(entries):
+        e = entries[role]
+        ub = 'ub = "%s", ' % e["ub"] if "ub" in e else ""
+        rows.append('\t["%s"] = { seq = "%s", %sfrom = "%s", frames = %d },' % (role, e["seq"], ub, e["from"], e["frames"]))
+    return "\n".join(rows)
 
 
 JGUN_LUA = os.path.join(ADDONS, r"tactical_infantry_framework\lua\tif\gta\clips\zz_jgun.lua")
