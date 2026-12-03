@@ -186,14 +186,14 @@ local function hit_bounds(fsk)
 			local v = { c % 2 == 0 and h.min[1] or h.max[1], c % 4 < 2 and h.min[2] or h.max[2], c < 4 and h.min[3] or h.max[3] }
 			local w = mulv(R, v)
 			local x, y, z = w[1] + t[1], w[2] + t[2], w[3] + t[3]
-			zmin, zmax, r = math.min(zmin, z), math.max(zmax, z), math.max(r, math_sqrt(x * x + y * y))
+			zmin, zmax, r = math.min(zmin, z), math.max(zmax, z), math.max(r, math.sqrt(x * x + y * y))
 		end
 	end
 
 	if zmax < zmin then return 0, 0 end
 
 	local half = (zmax - zmin) / 2
-	return zmin + half, math_sqrt(half * half + r * r) + REACH_PAD
+	return zmin + half, math.sqrt(half * half + r * r) + REACH_PAD
 end
 
 function PMS.BuildMap(lsk, fsk, mode)
