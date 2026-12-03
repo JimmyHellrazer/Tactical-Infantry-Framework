@@ -289,7 +289,7 @@ local civState = setmetatable({}, { __mode = "k" })
 local function clip_of_seq(name)
 	if not bySeq then
 		bySeq = {}
-		local all = TIFG and TIFG.Clips and TIFG.Clips.mw_male or {}
+		local all = TIF.Rig and TIF.Rig.Packs and TIF.Rig.Packs.mw_male or {}
 
 		for _, c in pairs(all) do
 			if c.seq and not bySeq[string.lower(c.seq)] then

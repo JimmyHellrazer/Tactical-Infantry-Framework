@@ -26,7 +26,7 @@ R.ASSESS_CHANCE = 0.8
 local cvOn = CreateConVar("tif_react22", "1", FCVAR_ARCHIVE, "MW22 reactions: grenade dodges, pain shock, hit while unaware")
 
 local function clip(npc, name)
-	return npc.tifHomeHost and TIF.GTG.Clip(name, npc.tifHomeHost) or nil
+	return npc.tifHomeHost and TIF.Rig.Clip(name, npc.tifHomeHost) or nil
 end
 
 local function free(npc)

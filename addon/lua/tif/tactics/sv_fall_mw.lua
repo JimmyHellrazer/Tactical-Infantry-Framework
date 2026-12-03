@@ -72,7 +72,7 @@ end
 function F.Clip(npc, tier, vel)
 	local speed = vel:Length2D()
 	local moving = speed > F.MOVING
-	local has = function(n) return TIF.GTG.Clip(n, npc.tifHostId) ~= nil end
+	local has = function(n) return TIF.Rig.Clip(n, npc.tifHostId) ~= nil end
 	local pick
 
 	if tier == "hard" then

@@ -39,7 +39,7 @@ local function mw_durs(npc)
 	local id = npc.tifHomeHost
 	if not id then return nil end
 
-	local d, u = TIF.GTG.Clip("mwp_down", id), TIF.GTG.Clip("mwp_up", id)
+	local d, u = TIF.Rig.Clip("mwp_down", id), TIF.Rig.Clip("mwp_up", id)
 	if not (d and u) then return nil end
 
 	return { down = d.dur, up = u.dur, ok = true }
@@ -93,7 +93,7 @@ local function dive(npc)
 	for _, foot in ipairs({ "l", "r" }) do
 		for _, n in ipairs({ "1", "2", "3", "4", "6", "7", "8", "9" }) do
 			local name = "mwp_dive_" .. gait .. "_" .. foot .. "_" .. n
-			local cl = TIF.GTG.Clip(name, id)
+			local cl = TIF.Rig.Clip(name, id)
 
 			if cl then
 				local e = math.abs(math.AngleDifference(yaw + (cl.move[3] or 0), want)) + math.random() * 10

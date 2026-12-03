@@ -190,21 +190,21 @@ def model(gid, meta, lod1, lod2):
     return notes
 
 
-# TIF's weapon bases (lua/tif/gta/weapons/_tif_bases.lua, TIF 0.38.0: no GTA weapon definitions any more)
+# TIF's weapon bases (lua/tif/rig/weapons/_tif_bases.lua, TIF 0.38.0: no GTA weapon definitions any more)
 BASE = {"rifle": "rifle", "dmr": "marksman", "lmg": "lmg", "smg": "smg", "shotgun": "shotgun", "pistol": "pistol",
         "rpg": "launcher"}
 DMR = ("ebr", "ebr_sup", "sks", "svd", "svd_plague", "m13_dmr", "rytec")
 
-WEAPON_LUA = '''local base = TIFG.WeaponBases and TIFG.WeaponBases["{base}"]
+WEAPON_LUA = '''local base = TIF.Rig.WeaponBases and TIF.Rig.WeaponBases["{base}"]
 if not base then return end
 local SWEP = table.Copy(base)
 SWEP.ClassName = "weapon_tifmw_{id}"
 SWEP.PrintName = "{name}"
 SWEP.Category = "TIF MW guns"
 SWEP.WorldModel = "models/tif_guns/{id}.mdl"
-SWEP.GTG.mag = nil
+SWEP.TIFDef.mag = nil
 SWEP.TIFBaked = {{ id = "{id}", swep = "{swep}", tiers = {{ {tiers} }} }}
-{suppressed}{mw}{hold}TIFG.RegisterWeaponDef(SWEP)
+{suppressed}{mw}{hold}TIF.Rig.RegisterWeaponDef(SWEP)
 '''
 
 
@@ -237,7 +237,7 @@ def holds(gid):
 
 
 def mw_sounds(gid):
-    """The MW sounds recorded by tif_gunbake_sounds (data/tif_gunbake/<id>_sounds.json), as SWEP.GTG.mw."""
+    """The MW sounds recorded by tif_gunbake_sounds (data/tif_gunbake/<id>_sounds.json), as SWEP.TIFDef.mw."""
     p = os.path.join(DATA, gid + "_sounds.json")
     if not os.path.exists(p):
         return ""
@@ -247,7 +247,7 @@ def mw_sounds(gid):
     for k in ("reload", "reloadEmpty"):
         if k in keep:
             keep[k] = [[float(e[0]), str(e[1])] for e in keep[k]]
-    return "SWEP.GTG.mw = %s\n" % lua(keep)
+    return "SWEP.TIFDef.mw = %s\n" % lua(keep)
 
 
 def weapon_lua(gid, meta):

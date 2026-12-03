@@ -30,9 +30,7 @@ local function build(body, str)
 			local e = trove:Model(model, RENDERGROUP_OPAQUE)
 			if IsValid(e) then
 				e:SetSkin(seed % math.max(1, e:SkinCount()))
-				e:SetParent(body)
-				e:AddEffects(EF_BONEMERGE)
-				e:AddEffects(EF_BONEMERGE_FASTCULL)
+				TIF.Bonemerge(e, body)
 				e:SetNoDraw(true)
 				rec.ents[#rec.ents + 1] = e
 			end
@@ -63,8 +61,7 @@ function RC.DrawParts(gun, gunner)
 	for _, e in ipairs(rec.ents) do
 		if IsValid(e) then
 			if e:GetParent() ~= body then
-				e:SetParent(body)
-				e:AddEffects(EF_BONEMERGE)
+				TIF.Bonemerge(e, body)
 			end
 
 			e:DrawModel()

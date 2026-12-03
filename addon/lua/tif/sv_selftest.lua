@@ -20,16 +20,10 @@ end
 
 local function check_dependencies(r)
 	r:Section("Dependencies")
-	local G = TIF.GTG
-	r:Check(G.Present(), "TIF's clip registry (tif/gta)")
+	local Rig = TIF.Rig
+	r:Check(istable(Rig) and istable(Rig.Packs) and istable(Rig.PMS) and isfunction(Rig.PMS.MapFor), "TIF's clip registry (tif/rig)")
 
-	for _, req in ipairs(G.REQUIRED) do
-		if req[2] == "sh" then
-			r:Check(G.Resolve(req[1]) ~= nil, "Registry symbol " .. req[1])
-		end
-	end
-
-	r:Info("Bundled MW guns", tostring(table.Count(TIFG and TIFG.Weapons or {})))
+	r:Info("Bundled MW guns", tostring(table.Count(TIF.Rig and TIF.Rig.Weapons or {})))
 	local mwSound = sound.GetProperties("mw19.akilo47.fire") ~= nil
 
 	if mwSound then
@@ -55,7 +49,7 @@ local function check_dependencies(r)
 		r:Warn("Default vehicle", "none: install the TIF vehicle addon (MW cars) for convoys and vehicle patrols")
 	end
 
-	r:Check(TIF.GTG.Character(TIF.GTG.MW_HOST) ~= nil, "MW19 animation host (mw_male)")
+	r:Check(TIF.Rig.Character(TIF.Rig.MW_HOST) ~= nil, "MW19 animation host (mw_male)")
 
 	if TIF.DV.Present() then
 		local n = TIF.DV.WaypointCount()
@@ -78,12 +72,12 @@ end
 
 local function check_clips(r)
 	r:Section("Clips on the MW19 body")
-	local G = TIF.GTG
-	local hostModel = G.HostModel()
-	local clips = G.Clips()
+	local Rig = TIF.Rig
+	local hostModel = Rig.HostModel()
+	local clips = Rig.Clips()
 
 	if not (hostModel and clips) then
-		r:Fail("Body " .. G.MW_HOST, "not registered (models/tif_mw, lua/tif/gta/characters)")
+		r:Fail("Body " .. Rig.MW_HOST, "not registered (models/tif_mw, lua/tif/rig/characters)")
 		return
 	end
 
@@ -146,13 +140,13 @@ end
 
 local function check_weapons(r)
 	r:Section("Weapons")
-	local G = TIF.GTG
-	local classes = G.WeaponClasses()
+	local Rig = TIF.Rig
+	local classes = Rig.WeaponClasses()
 	r:Info("MW guns with a definition", tostring(#classes))
 	local noModel = {}
 
 	for _, class in ipairs(classes) do
-		local s = G.Stored(class)
+		local s = Rig.Stored(class)
 		if not (s and s.WorldModel and util.IsValidModel(s.WorldModel)) then
 			noModel[#noModel + 1] = class
 		end
@@ -167,15 +161,15 @@ local function check_weapons(r)
 	for _, f in SortedPairs(TIF.Factions) do
 		for _, class in ipairs(f.weapons or {}) do
 			local c = TIF.WeaponAlias and TIF.WeaponAlias(class) or class
-			r:Check(G.WeaponDef(c) ~= nil, "Faction " .. f.id .. " weapon " .. class .. (c ~= class and (" -> " .. c) or ""))
+			r:Check(Rig.WeaponDef(c) ~= nil, "Faction " .. f.id .. " weapon " .. class .. (c ~= class and (" -> " .. c) or ""))
 		end
 	end
 end
 
 local function check_models(r)
 	r:Section("Visual models")
-	local G = TIF.GTG
-	local hostModel = G.HostModel()
+	local Rig = TIF.Rig
+	local hostModel = Rig.HostModel()
 
 	for _, f in SortedPairs(TIF.Factions) do
 		for _, model in ipairs(f.models) do
@@ -183,9 +177,9 @@ local function check_models(r)
 			if not util.IsValidModel(model) then
 				r:Fail(label, "model not found")
 			else
-				local sk = G.Skeleton(model)
-				r:Check(sk ~= nil, label .. ": ValveBiped skeleton", sk and (sk.n .. " bones") or "GTG's parser rejected it")
-				local map = sk and hostModel and G.MapFor(hostModel, model)
+				local sk = Rig.Skeleton(model)
+				r:Check(sk ~= nil, label .. ": ValveBiped skeleton", sk and (sk.n .. " bones") or "the skeleton reader rejected it")
+				local map = sk and hostModel and Rig.MapFor(hostModel, model)
 
 				if map then
 					r:Pass(label .. ": retarget map", map.n .. " bones mapped, oddness " .. TIF.Fmt(map.oddness)

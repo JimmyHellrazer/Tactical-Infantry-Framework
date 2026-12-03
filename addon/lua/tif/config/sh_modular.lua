@@ -13,7 +13,7 @@ function M.NeedsRetarget(model)
 end
 
 do
-	local PMS = TIFG and TIFG.PMS
+	local PMS = TIF.Rig and TIF.Rig.PMS
 
 	if PMS and istable(PMS.Required) then
 		for i = #PMS.Required, 1, -1 do
@@ -25,7 +25,7 @@ do
 end
 
 local function prep_follower(sk)
-	local PMS = TIFG.PMS
+	local PMS = TIF.Rig.PMS
 	if not sk or sk.tifAllBones then return sk end
 
 	sk.tifAllBones = true
@@ -40,7 +40,7 @@ local function prep_follower(sk)
 end
 
 do
-	local PMS = TIFG and TIFG.PMS
+	local PMS = TIF.Rig and TIF.Rig.PMS
 
 	if PMS and PMS.MapFor and not PMS.tifAllBonesWrapped then
 		PMS.tifAllBonesWrapped = true
@@ -111,7 +111,7 @@ function M.CorpseMap(leaderModel, model)
 	local key = string.lower(leaderModel) .. "|" .. string.lower(model)
 	if corpseMaps[key] ~= nil then return corpseMaps[key] or nil end
 
-	local PMS = TIFG and TIFG.PMS
+	local PMS = TIF.Rig and TIF.Rig.PMS
 	local trusted = phys_bones(leaderModel)
 	local lsk, fsk = PMS and PMS.Skeleton(leaderModel), PMS and prep_follower(PMS.Skeleton(model))
 
@@ -147,8 +147,8 @@ function M.RestOffsets(host, model)
 	local key = string.lower(host or "") .. "|" .. string.lower(model or "")
 	if restOff[key] ~= nil then return restOff[key] or nil end
 
-	local G, PMS = TIF.GTG, TIFG and TIFG.PMS
-	local map = G and G.MapFor and G.MapFor(host, model)
+	local Rig, PMS = TIF.Rig, TIF.Rig and TIF.Rig.PMS
+	local map = G and Rig.MapFor and Rig.MapFor(host, model)
 	local fsk = map and PMS and PMS.Skeleton(model)
 
 	if not (map and fsk) then
@@ -388,7 +388,7 @@ if CLIENT then
 		local key = string.lower(model)
 		if twistData[key] ~= nil then return twistData[key] or nil end
 
-		local PMS = TIFG and TIFG.PMS
+		local PMS = TIF.Rig and TIF.Rig.PMS
 		local sk = PMS and PMS.Skeleton(model)
 		local out = {}
 
@@ -621,7 +621,7 @@ if CLIENT then
 		local key = string.lower(model)
 		if swayData[key] ~= nil then return swayData[key] or nil end
 
-		local PMS = TIFG and TIFG.PMS
+		local PMS = TIF.Rig and TIF.Rig.PMS
 		local sk = PMS and PMS.Skeleton(model)
 		local out = {}
 
@@ -828,7 +828,7 @@ if CLIENT then
 		local key = string.lower(model)
 		if eyeData[key] ~= nil then return eyeData[key] or nil end
 
-		local sk = TIFG and TIFG.PMS and TIFG.PMS.Skeleton(model)
+		local sk = TIF.Rig and TIF.Rig.PMS and TIF.Rig.PMS.Skeleton(model)
 		local h = sk and sk.index["valvebiped.bip01_head1"]
 		eyeData[key] = h and { head = h, fwd = app(tr(sk.R[h]), { 1, 0, 0 }) } or false
 		return eyeData[key] or nil
@@ -891,8 +891,8 @@ if CLIENT then
 	M.CheckMerge = check_merge
 
 	local function solve_part(fe)
-		if fe.tifMap and TIF.GTG.Solve then
-			TIF.GTG.Solve(fe, fe.tifMap)
+		if fe.tifMap and TIF.Rig.Solve then
+			TIF.Rig.Solve(fe, fe.tifMap)
 			M.ArmTwist(fe)
 			M.Sway(fe)
 			check_merge(fe)
@@ -905,7 +905,7 @@ if CLIENT then
 			if leader:GetClass() == "prop_ragdoll" and M.NeedsRetarget(leader:GetModel()) then
 				map = M.CorpseMap(leader:GetModel(), model)
 			else
-				map = TIF.GTG.MapFor and TIF.GTG.MapFor(leader:GetModel(), model)
+				map = TIF.Rig.MapFor and TIF.Rig.MapFor(leader:GetModel(), model)
 			end
 
 			if not map then return nil end
@@ -938,11 +938,7 @@ if CLIENT then
 			e:AddCallback("BuildBonePositions", solve_part)
 		end
 
-		e:SetParent(leader)
-		e:AddEffects(EF_BONEMERGE)
-		e:AddEffects(EF_BONEMERGE_FASTCULL)
-		e:SetLocalPos(vector_origin)
-		e:SetLocalAngles(angle_zero)
+		TIF.Bonemerge(e, leader)
 		e:CreateShadow()
 		AllParts[e] = true
 		return e
@@ -1025,13 +1021,7 @@ if CLIENT then
 		local leader = IsValid(rec.leader) and rec.leader or owner
 		for _, e in ipairs(rec.ents) do
 			if IsValid(e) then
-				e:SetParent(nil)
-				e:SetParent(leader)
-				e:RemoveEffects(EF_BONEMERGE)
-				e:AddEffects(EF_BONEMERGE)
-				e:AddEffects(EF_BONEMERGE_FASTCULL)
-				e:SetLocalPos(vector_origin)
-				e:SetLocalAngles(angle_zero)
+				TIF.Bonemerge(e, leader)
 			end
 		end
 	end
@@ -1085,13 +1075,7 @@ if CLIENT then
 
 				if (f.tifBroken or 0) >= 3 and not ent:IsDormant() and ent:GetNW2Int("tif_prone", 0) == 0 then
 					f.tifBroken = nil
-					f:SetParent(nil)
-					f:SetParent(ent)
-					f:RemoveEffects(EF_BONEMERGE)
-					f:AddEffects(EF_BONEMERGE)
-					f:AddEffects(EF_BONEMERGE_FASTCULL)
-					f:SetLocalPos(vector_origin)
-					f:SetLocalAngles(angle_zero)
+					TIF.Bonemerge(f, ent)
 					f:InvalidateBoneCache()
 					M.Healed = (M.Healed or 0) + 1
 				end

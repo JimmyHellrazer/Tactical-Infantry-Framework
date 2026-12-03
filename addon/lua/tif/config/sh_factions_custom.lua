@@ -181,7 +181,7 @@ function FE.Sanitize(t)
 
 	if #def.models == 0 then return nil, "at least one valid model is needed" end
 
-	local isGun = function(c) return TIF.GTG.WeaponDef(c) ~= nil end
+	local isGun = function(c) return TIF.Rig.WeaponDef(c) ~= nil end
 	for _, role in ipairs(FE.ROLES) do
 		local l = istable(t.loadouts) and t.loadouts[role]
 		if istable(l) then
@@ -374,24 +374,24 @@ if CLIENT then
 	local KIND_LABEL = { rifle = "Rifle", smg = "SMG", lmg = "LMG", shotgun = "Shotgun", pistol = "Pistol", rpg = "Launcher" }
 	local KIND_ORDER = { rifle = 1, smg = 2, lmg = 3, shotgun = 4, pistol = 5, rpg = 6 }
 
-	local function gtg_weapons()
+	local function tif_weapons()
 		local seen, rows = {}, {}
 		local function add(class)
-			if not isstring(class) or seen[class] or not TIF.GTG.WeaponDef(class) then return end
+			if not isstring(class) or seen[class] or not TIF.Rig.WeaponDef(class) then return end
 
 			seen[class] = true
-			local stored = TIF.GTG.Stored and TIF.GTG.Stored(class)
+			local stored = TIF.Rig.Stored(class)
 			local name = istable(stored) and isstring(stored.PrintName) and stored.PrintName ~= "" and stored.PrintName or class
-			local kind = TIF.GTG.WeaponKind(class)
+			local kind = TIF.Rig.WeaponKind(class)
 			rows[#rows + 1] = { class = class, kind = kind, label = (KIND_LABEL[kind] or "Other") .. ": " .. name }
 		end
 
-		for _, class in ipairs(TIF.GTG.WeaponClasses and TIF.GTG.WeaponClasses() or {}) do
+		for _, class in ipairs(TIF.Rig.WeaponClasses()) do
 			add(class)
 		end
 
 		for _, w in ipairs(weapons.GetList()) do
-			if istable(w.GTG) then
+			if istable(w.TIFDef) then
 				add(w.ClassName)
 			end
 		end
@@ -580,7 +580,7 @@ if CLIENT then
 		right:SetBackgroundColor(Color(245, 245, 245))
 		right:DockPadding(4, 4, 4, 4)
 
-		local guns, cars = gtg_weapons(), glide_vehicles()
+		local guns, cars = tif_weapons(), glide_vehicles()
 		local currentDef
 
 		local function select_choice(box, want)
@@ -667,7 +667,7 @@ if CLIENT then
 			end
 
 			local function usable(path)
-				local pms = TIFG and TIFG.PMS
+				local pms = TIF.Rig and TIF.Rig.PMS
 				if not (pms and pms.Skeleton) then return true end
 
 				local ok, sk = pcall(pms.Skeleton, path)

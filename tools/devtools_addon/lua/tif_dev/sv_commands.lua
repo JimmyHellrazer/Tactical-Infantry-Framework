@@ -15,7 +15,7 @@ end
 dev("tif_give", function(ply, args)
 	if not IsValid(ply) then return end
 	local class = args[1]
-	if not class or not TIF.GTG.WeaponDef(class) then
+	if not class or not TIF.Rig.WeaponDef(class) then
 		TIF.Log("Unknown weapon class: ", tostring(class), " (baked MW guns are weapon_tifmw_<id>)")
 		return
 	end

@@ -1,5 +1,5 @@
 local TIF = TIF
-local G = TIF.GTG
+local Rig = TIF.Rig
 
 TIF.BomberCl = TIF.BomberCl or {}
 local BC = TIF.BomberCl
@@ -44,14 +44,14 @@ function BC.Legs(ent, st, speed)
 
 	if state == 2 then
 		local name = BC.CHARGE[(st.idleVar or 0) % #BC.CHARGE + 1]
-		local clip = G.Clip(name, host) or G.Clip(BC.CHARGE[1], host)
+		local clip = Rig.Clip(name, host) or Rig.Clip(BC.CHARGE[1], host)
 		if not clip then return nil end
 
 		return { [clip] = 1 }
 	end
 
 	if speed < 10 and ent:GetTIFStance() ~= 1 then
-		local idle = G.Clip("mwbm_idle", host)
+		local idle = Rig.Clip("mwbm_idle", host)
 		if idle then
 			return { [idle] = 1 }
 		end

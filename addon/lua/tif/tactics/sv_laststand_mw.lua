@@ -12,7 +12,7 @@ LS.KNEEL = 30
 LS.CHEST = { x = -6, y = -9 }
 
 local function has(npc, n)
-	return npc.tifHomeHost and TIF.GTG.Clip(n, npc.tifHomeHost) ~= nil
+	return npc.tifHomeHost and TIF.Rig.Clip(n, npc.tifHomeHost) ~= nil
 end
 
 function LS.Use(npc)

@@ -317,14 +317,14 @@ concommand.Add("tif_aimwhy_cl", function(_, _, args)
 			rel_pitch(st.gun:GetForward()), st.jrotW or -1, st.jgunW or -1)
 	end
 	local function count(t) local n = 0 for _ in pairs(t or {}) do n = n + 1 end return n end
-	L[#L + 1] = string.format("  client tables: TIFG_JGUN_UNDRIVEN %s (%d)  TIFG_JGUN_HOLD %s (%d)",
-		type(TIFG_JGUN_UNDRIVEN), count(TIFG_JGUN_UNDRIVEN), type(TIFG_JGUN_HOLD), count(TIFG_JGUN_HOLD))
+	L[#L + 1] = string.format("  client tables: TIF.Rig.GunUndriven %s (%d)  TIF.Rig.GunHold %s (%d)",
+		type(TIF.Rig.GunUndriven), count(TIF.Rig.GunUndriven), type(TIF.Rig.GunHold), count(TIF.Rig.GunHold))
 	local topClip, topW
 	for clip, v in pairs(st.legW or {}) do if not topW or v > topW then topClip, topW = clip, v end end
 	if topClip then
 		local src = topClip.from or topClip.seq or "?"
 		L[#L + 1] = string.format("  top leg clip %s: undriven %s, hold entry %s", src,
-			tostring(TIFG_JGUN_UNDRIVEN and TIFG_JGUN_UNDRIVEN[src] or false), tostring(TIFG_JGUN_HOLD and TIFG_JGUN_HOLD[src] ~= nil or false))
+			tostring(TIF.Rig.GunUndriven and TIF.Rig.GunUndriven[src] or false), tostring(TIF.Rig.GunHold and TIF.Rig.GunHold[src] ~= nil or false))
 	end
 	for _, s in ipairs(L) do MsgN(s) end
 	file.CreateDir("tif/reports")

@@ -772,7 +772,7 @@ local function cqb(npc, c, now)
 	if wait and atSpot and not shooting and npc.tifCQBLoop ~= wait.name then
 		npc:SetAngles(Angle(0, wait.yaw, 0))
 
-		local wc = TIF.GTG.Clip(wait.name, npc.tifHomeHost)
+		local wc = TIF.Rig.Clip(wait.name, npc.tifHomeHost)
 		if wc and not wc.loop then
 			Act.Play(npc, wait.name)
 		else

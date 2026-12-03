@@ -241,7 +241,7 @@ function SQ.Signal(sq, kind)
 		end
 	end
 
-	if name and TIF.GTG.Clip(name, L.tifHomeHost) then
+	if name and TIF.Rig.Clip(name, L.tifHomeHost) then
 		TIF.Action.Play(L, name, { root = true, clear = true })
 	end
 end

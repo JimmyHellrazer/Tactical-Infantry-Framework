@@ -409,7 +409,7 @@ function CQB.Start(sq, target, quiet, opts)
 end
 
 local function cclip(m, n)
-	return m.tifHomeHost and TIF.GTG.Clip(n, m.tifHomeHost) or nil
+	return m.tifHomeHost and TIF.Rig.Clip(n, m.tifHomeHost) or nil
 end
 
 local function travel_yaw(c)
@@ -862,7 +862,7 @@ CQB.DOOR_FLASH = {
 local function door_flash(m, toYaw)
 	local best, bestYaw, bestTurn
 	for name, k in pairs(CQB.DOOR_FLASH) do
-		if m.tifHomeHost and TIF.GTG.Clip(name, m.tifHomeHost) then
+		if m.tifHomeHost and TIF.Rig.Clip(name, m.tifHomeHost) then
 			local y = toYaw - k.yaw
 			local turn = math.abs(math.AngleDifference(y, m:GetAngles().y))
 
@@ -900,13 +900,13 @@ local function flash_in(sq, cq, team, now)
 
 	local name, yaw, hand, u = door_flash(m, toYaw)
 	if not name then
-		name = m.tifHomeHost and TIF.GTG.Clip("mwg_throw_stand", m.tifHomeHost) and "mwg_throw_stand" or nil
+		name = m.tifHomeHost and TIF.Rig.Clip("mwg_throw_stand", m.tifHomeHost) and "mwg_throw_stand" or nil
 		yaw, hand = toYaw, Vector(16, 0, 58)
 	end
 
 	m:SetAngles(Angle(0, yaw, 0))
 	local d = name and TIF.Action.Play(m, name, { clear = true }) or 0
-	local c = name and TIF.GTG.Clip(name, m.tifHomeHost)
+	local c = name and TIF.Rig.Clip(name, m.tifHomeHost)
 	local rel = (u or (c and GR.ReleaseU and GR.ReleaseU(c)) or 0.5) * d
 	local wait = { untilT = now + rel + CQB.FLASH_WAIT_MAX }
 	cq.flashWait = wait

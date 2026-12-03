@@ -1,5 +1,5 @@
 local TIF = TIF
-local G = TIF.GTG
+local Rig = TIF.Rig
 local A = TIF.Anim
 local Prof = TIF.Prof
 
@@ -29,7 +29,7 @@ local States = Bd.States
 Bd.Rags = Bd.Rags or {}
 Bd.Stats = { composed = 0, checks = 0, overwritten = 0, missingSlots = 0, soldiers = 0, missingNow = 0, refreshAsked = 0 }
 
-local cvRetarget = CreateClientConVar("tif_cl_retarget", "1", true, false, "Draw faction models on soldiers (0 = show the bare GTA ped)")
+local cvRetarget = CreateClientConVar("tif_cl_retarget", "1", true, false, "Draw faction models on soldiers (0 = show the bare animation body)")
 
 local MUZZLES = { "Gun_Muzzle", "muzzle", "muzzle_flash", "1" }
 local FLASH_MAT = Material("effects/muzzleflash2")
@@ -125,7 +125,7 @@ local function solve_cb(fe)
 	if not map then return end
 
 	local t0 = SysTime()
-	G.Solve(fe, map)
+	Rig.Solve(fe, map)
 	Prof.Count("cl_solve_us", (SysTime() - t0) * 1e6)
 	Prof.Count("cl_solves", 1)
 end
@@ -140,7 +140,7 @@ local function apply_look(f, skin, bodygroups)
 end
 
 local function make_follower(parent, model, skin, bodygroups, vb)
-	local map = not vb and G.MapFor(parent:GetModel(), model) or nil
+	local map = not vb and Rig.MapFor(parent:GetModel(), model) or nil
 	if not vb and not map then return nil end
 
 	local f = ClientsideModel(model, RENDERGROUP_OPAQUE)
@@ -148,9 +148,7 @@ local function make_follower(parent, model, skin, bodygroups, vb)
 
 	rest_pose(f)
 	apply_look(f, skin, bodygroups)
-	f:SetParent(parent)
-	f:AddEffects(EF_BONEMERGE)
-	f:AddEffects(EF_BONEMERGE_FASTCULL)
+	TIF.Bonemerge(f, parent)
 
 	if vb then
 		f:CreateShadow()
@@ -169,7 +167,7 @@ local function make_follower(parent, model, skin, bodygroups, vb)
 end
 
 local function make_gun(ent, class)
-	local stored = TIF.GTG.Stored(class)
+	local stored = TIF.Rig.Stored(class)
 	local wm = stored and stored.WorldModel
 	if not wm or wm == "" then return nil end
 
@@ -187,15 +185,15 @@ end
 Bd.MakeGun = make_gun
 
 local function mw_weapon(hostId, class)
-	local def = G.WeaponDef(class)
-	local kind = G.WeaponKind(class)
+	local def = Rig.WeaponDef(class)
+	local kind = Rig.WeaponKind(class)
 	local base = kind == "rifle" and "mw_reload" or ("mw_reload_" .. kind)
-	local stand = G.Clip(base, hostId) or G.Clip("mw_reload", hostId)
-	local crouch = G.Clip(base .. "_cr", hostId) or G.Clip("mw_reload_cr", hostId) or stand
+	local stand = Rig.Clip(base, hostId) or Rig.Clip("mw_reload", hostId)
+	local crouch = Rig.Clip(base .. "_cr", hostId) or Rig.Clip("mw_reload_cr", hostId) or stand
 	local function fires(prefix)
 		local list = {}
 		for n = 1, 4 do
-			local c = G.Clip(prefix .. n, hostId)
+			local c = Rig.Clip(prefix .. n, hostId)
 			if c then
 				list[#list + 1] = c
 			end
@@ -211,8 +209,8 @@ end
 local function ensure_parts(ent, st)
 	local host = TIF.Factions[ent:GetTIFFaction()]
 
-	local byModel = TIFG and TIFG.ByModel and TIFG.ByModel[string.lower(ent:GetModel() or "")]
-	local hostId = byModel or (host and host.host) or G.DEFAULT_HOST
+	local byModel = TIF.Rig and TIF.Rig.ByModel and TIF.Rig.ByModel[string.lower(ent:GetModel() or "")]
+	local hostId = byModel or (host and host.host) or Rig.MW_HOST
 
 	st.hostId = hostId
 	local vis = cvRetarget:GetBool() and ent:GetTIFVisual() or ""
@@ -394,7 +392,7 @@ function Bd.ClipCarriesGun(clip)
 	if v ~= nil then return v end
 
 	v = false
-	local U, H = TIFG_JGUN_UNDRIVEN, TIFG_JGUN_HOLD
+	local U, H = TIF.Rig.GunUndriven, TIF.Rig.GunHold
 	local e = U and not U[src] and H and H[src]
 
 	if e and e.r then
@@ -590,7 +588,7 @@ local function ub_targets(ent, st, mode, speed, now)
 
 	local sw = ent:GetNW2String("tif_switch_clip", "")
 	if sw ~= "" and not st.fullBody then
-		local S = G.Clip(sw, st.hostId)
+		local S = Rig.Clip(sw, st.hostId)
 		local u = S and (now - ent:GetNW2Float("tif_switch_t", 0)) / math.max(0.1, S.dur)
 
 		if S and u >= 0 and u < 1 then
@@ -626,7 +624,7 @@ local function ub_targets(ent, st, mode, speed, now)
 	end
 
 	if mode == 1 and not st.fullBody and not st.pistol and st.wkind ~= "rpg" and ent:GetNW2Bool("tif_lowready", false) then
-		local LR = (st.cqbMode and G.Clip("lowready_cqb", st.hostId)) or G.Clip("lowready", st.hostId)
+		local LR = (st.cqbMode and Rig.Clip("lowready_cqb", st.hostId)) or Rig.Clip("lowready", st.hostId)
 		if LR then
 			st.ubCycle[LR] = (st.idleT / LR.dur) % 1
 			add(T, LR, 1)
@@ -696,12 +694,12 @@ function Bd.StopFoot(ent, st, name)
 		local a, foot, b = string.match(name, pat)
 		if a then
 			local want = (st.phase % 1) < 0.5 and "r" or "l"
-			local c = G.Clip(name, st.hostId)
+			local c = Rig.Clip(name, st.hostId)
 			local have = c and (first_plant(c) or foot)
 
 			if have and have ~= want then
 				local other = a .. (foot == "l" and "r" or "l") .. b
-				local oc = G.Clip(other, st.hostId)
+				local oc = Rig.Clip(other, st.hostId)
 
 				if oc and (first_plant(oc) or (foot == "l" and "r" or "l")) == want then
 					to = other
@@ -723,7 +721,7 @@ function Bd.FootHandoff(st, prev, cur, now)
 		return
 	end
 
-	local c = G.Clip(prev, st.hostId)
+	local c = Rig.Clip(prev, st.hostId)
 	if not c then return end
 
 	local foot, since = last_plant(c)
@@ -739,7 +737,7 @@ local function clip_cycle(st, clip, moving)
 	local frames = math.max(1, clip.frames - 1)
 
 	if clip.loop and (clip.speed or 0) > 1 then
-		return G.FrameForPhase(clip, st.phase) / frames
+		return Rig.FrameForPhase(clip, st.phase) / frames
 	end
 
 	if clip.loop then
@@ -948,7 +946,7 @@ end
 local HOLD_POS = Vector(0, 0, 0)
 
 local function hold_of(clip, u)
-	local U, H = TIFG_JGUN_UNDRIVEN, TIFG_JGUN_HOLD
+	local U, H = TIF.Rig.GunUndriven, TIF.Rig.GunHold
 	local src = clip.from or clip.seq or ""
 	if not U or U[src] then return 0 end
 
@@ -977,9 +975,9 @@ local function hold_pos(e, i, i2, k)
 end
 
 local function clip_driven(clip)
-	local U = TIFG_JGUN_UNDRIVEN
+	local U = TIF.Rig.GunUndriven
 	local src = clip.from or clip.seq or ""
-	return (U and not U[src] and TIFG_JGUN_HOLD) and 1 or 0
+	return (U and not U[src] and TIF.Rig.GunHold) and 1 or 0
 end
 
 local function compose(ent, st, dt, now)
@@ -1032,7 +1030,7 @@ local function compose(ent, st, dt, now)
 
 	actName = Bd.StopFoot(ent, st, actName)
 	st.actName = actName
-	local actClip = actName ~= "" and G.Clip(actName, st.hostId) or nil
+	local actClip = actName ~= "" and Rig.Clip(actName, st.hostId) or nil
 
 	if not (actClip and actClip.loop) then
 		st.actLoopT0 = nil
@@ -1041,7 +1039,7 @@ local function compose(ent, st, dt, now)
 	local caim = ent:GetNW2Bool("tif_caim", false)
 
 	local baseName = actClip and ent:GetNW2String("tif_act_base", "") or ""
-	local baseClip = baseName ~= "" and G.Clip(baseName, st.hostId) or nil
+	local baseClip = baseName ~= "" and Rig.Clip(baseName, st.hostId) or nil
 	st.fullBody = actClip ~= nil and not caim and not baseClip
 
 	st.aim9 = actClip and actClip.aim9 or nil
@@ -1297,11 +1295,11 @@ local function compose(ent, st, dt, now)
 			st.footHand = nil
 
 			if now - h.at < 0.5 then
-				st.phase = math_floor(st.phase) + (h.foot == "l" and 0 or 0.5) + h.since * G.StrideRate(dom)
+				st.phase = math_floor(st.phase) + (h.foot == "l" and 0 or 0.5) + h.since * Rig.StrideRate(dom)
 			end
 		end
 
-		st.phase = st.phase + dt * G.StrideRate(dom) * math_clamp(speed / math_max(1, dom.speed), 0, 2)
+		st.phase = st.phase + dt * Rig.StrideRate(dom) * math_clamp(speed / math_max(1, dom.speed), 0, 2)
 	end
 
 	local total = 0
@@ -1384,7 +1382,7 @@ local function compose(ent, st, dt, now)
 
 	recoil_kicks(ent, st, legs, now)
 
-	if not (TIFG_JGUN_UNDRIVEN and TIFG_JGUN_HOLD) and not Bd.WarnedJgun then
+	if not (TIF.Rig.GunUndriven and TIF.Rig.GunHold) and not Bd.WarnedJgun then
 		Bd.WarnedJgun = true
 		MsgC(Color(255, 120, 80), "[TIF] tif_mw_anims gun tables (zz_jgun.lua) not loaded on this client: guns follow the hand, not the gun bone\n")
 	end
@@ -1465,13 +1463,7 @@ local function attach(part, ent, force)
 	if not IsValid(part) then return end
 
 	if force or part:GetParent() ~= ent then
-		part:SetParent(nil)
-		part:SetParent(ent)
-		part:RemoveEffects(EF_BONEMERGE)
-		part:AddEffects(EF_BONEMERGE)
-		part:AddEffects(EF_BONEMERGE_FASTCULL)
-		part:SetLocalPos(vector_origin)
-		part:SetLocalAngles(angle_zero)
+		TIF.Bonemerge(part, ent)
 		Bd.Stats.reattached = (Bd.Stats.reattached or 0) + 1
 	end
 end

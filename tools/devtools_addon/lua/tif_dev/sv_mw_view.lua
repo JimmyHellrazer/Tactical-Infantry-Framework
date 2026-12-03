@@ -1,7 +1,7 @@
 if CLIENT then return end
 
 local function roles()
-	local set = TIFG and TIFG.Clips and TIFG.Clips.mw_male
+	local set = TIF.Rig and TIF.Rig.Packs and TIF.Rig.Packs.mw_male
 	local out = {}
 	for name in pairs(set or {}) do out[#out + 1] = name end
 	table.sort(out)

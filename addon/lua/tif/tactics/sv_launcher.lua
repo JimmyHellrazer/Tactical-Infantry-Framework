@@ -273,7 +273,7 @@ function L.Stow(npc, now)
 	if drop then
 		local crouched = npc.tifStance == 1
 		local useP = not crouched and npc.tifArms.secondary and npc.tifArms.primary.ammo <= 0
-			and TIF.GTG.WeaponKind(npc.tifArms.secondary.class) == "pistol"
+			and TIF.Rig.WeaponKind(npc.tifArms.secondary.class) == "pistol"
 		local clip = crouched and "at4_drop_cr" or (useP and "at4_drop_pstl" or "at4_drop")
 		ok = W.Switch(npc, useP and "secondary" or "primary", now, { clip = clip, drop = true })
 	else

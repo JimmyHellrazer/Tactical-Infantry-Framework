@@ -28,7 +28,7 @@ local function trace(a, b, skip)
 end
 
 function T.Use(npc)
-	return npc.tifHomeHost ~= nil and TIF.GTG.Clip("mwtr_mantle_sm", npc.tifHomeHost) ~= nil
+	return npc.tifHomeHost ~= nil and TIF.Rig.Clip("mwtr_mantle_sm", npc.tifHomeHost) ~= nil
 end
 
 local function tag_u(c, name)
@@ -45,7 +45,7 @@ local function clip_info(host, name)
 	local key = host .. "/" .. name
 	if info[key] ~= nil then return info[key] or nil end
 
-	local c = TIF.GTG.Clip(name, host)
+	local c = TIF.Rig.Clip(name, host)
 	if not c then
 		info[key] = false
 		return nil

@@ -28,7 +28,7 @@ local function yaw_dir(yaw)
 end
 
 local function clip_on_body(npc, name)
-	return TIF.GTG.Clip(name, npc.tifHomeHost)
+	return TIF.Rig.Clip(name, npc.tifHomeHost)
 end
 
 function MW.Use(npc)
@@ -45,7 +45,7 @@ end
 local function role(cov, r)
 	if cov.pstl and cov.host then
 		local n = "mwc_" .. cov.t .. "p_" .. r
-		if TIF.GTG.Clip(n, cov.host) then return n end
+		if TIF.Rig.Clip(n, cov.host) then return n end
 	end
 
 	return "mwc_" .. cov.t .. "_" .. r
@@ -65,7 +65,7 @@ local OVER = { cr = true, st = true }
 MW.CROUCH_CORNER = 0.4
 
 local function has_type(cov, t)
-	return cov.host and TIF.GTG.Clip("mwc_" .. t .. "_hide", cov.host) ~= nil
+	return cov.host and TIF.Rig.Clip("mwc_" .. t .. "_hide", cov.host) ~= nil
 end
 
 local function cover_type(cov)
@@ -125,7 +125,7 @@ local function place(cov)
 end
 
 local function holds_pistol(npc)
-	local def = npc.tifWep and TIF.GTG.WeaponDef(npc.tifWep.class)
+	local def = npc.tifWep and TIF.Rig.WeaponDef(npc.tifWep.class)
 	return def and string.find(string.lower(tostring(def.hold or "")), "pistol", 1, true) ~= nil or false
 end
 
@@ -494,7 +494,7 @@ function MW.BlindRole(npc, cov)
 		local wild = {}
 		for i = 1, 8 do
 			local n = "gblind" .. i
-			if TIF.GTG.Clip("mwc_" .. cov.t .. "_" .. n, cov.host) then
+			if TIF.Rig.Clip("mwc_" .. cov.t .. "_" .. n, cov.host) then
 				wild[#wild + 1] = n
 			end
 		end
@@ -577,11 +577,11 @@ function MW.LmgSideOut(npc, cov, c, now)
 	if not MW.LMG_TYPES[cov.t] or cov.pstl or npc.tifGuerrilla then return false end
 
 	local w = npc.tifWep
-	if not (w and TIF.GTG.WeaponKind(w.class) == "lmg") then return false end
+	if not (w and TIF.Rig.WeaponKind(w.class) == "lmg") then return false end
 	if math.random() > MW.LMG_SIDE then return false end
 
 	local out, back = clip(npc, cov, "lmg_hide_full"), clip(npc, cov, "lmg_full_hide")
-	local oc = out and back and TIF.GTG.Clip(out, cov.host)
+	local oc = out and back and TIF.Rig.Clip(out, cov.host)
 	if not (oc and oc.move) then return false end
 
 	local r = math.rad(cov.hy)
@@ -1210,7 +1210,7 @@ function MW.Update(npc, c, now)
 				snap_home(npc, cov)
 			end
 
-			local kind = TIF.GTG.WeaponKind(w.class)
+			local kind = TIF.Rig.WeaponKind(w.class)
 			local r = (kind ~= "rifle" and clip(npc, cov, "reload_" .. kind)) and ("reload_" .. kind) or "reload"
 
 			if one_shot(npc, cov, r, "reload", now) then

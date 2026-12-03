@@ -14,7 +14,7 @@ function ENT:SetupDataTables()
 end
 
 local function clip_of(role)
-	local set = TIFG and TIFG.Clips and TIFG.Clips.mw_male
+	local set = TIF.Rig and TIF.Rig.Packs and TIF.Rig.Packs.mw_male
 	return set and set[role]
 end
 
@@ -33,9 +33,9 @@ local function root_at(clip, t)
 	local loops, u = 0, t / dur
 	if clip.loop then loops = math.floor(u) u = u - loops else u = math.Clamp(u, 0, 1) end
 	local f = u * math.max(1, clip.frames - 1)
-	local x = TIFG.ClipCurve(clip, f, 1) + loops * clip.move[1]
-	local y = TIFG.ClipCurve(clip, f, 2) + loops * clip.move[2]
-	local r = TIFG.ClipCurve(clip, f, 3) + loops * clip.move[3]
+	local x = TIF.Rig.ClipCurve(clip, f, 1) + loops * clip.move[1]
+	local y = TIF.Rig.ClipCurve(clip, f, 2) + loops * clip.move[2]
+	local r = TIF.Rig.ClipCurve(clip, f, 3) + loops * clip.move[3]
 	return x, y, r, u
 end
 
@@ -77,8 +77,7 @@ if CLIENT then
 				if IsValid(self.pm) then self.pm:Remove() end
 				self.pm = ClientsideModel(pm, RENDERGROUP_OPAQUE)
 				if IsValid(self.pm) then
-					self.pm:SetParent(self)
-					self.pm:AddEffects(EF_BONEMERGE)
+					TIF.Bonemerge(self.pm, self)
 					self.pm:SetNoDraw(true)
 				end
 				self.pmModel = pm

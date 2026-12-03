@@ -32,7 +32,7 @@ local function variants(host, side, kind)
 	local out = {}
 	for _, v in ipairs({ "a", "b", "c" }) do
 		local n = "mwdr_" .. side .. "_" .. kind .. "_" .. v
-		local c = TIF.GTG.Clip(n, host)
+		local c = TIF.Rig.Clip(n, host)
 
 		if c then
 			out[#out + 1] = { name = n, clip = c }

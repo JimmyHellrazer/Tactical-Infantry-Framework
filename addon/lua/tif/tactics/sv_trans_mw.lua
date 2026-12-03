@@ -61,7 +61,7 @@ local function settle_stop(npc, name)
 	local a = npc.tifAct
 	if not a then return end
 
-	local c = TIF.GTG.Clip(name, npc.tifHomeHost)
+	local c = TIF.Rig.Clip(name, npc.tifHomeHost)
 	local u = T.SettleU(c)
 	if u >= 1 then return end
 
@@ -78,7 +78,7 @@ local function sets(host)
 
 	s = { turn = {}, start = {}, stop = {}, rev = {} }
 
-	for name, c in pairs(TIF.GTG.Clips(host) or {}) do
+	for name, c in pairs(TIF.Rig.Clips(host) or {}) do
 		local kind, set, rest = string.match(name, "^mwt_(%a+)_(%a+)_(.+)$")
 		if kind and s[kind] then
 			local x, y, r = curve_end(c)
@@ -123,7 +123,7 @@ function T.Use(npc)
 end
 
 local function pistol(npc)
-	local def = npc.tifWep and TIF.GTG.WeaponDef(npc.tifWep.class)
+	local def = npc.tifWep and TIF.Rig.WeaponDef(npc.tifWep.class)
 	return def and string.find(string.lower(tostring(def.hold or "")), "pistol", 1, true) ~= nil
 end
 
@@ -218,7 +218,7 @@ function T.Turn(npc, want)
 		set = "pstl"
 	elseif relaxed(npc) then
 		set = "calm"
-	elseif npc.tifAware ~= TIF.AWARE.ENGAGED and npc.tifHomeHost and TIF.GTG.Clip("mwt_turn_alert_4", npc.tifHomeHost)
+	elseif npc.tifAware ~= TIF.AWARE.ENGAGED and npc.tifHomeHost and TIF.Rig.Clip("mwt_turn_alert_4", npc.tifHomeHost)
 		and (npc.tifAware == TIF.AWARE.SUSPICIOUS or npc.tifAware == TIF.AWARE.SEARCHING) then
 			set = "alert"
 	else
@@ -284,7 +284,7 @@ local function prone_start(npc)
 	if not dir then return false end
 
 	local best, bd
-	for name, c in pairs(TIF.GTG.Clips(npc.tifHomeHost) or {}) do
+	for name, c in pairs(TIF.Rig.Clips(npc.tifHomeHost) or {}) do
 		if string.sub(name, 1, 11) == "mwp_cstart_" then
 			local x, y = curve_end(c)
 			if x * x + y * y > 1 then
@@ -307,7 +307,7 @@ end
 
 local function prone_stop(npc, m, here)
 	local name = "mwp_cstop_" .. (math.random() < 0.5 and "l" or "r")
-	if not TIF.GTG.Clip(name, npc.tifHomeHost) then return nil end
+	if not TIF.Rig.Clip(name, npc.tifHomeHost) then return nil end
 	if npc.loco:GetVelocity():Length2DSqr() < 10 * 10 then return nil end
 
 	if not here then
@@ -336,7 +336,7 @@ function T.ProneTurn(npc, want)
 	if math.abs(diff) < T.PRONE_TURN_MIN or npc.tifBipod then return false end
 
 	local name = diff > 0 and "mwp_turn_l" or "mwp_turn_r"
-	local c = TIF.GTG.Clip(name, npc.tifHomeHost)
+	local c = TIF.Rig.Clip(name, npc.tifHomeHost)
 	if not c then return false end
 
 	local _, _, r = curve_end(c)
@@ -389,7 +389,7 @@ function T.RetreatStart(npc, m)
 	if not d then return false end
 
 	mark(npc)
-	local v = T.ExitVel(TIF.GTG.Clip(best.name, npc.tifHomeHost), yaw0)
+	local v = T.ExitVel(TIF.Rig.Clip(best.name, npc.tifHomeHost), yaw0)
 	npc.tifStartExit = v and { vel = v, doneAt = CurTime() + d } or nil
 	return true
 end
@@ -425,7 +425,7 @@ function T.Start(npc, m)
 	if not d then return false end
 
 	mark(npc)
-	local v = T.ExitVel(TIF.GTG.Clip(best.name, npc.tifHomeHost), yaw0)
+	local v = T.ExitVel(TIF.Rig.Clip(best.name, npc.tifHomeHost), yaw0)
 	npc.tifStartExit = v and { vel = v, doneAt = CurTime() + d } or nil
 	return true
 end
@@ -435,10 +435,10 @@ function T.ExitVel(c, yaw0, u)
 		return nil
 	end
 
-	local G = TIF.GTG
+	local Rig = TIF.Rig
 	local f = math.max(3, math.floor(math.Clamp(u or 1, 0, 1) * (c.frames - 1)))
-	local dx = G.ClipCurve(c, f, 1) - G.ClipCurve(c, f - 3, 1)
-	local dy = G.ClipCurve(c, f, 2) - G.ClipCurve(c, f - 3, 2)
+	local dx = Rig.ClipCurve(c, f, 1) - Rig.ClipCurve(c, f - 3, 1)
+	local dy = Rig.ClipCurve(c, f, 2) - Rig.ClipCurve(c, f - 3, 2)
 	local dt = 3 * c.dur / f
 	if dt <= 0 then return nil end
 
@@ -463,7 +463,7 @@ function T.Stance(npc, from, to)
 	local name
 
 	if from == TIF.Anim.STANCE_STAND and to == TIF.Anim.STANCE_CROUCH then
-		if pistol(npc) and TIF.GTG.Clip("mwk_down_pstl", host) then
+		if pistol(npc) and TIF.Rig.Clip("mwk_down_pstl", host) then
 			name = "mwk_down_pstl"
 		else
 			local want = 0
@@ -474,7 +474,7 @@ function T.Stance(npc, from, to)
 
 			local best, be
 			for _, n in ipairs({ "8", "2", "4", "6" }) do
-				local c = TIF.GTG.Clip("mwk_down_" .. n, host)
+				local c = TIF.Rig.Clip("mwk_down_" .. n, host)
 				if c then
 					local e = math.abs(math.AngleDifference(want, (c.move and c.move[3]) or 0))
 					if n == "8" then
@@ -490,7 +490,7 @@ function T.Stance(npc, from, to)
 			name = best
 		end
 	elseif from == TIF.Anim.STANCE_CROUCH and to == TIF.Anim.STANCE_STAND then
-		name = TIF.GTG.Clip("mwk_up_8", host) and "mwk_up_8" or nil
+		name = TIF.Rig.Clip("mwk_up_8", host) and "mwk_up_8" or nil
 	end
 
 	if not name then return false end
@@ -597,7 +597,7 @@ local function pick_stop(npc, set, list, travel, faceYaw)
 	local name = best.name
 	if math.random() < 0.5 then
 		local other = string.gsub(name, "_([lr])_(%d)$", function(f, n) return "_" .. (f == "l" and "r" or "l") .. "_" .. n end)
-		if TIF.GTG.Clip(other, npc.tifHomeHost) then
+		if TIF.Rig.Clip(other, npc.tifHomeHost) then
 			name = other
 		end
 	end

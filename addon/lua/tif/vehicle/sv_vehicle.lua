@@ -1,6 +1,6 @@
 local TIF = TIF
 local GL = TIF.Glide
-local G = TIF.GTG
+local Rig = TIF.Rig
 local Act = TIF.Action
 local Move = TIF.Move
 
@@ -103,7 +103,7 @@ local function own_entry(veh, n, npc)
 end
 
 local function seat_pose(npc, veh, n)
-	local p = own_pose(veh, n, npc) or G.SeatPose(veh, n, host_of(npc))
+	local p = own_pose(veh, n, npc) or Rig.SeatPose(veh, n, host_of(npc))
 	local lp, lyaw
 
 	if p and p.lp then
@@ -129,7 +129,7 @@ local function ground(pos)
 end
 
 function V.EntryPoint(npc, veh, n)
-	local e = own_entry(veh, n, npc) or G.SeatEntry(veh, n, host_of(npc))
+	local e = own_entry(veh, n, npc)
 	local pos, yaw
 
 	if e then
@@ -154,13 +154,12 @@ local function door_anim(veh, index, npc, clipName, from, to, rate)
 	if not clip then
 		veh.tifDoor = veh.tifDoor or {}
 		veh.tifDoor[index] = to
-		G.SetDoor(veh, index, to)
+		Rig.SetDoor(veh, index, to)
 		return
 	end
 
-	local wa, wb = G.DoorWindow(clip)
 	V.DoorAnims[veh] = V.DoorAnims[veh] or {}
-	V.DoorAnims[veh][index] = { from = from, to = to, t0 = CurTime(), dur = clip.dur / (rate or 1), wa = wa or 0.15, wb = wb or 0.6 }
+	V.DoorAnims[veh][index] = { from = from, to = to, t0 = CurTime(), dur = clip.dur / (rate or 1), wa = 0.15, wb = 0.6 }
 end
 
 hook.Add("Tick", "tif_vehicle_doors", function()
@@ -177,7 +176,7 @@ hook.Add("Tick", "tif_vehicle_doors", function()
 				local r = d.from + (d.to - d.from) * k
 				veh.tifDoor = veh.tifDoor or {}
 				veh.tifDoor[index] = r
-				G.SetDoor(veh, index, r)
+				Rig.SetDoor(veh, index, r)
 
 				if u >= 1 then
 					list[index] = nil

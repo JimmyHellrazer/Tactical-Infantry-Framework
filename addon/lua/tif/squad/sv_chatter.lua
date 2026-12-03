@@ -24,7 +24,7 @@ function C.ContactEvent(e)
 		local def = w and w.def
 		if def and def.projectile then return "contact_rpg" end
 
-		local kind = w and TIF.GTG.WeaponKind(w.class)
+		local kind = w and TIF.Rig.WeaponKind(w.class)
 		if kind == "lmg" then return "contact_mg" end
 
 		local arch = e.tifArch

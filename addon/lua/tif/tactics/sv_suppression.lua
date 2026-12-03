@@ -73,7 +73,7 @@ function Supp.Whizby(npc, now)
 		count = 0
 
 		for i = 1, 9 do
-			if TIF.GTG.Clip("mwzw_" .. i, host) then
+			if TIF.Rig.Clip("mwzw_" .. i, host) then
 				count = i
 			end
 		end

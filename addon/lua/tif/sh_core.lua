@@ -153,3 +153,13 @@ function TIF.SpotInFront(ply, dist)
 	local down = util.TraceLine({ start = p + Vector(0, 0, 16), endpos = p - Vector(0, 0, 256), mask = MASK_SOLID })
 	return down.HitPos, Angle(0, fwd:Angle().y, 0)
 end
+
+function TIF.Bonemerge(child, parent)
+	child:SetParent(nil)
+	child:SetParent(parent)
+	child:RemoveEffects(EF_BONEMERGE)
+	child:AddEffects(EF_BONEMERGE)
+	child:AddEffects(EF_BONEMERGE_FASTCULL)
+	child:SetLocalPos(vector_origin)
+	child:SetLocalAngles(angle_zero)
+end

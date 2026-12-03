@@ -7,7 +7,7 @@ Per clip in the manifest:
           -> root curve from tag_origin (x forward, y left, yaw CCW, every 3 frames, like GTG's clips)
           -> notetracks -> tags (footsteps become Foot/Heel tags so TIF finds foot plants)
 Then per family one animation model (QC), a host model that includes them all, and the Lua that registers
-the clips and the character with TIF (lua/tif/gta/clips + characters, which TIF loads from any addon).
+the clips and the character with TIF (lua/tif/rig/clips + characters, which TIF loads from any addon).
 
 Usage:
   python tif_mw_build.py <manifest.py> [--compile] [--only <role pattern>]
@@ -820,7 +820,7 @@ def main():
     cpath = os.path.join(addon, "lua", "tif", "gta", "characters", f"{char}.lua")
     os.makedirs(os.path.dirname(cpath), exist_ok=True)
     with open(cpath, "w", encoding="utf-8", newline="\n") as f:
-        f.write(f'TIFG.RegisterCharacter("{char}", {{\n\tname = "{m.get("NAME", char)}",\n'
+        f.write(f'TIF.Rig.RegisterCharacter("{char}", {{\n\tname = "{m.get("NAME", char)}",\n'
                 f'\tmodel = "models/{mdir}/{char}.mdl",\n\tclips = "{char}",\n\tlibraries = {{}},\n\tbody = "male",\n'
                 f'\tskeleton = "valvebiped",\n'
                 f"\tspeeds = {lua_val(speeds)},\n\tsequences = {lua_val(seqs)},\n\texporterVersion = 3,\n}})\n")

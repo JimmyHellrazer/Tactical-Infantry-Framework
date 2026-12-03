@@ -192,8 +192,8 @@ end
 function ENT:Initialize()
 	local facId = self.TIFFaction or self.tifSpawnFaction or "insurgents"
 	local fac = TIF.Factions[facId]
-	local hostId = fac and TIF.GTG.HostFor(fac)
-	local host = hostId and TIF.GTG.HostModel(hostId)
+	local hostId = fac and TIF.Rig.MW_HOST
+	local host = hostId and TIF.Rig.HostModel(hostId)
 
 	if not host then
 		TIF.Error("Can't spawn soldier: faction ", tostring(facId), " missing, or the MW19 body (mw_male) isn't loaded")
@@ -280,7 +280,7 @@ function ENT:Initialize()
 	loco:SetDeceleration(1100)
 	loco:SetMaxYawRate(self.tifArch.turnRate)
 
-	local idleClip = TIF.GTG.Clip("idle", hostId)
+	local idleClip = TIF.Rig.Clip("idle", hostId)
 	local idle = seq_of(self, idleClip and idleClip.seq or "")
 
 	if idle < 0 then
@@ -362,7 +362,7 @@ end)
 
 function ENT:TIFPickMainSequences(host)
 	local function seq(name)
-		local c = TIF.GTG.Clip(name, host)
+		local c = TIF.Rig.Clip(name, host)
 		return c and seq_of(self, c.seq) or -1
 	end
 
@@ -935,7 +935,7 @@ end
 
 function ENT:TIFDropWeapon(which)
 	local w = which or self.tifWep
-	local stored = w and TIF.GTG.Stored(w.class)
+	local stored = w and TIF.Rig.Stored(w.class)
 	local model = stored and stored.WorldModel
 	local def = w and w.def
 	local spent = def and def.disposable and def.spentModel and (w.rockets or 0) <= 0
@@ -977,7 +977,7 @@ function ENT:TIFDropWeapon(which)
 	end
 
 	if TIF.Foley and TIF.Foley.GunDropSounds then
-		TIF.Foley.GunDropSounds(prop, TIF.GTG.WeaponKind(w.class))
+		TIF.Foley.GunDropSounds(prop, TIF.Rig.WeaponKind(w.class))
 	end
 
 	local t = cvCorpse:GetFloat()

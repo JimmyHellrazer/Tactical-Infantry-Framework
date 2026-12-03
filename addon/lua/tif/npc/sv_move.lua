@@ -358,7 +358,7 @@ M.SPRINT_RAMP = 1.5
 local RG_DIRS = { { "f", 0 }, { "l", 90 }, { "r", -90 }, { "bl", 135 }, { "br", -135 } }
 function M.RunGunDir(npc)
 	local host = npc.tifHomeHost
-	if not (host and TIF.GTG.Clip("mwrg_f", host)) then
+	if not (host and TIF.Rig.Clip("mwrg_f", host)) then
 		return ""
 	end
 
@@ -372,7 +372,7 @@ function M.RunGunDir(npc)
 
 	for _, d in ipairs(RG_DIRS) do
 		local e = math.abs(math.AngleDifference(rel, d[2]))
-		if TIF.GTG.Clip("mwrg_" .. d[1], host) and (not be or e < be) then
+		if TIF.Rig.Clip("mwrg_" .. d[1], host) and (not be or e < be) then
 			best, be = d[1], e
 		end
 	end

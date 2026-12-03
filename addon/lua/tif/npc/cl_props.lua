@@ -102,7 +102,7 @@ function Props.Update(ent, state, now)
 
 	if activeClip and state.actU then
 		for clipName, clipDef in pairs(propClips) do
-			local resolved = TIF.GTG and TIF.GTG.Clip(clipName, state.hostId)
+			local resolved = TIF.Rig and TIF.Rig.Clip(clipName, state.hostId)
 			if resolved and resolved == activeClip then
 				def, key = clipDef, "clip:" .. clipName
 				break

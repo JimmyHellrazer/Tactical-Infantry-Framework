@@ -3,7 +3,7 @@ TIF.Factions = TIF.Factions or {}
 
 function TIF.RegisterFaction(id, def)
 	def.id = id
-	def.host = def.host or TIF.GTG.DEFAULT_HOST
+	def.host = def.host or TIF.Rig.MW_HOST
 
 	if def.retarget then
 		TIF.Modular = TIF.Modular or {}
@@ -39,14 +39,11 @@ local function pick(list)
 end
 
 function TIF.WeaponAlias(class)
-	local a = class and TIF_WEAPON_ALIAS and TIF_WEAPON_ALIAS[class]
-	if a and TIF.GTG.WeaponDef(a) then return a end
-
 	return class
 end
 
 local function is_launcher(class)
-	local def = class and TIF.GTG.WeaponDef(TIF.WeaponAlias(class))
+	local def = class and TIF.Rig.WeaponDef(TIF.WeaponAlias(class))
 	return def ~= nil and def.projectile ~= nil
 end
 

@@ -1,8 +1,8 @@
 """
 TIF gun holds, offline. Three outputs:
 
-1. Which MW19 clips drive the gun bone (j_gun): addons/tif_mw_anims/lua/tif/gta/clips/zz_jgun.lua
-   (TIFG_JGUN_UNDRIVEN[source clip] = true). Campaign clips key j_gun fully (the gun's pose in the hand, slung for
+1. Which MW19 clips drive the gun bone (j_gun): addons/tif_mw_anims/lua/tif/rig/clips/zz_jgun.lua
+   (TIF.Rig.GunUndriven[source clip] = true). Campaign clips key j_gun fully (the gun's pose in the hand, slung for
    grenades / activities, re-gripped); MP locomotion keys only a fixed rotation and drifting position (unusable).
 2. Each baked gun's place on j_gun: the model origin is at j_gun * [C | t], C fixed (the MW world models hang
    upside down in their hand frame), t least-squares so the gun's own tag_ik_loc_ri / _le land on the clip's hands
@@ -36,7 +36,7 @@ SRC22 = ("K:/mw22 anims 2/xanims", "K:/mw22 anims")
 BUILD = r"K:\jimmyproject\tif_mw\build"
 OUT = r"K:\jimmyproject\tif_guns\build"
 # (TIF 0.37.0: the MW anims live in the base addon)
-CLIPS_DIR = os.path.join(ADDONS, r"tactical_infantry_framework\lua\tif\gta\clips")
+CLIPS_DIR = os.path.join(ADDONS, r"tactical_infantry_framework\lua\tif\rig\clips")
 CLIPS_LUA = os.path.join(CLIPS_DIR, "mw_male.lua")
 
 
@@ -53,7 +53,7 @@ def read_clips():
     return "\n".join(rows)
 
 
-JGUN_LUA = os.path.join(ADDONS, r"tactical_infantry_framework\lua\tif\gta\clips\zz_jgun.lua")
+JGUN_LUA = os.path.join(ADDONS, r"tactical_infantry_framework\lua\tif\rig\clips\zz_jgun.lua")
 C = np.array([[1, 0, 0], [0, -1, 0], [0, 0, -1]], float)
 L_FINGERS = ["ValveBiped.Bip01_L_Finger0", "ValveBiped.Bip01_L_Finger01", "ValveBiped.Bip01_L_Finger02",
              "ValveBiped.Bip01_L_Finger1", "ValveBiped.Bip01_L_Finger11", "ValveBiped.Bip01_L_Finger12",
@@ -133,16 +133,16 @@ def write_atomic(path, text):
 
 
 def write_tables(undriven, lines):
-    head = "TIFG_JGUN_UNDRIVEN = {\n"
+    head = "TIF.Rig.GunUndriven = {\n"
     body = "".join('\t["%s"] = true,\n' % n for n in sorted(undriven))
     tail = ("}\n"
-            "TIFG_JGUN_HOLD = {}\n")
+            "TIF.Rig.GunHold = {}\n")
     folder = os.path.dirname(JGUN_LUA)
     names = sorted(lines)
     parts = []
     for p in range(0, len(names), HOLD_PART):
-        text = ("TIFG_JGUN_HOLD = TIFG_JGUN_HOLD or {}\n"
-                "local H = TIFG_JGUN_HOLD\n") + "".join(lines[n] for n in names[p:p + HOLD_PART])
+        text = ("TIF.Rig.GunHold = TIF.Rig.GunHold or {}\n"
+                "local H = TIF.Rig.GunHold\n") + "".join(lines[n] for n in names[p:p + HOLD_PART])
         parts.append(text)
     write_atomic(JGUN_LUA, head + body + tail)
     keep = set()
@@ -623,7 +623,7 @@ def gun_low():
         if low:
             n = len(mats) - 1
             out[role] = (max(0.0, (low[0] - 1) / n), min(1.0, (low[-1] + 2) / n))
-    text = "TIFG_GUN_LOW = {\n" + "".join('\t["%s"] = { %.3f, %.3f },\n' % (role, out[role][0], out[role][1])
+    text = "TIF.Rig.GunLow = {\n" + "".join('\t["%s"] = { %.3f, %.3f },\n' % (role, out[role][0], out[role][1])
                                         for role in sorted(out)) + "}\n"
     write_atomic(GUNLOW_LUA, text)
     return len(out)

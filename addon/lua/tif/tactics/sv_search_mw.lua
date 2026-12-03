@@ -23,11 +23,11 @@ local function trace(a, b, skip)
 end
 
 function S.Use(npc)
-	return npc.tifHomeHost ~= nil and TIF.GTG.Clip("mwl_around_loop", npc.tifHomeHost) ~= nil
+	return npc.tifHomeHost ~= nil and TIF.Rig.Clip("mwl_around_loop", npc.tifHomeHost) ~= nil
 end
 
 local function has(npc, kind)
-	return TIF.GTG.Clip("mwl_" .. kind .. "_loop", npc.tifHomeHost) ~= nil
+	return TIF.Rig.Clip("mwl_" .. kind .. "_loop", npc.tifHomeHost) ~= nil
 end
 
 function S.Find(npc, hint)
@@ -129,7 +129,7 @@ function S.Lkp(npc, now, yaw)
 	local fits = {}
 
 	for _, name in ipairs(S.LKP) do
-		local c = host and TIF.GTG.Clip(name, host)
+		local c = host and TIF.Rig.Clip(name, host)
 
 		if c and c.move then
 			local dist = math.sqrt(c.move[1] ^ 2 + c.move[2] ^ 2)

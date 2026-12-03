@@ -1,5 +1,5 @@
 local TIF = TIF
-local G = TIF.GTG
+local Rig = TIF.Rig
 TIF.Anim = TIF.Anim or {}
 local A = TIF.Anim
 
@@ -84,7 +84,7 @@ function A.Legs(hostId)
 	local cached = legCache[hostId or "default"]
 	if cached ~= nil then return cached or nil end
 
-	local clips = G.Clips(hostId)
+	local clips = Rig.Clips(hostId)
 	if not clips then return nil end
 
 	local L = {

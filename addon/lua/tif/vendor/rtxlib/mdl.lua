@@ -206,19 +206,35 @@ local function ReadSequences(data, seqs)
             local numEvents, eventIndex = Int32(data, base + 24), Int32(data, base + 28)
             local animIdx = Int16(data, base + Int32(data, base + 60))
 
-            local len, frames, fps = 0, 0, 0
+            local len, frames, fps, movements = 0, 0, 0, {}
             if animIdx >= 0 and animIdx < numAnim then
                 local animBase = animIndex + animIdx * 100
                 fps, frames = Float(data, animBase + 8), Int32(data, animBase + 16)
                 if fps > 0 and frames > 1 then len = (frames - 1) / fps end
+
+                local numMoves, moveIndex = Int32(data, animBase + 20), Int32(data, animBase + 24)
+                for m = 0, numMoves - 1 do
+                    local moveBase = animBase + moveIndex + m * 44
+                    movements[m + 1] = {
+                        frame = Int32(data, moveBase),
+                        v0 = Float(data, moveBase + 8),
+                        v1 = Float(data, moveBase + 12),
+                        yaw = Float(data, moveBase + 16),
+                        dir = Vector(Float(data, moveBase + 20), Float(data, moveBase + 24), Float(data, moveBase + 28)),
+                        pos = Vector(Float(data, moveBase + 32), Float(data, moveBase + 36), Float(data, moveBase + 40)),
+                    }
+                end
             end
 
             local events = {}
             for k = 0, numEvents - 1 do
                 local eventBase = base + eventIndex + k * 80
-                events[k + 1] = { cycle = Float(data, eventBase), event = Int32(data, eventBase + 4), options = String(data, eventBase + 12) }
+                events[k + 1] = { cycle = Float(data, eventBase), event = Int32(data, eventBase + 4), options = String(data, eventBase + 12), order = k }
             end
-            table.sort(events, function(a, b) return a.cycle < b.cycle end)
+            table.sort(events, function(a, b)
+                if a.cycle ~= b.cycle then return a.cycle < b.cycle end
+                return a.order < b.order
+            end)
 
             seqs[key] = {
                 label = label,
@@ -226,10 +242,21 @@ local function ReadSequences(data, seqs)
                 len = len,
                 frames = frames,
                 fps = fps,
+                flags = Int32(data, base + 12),
                 events = events,
+                movements = movements,
             }
         end
     end
+end
+
+local function ReadKeyValues(data)
+    local index, size = Int32(data, 312), Int32(data, 316)
+    if size <= 0 or index <= 0 or index + size > #data then return "" end
+
+    local text = ssub(data, index + 1, index + size)
+    local stop = sfind(text, "\0", 1, true)
+    return stop and ssub(text, 1, stop - 1) or text
 end
 
 local cache = {}
@@ -252,11 +279,12 @@ local function Read(path, depth)
         bodygroups = ReadBodygroups(data),
         sequences = {},
         includes = {},
+        keyvalues = ReadKeyValues(data),
     }
     ReadSequences(data, model.sequences)
 
     local numInc, incIndex = Int32(data, 336), Int32(data, 340)
-    if depth < MAX_INCLUDE_DEPTH and numInc > 0 and numInc <= 32 and incIndex > 0 and incIndex < #data then
+    if depth < MAX_INCLUDE_DEPTH and numInc > 0 and numInc <= 256 and incIndex > 0 and incIndex < #data then
         for k = 0, numInc - 1 do
             local incBase = incIndex + k * 8
             local name = String(data, incBase + Int32(data, incBase + 4))
@@ -313,6 +341,17 @@ end
 function MDL.Bodygroups(path)
     local model = MDL.Read(path)
     return model and model.bodygroups or EMPTY
+end
+
+function MDL.KeyValues(path)
+    local model = MDL.Read(path)
+    if not model or model.keyvalues == "" then return EMPTY end
+
+    if model.parsedKeyValues == nil then
+        model.parsedKeyValues = util.KeyValuesToTable(model.keyvalues, false, true) or false
+    end
+
+    return model.parsedKeyValues or EMPTY
 end
 
 function MDL.Clear(path)

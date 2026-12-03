@@ -11,9 +11,8 @@ local MANIFEST = {
 
 	"core/sh_log.lua",
 
-	"gta/sh_init.lua",
+	"rig/sh_init.lua",
 
-	"compat/sh_gtg.lua",
 	"compat/sh_glide.lua",
 	"compat/sh_dv.lua",
 	"compat/sh_prone.lua",

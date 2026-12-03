@@ -24,17 +24,13 @@ local function precache()
 				add(m)
 			end
 
-			if fac.host and TIF.GTG and TIF.GTG.HostModel then
-				add(TIF.GTG.HostModel(fac.host))
-
-				if TIF.GTG.HostFor then
-					add(TIF.GTG.HostModel(TIF.GTG.HostFor(fac)))
-				end
+			if fac.host then
+				add(TIF.Rig.HostModel(fac.host))
 			end
 		end
 	end
 
-	for _, w in pairs(TIFG and TIFG.Weapons or {}) do
+	for _, w in pairs(TIF.Rig and TIF.Rig.Weapons or {}) do
 		add(w.WorldModel)
 	end
 

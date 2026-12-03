@@ -608,7 +608,7 @@ def trans_family():
 FAMILIES["trans"] = trans_family()
 
 
-# Weapon classes (MW19 body). TIF sorts a gun by its GTG hold (TIF.GTG.WeaponKind): pistol | shotgun | rpg |
+# Weapon classes (MW19 body). TIF sorts a gun by its GTG hold (TIF.Rig.WeaponKind): pistol | shotgun | rpg |
 # lmg | rifle. Upper-body clips ("ub") layer over the legs; idles replace the rifle's aimed idle.
 #   mw_reload_<kind>[_cr]         reloads, standing / crouched (mw_reload / mw_reload_cr: rifle)
 #   <kind>_idle / <kind>_crouch_idle   aimed idles (LMG at the hip, RPG on the shoulder)

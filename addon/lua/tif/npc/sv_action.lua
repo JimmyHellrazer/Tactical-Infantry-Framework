@@ -1,5 +1,5 @@
 local TIF = TIF
-local GTG = TIF.GTG
+local Rig = TIF.Rig
 
 TIF.Action = TIF.Action or {}
 local Action = TIF.Action
@@ -7,7 +7,7 @@ local Action = TIF.Action
 local function sample_curve(clip, progress, axis)
 	if not clip.curve or #clip.curve == 0 then return 0 end
 
-	return GTG.ClipCurve(clip, progress * math.max(1, clip.frames - 1), axis)
+	return Rig.ClipCurve(clip, progress * math.max(1, clip.frames - 1), axis)
 end
 
 function Action.RootAt(clip, progress)
@@ -28,24 +28,24 @@ function Action.ZAt(clip, progress)
 end
 
 local function host_of(npc)
-	return npc.tifHostId or npc.tifHomeHost or GTG.MW_HOST
+	return npc.tifHostId or npc.tifHomeHost or Rig.MW_HOST
 end
 
 function Action.Clip(npc, name)
-	return GTG.Clip(name, host_of(npc))
+	return Rig.Clip(name, host_of(npc))
 end
 
 function Action.Play(npc, name, opts)
 	if npc.tifActLock and not (opts and opts.lockOK) then return nil end
 
-	local clip = GTG.Clip(name, host_of(npc))
+	local clip = Rig.Clip(name, host_of(npc))
 
 	if not clip then
 		TIF.Warn("Action clip missing: ", tostring(name))
 		return nil
 	end
 
-	if opts and opts.base and not GTG.Clip(opts.base, host_of(npc)) then
+	if opts and opts.base and not Rig.Clip(opts.base, host_of(npc)) then
 		opts.base = nil
 	end
 

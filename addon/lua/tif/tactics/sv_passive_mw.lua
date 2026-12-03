@@ -29,7 +29,7 @@ P.COOLDOWN = { 25, 70 }
 P.ALARM_RADIUS = 1500
 
 local function has(npc, name)
-	return npc.tifHomeHost and TIF.GTG.Clip(name, npc.tifHomeHost) ~= nil
+	return npc.tifHomeHost and TIF.Rig.Clip(name, npc.tifHomeHost) ~= nil
 end
 
 function P.Use(npc)
@@ -185,7 +185,7 @@ function P.Duty(npc, now, still)
 	end
 
 	if a.phase == "start" and now >= a.untilT then
-		local lc = TIF.GTG.Clip("mwx_" .. a.name .. "_loop", npc.tifHomeHost)
+		local lc = TIF.Rig.Clip("mwx_" .. a.name .. "_loop", npc.tifHomeHost)
 		if lc and not lc.loop then
 			local d = Act.Play(npc, "mwx_" .. a.name .. "_loop") or 0
 			a.loopUntil = now + d
@@ -369,7 +369,7 @@ function P.OnAware(npc, old, new, now)
 
 		local wait = math.max(0.3, (npc.tifReactUntil or now) - now)
 		local name = "mwr_patrol_" .. (moving(npc) and "walk" or "idle") .. "_lg_" .. dir_to(npc, c and c.pos)
-		local clip = has(npc, name) and TIF.GTG.Clip(name, npc.tifHomeHost)
+		local clip = has(npc, name) and TIF.Rig.Clip(name, npc.tifHomeHost)
 		local rate = clip and math.Clamp(clip.dur / (wait + 0.5), 1.2, 2.4) or 1.6
 		local ok, d = react(npc, now, "lg", c and c.pos, "patrol", { rate = rate, engagedOk = true })
 

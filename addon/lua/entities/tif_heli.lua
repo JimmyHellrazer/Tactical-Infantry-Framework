@@ -79,7 +79,7 @@ if CLIENT then
 		local models = fac and fac.models or {}
 
 		for k, m in ipairs(list) do
-			local clip = TIF.GTG and TIF.GTG.Clip(m.role, TIF.GTG.MW_HOST)
+			local clip = TIF.Rig and TIF.Rig.Clip(m.role, TIF.Rig.MW_HOST)
 			local id = self:LookupAttachment(m.tag)
 			local a = id and id > 0 and self:GetAttachment(id)
 
@@ -102,8 +102,7 @@ if CLIENT then
 					local vis = mdl and util.IsValidModel(mdl) and self.tifCrewTrove:Model(mdl, RENDERGROUP_OPAQUE)
 
 					if vis then
-						vis:SetParent(host)
-						vis:AddEffects(EF_BONEMERGE)
+						TIF.Bonemerge(vis, host)
 						vis:DrawShadow(false)
 						vis:SetSkin((self:EntIndex() + k) % math.max(1, vis:SkinCount()))
 					else

@@ -42,17 +42,17 @@ local FALLBACK_CLASS = "weapon_tifmw_m4_sof_a"
 local AIM_TOLERANCE = math.cos(math.rad(14))
 
 local function make(class, fallback)
-	local def = TIF.GTG.WeaponDef(class or "")
+	local def = TIF.Rig.WeaponDef(class or "")
 	if not def then
 		if not fallback then return nil end
 
 		local fb = TIF.WeaponAlias and TIF.WeaponAlias(FALLBACK_CLASS) or FALLBACK_CLASS
-		TIF.Warn("Weapon ", tostring(class), " has no GTG definition; using ", fb)
+		TIF.Warn("Weapon ", tostring(class), " has no weapon definition; using ", fb)
 		class = fb
-		def = TIF.GTG.WeaponDef(class)
+		def = TIF.Rig.WeaponDef(class)
 	end
 
-	local stored = TIF.GTG.Stored(class)
+	local stored = TIF.Rig.Stored(class)
 	local clip = stored and stored.Primary and stored.Primary.ClipSize or 30
 
 	if clip <= 0 then
@@ -63,7 +63,7 @@ local function make(class, fallback)
 end
 
 function W.IsLauncher(class)
-	local def = class and TIF.GTG.WeaponDef(class)
+	local def = class and TIF.Rig.WeaponDef(class)
 	return def ~= nil and def.projectile ~= nil
 end
 
@@ -160,7 +160,7 @@ function W.Switch(npc, slot, now, opts)
 		end
 
 		if opts and opts.clip then
-			c = TIF.GTG.Clip(opts.clip, home)
+			c = TIF.Rig.Clip(opts.clip, home)
 
 			if c then
 				name = opts.clip
@@ -168,10 +168,10 @@ function W.Switch(npc, slot, now, opts)
 		end
 
 		if not c then
-			c = TIF.GTG.Clip(name, home)
+			c = TIF.Rig.Clip(name, home)
 
 			if not c then
-				c, name = TIF.GTG.Clip(base, home), base
+				c, name = TIF.Rig.Clip(base, home), base
 			end
 		end
 
@@ -217,7 +217,7 @@ function W.ForcePistol(npc)
 	if not arms then return false end
 
 	local function pistol(w)
-		return w and TIF.GTG.WeaponKind(w.class) == "pistol"
+		return w and TIF.Rig.WeaponKind(w.class) == "pistol"
 	end
 
 	if pistol(npc.tifWep) then return true end
@@ -377,7 +377,7 @@ local function band(dist)
 end
 
 local function kind_of(w)
-	w.kind = w.kind or TIF.GTG.WeaponKind(w.class)
+	w.kind = w.kind or TIF.Rig.WeaponKind(w.class)
 	return w.kind
 end
 
@@ -763,7 +763,7 @@ local function fire_one(npc, w, aimPos, now)
 
 	if def and def.projectile then
 		local fwd = ang:Forward()
-		TIF.GTG.Launch(npc, def, w.class, src + fwd * 30, fwd)
+		TIF.Rig.Launch(npc, def, w.class, src + fwd * 30, fwd)
 		shot_sound(npc, w, src)
 		npc:SetTIFShotTime(now)
 		w.ammo = w.ammo - 1
@@ -845,7 +845,7 @@ function W.Think(npc, now)
 	end
 
 	local act = npc.tifAct
-	local low = act and TIFG_GUN_LOW and TIFG_GUN_LOW[act.name]
+	local low = act and TIF.Rig.GunLow and TIF.Rig.GunLow[act.name]
 
 	if low then
 		local u = (now - act.t0) / math.max(0.01, act.dur)

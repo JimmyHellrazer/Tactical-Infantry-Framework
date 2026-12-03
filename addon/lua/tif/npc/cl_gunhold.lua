@@ -1,7 +1,7 @@
 TIF.GunHold = TIF.GunHold or {}
 local M = TIF.GunHold
 local Bd = TIF.Body
-local G = TIF.GTG
+local Rig = TIF.Rig
 
 local cvIK = CreateClientConVar("tif_hand_ik", "1", true, false, "Soldiers' left hand holds the gun's handguard / foregrip (0 = off)")
 local IK_RANGE = 1600
@@ -64,7 +64,7 @@ M.DISPOSABLE_LIFT = 5
 M.BACK_DIST = 6.5
 
 local function kind_of(st, class)
-	if class then return G.WeaponKind(class) end
+	if class then return Rig.WeaponKind(class) end
 
 	return st.pistol and "pistol" or (st.wkind or "rifle")
 end
@@ -88,7 +88,7 @@ function M.SlingPose(src, st, gi, class)
 	if not c then return nil end
 
 	if kind == "rpg" then
-		local def = class and G.WeaponDef(class)
+		local def = class and Rig.WeaponDef(class)
 		local lift = (def and def.disposable) and M.DISPOSABLE_LIFT or 0
 		local grip = c - fwd * M.BACK_DIST - up * (8 - lift)
 		return frame_pose(gi, grip, up * 0.8 - left * 0.45 - fwd * 0.1, -fwd)

@@ -127,7 +127,7 @@ end
 
 local function hostage_ok(civ)
 	return IsValid(civ) and civ:GetClass() == "tif_civilian" and civ.mw and not civ.gone
-		and not civ.tifHeld and civ:Health() > 0 and TIF.GTG.Clip("mwsh_grab_vic", "mw_male") ~= nil
+		and not civ.tifHeld and civ:Health() > 0 and TIF.Rig.Clip("mwsh_grab_vic", "mw_male") ~= nil
 end
 
 local function ghost(e, on)

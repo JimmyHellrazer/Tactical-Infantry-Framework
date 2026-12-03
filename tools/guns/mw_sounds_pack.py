@@ -11,7 +11,7 @@ MW_DIRS = [d for d in glob.glob(os.path.join(ADDONS, "*")) if os.path.isdir(d) a
 need = set()
 for f in glob.glob(os.path.join(TIF, "lua", "tif", "gta", "weapons", "weapon_tifmw_*.lua")):
     t = open(f, encoding="utf-8").read()
-    m = re.search(r"SWEP\.GTG\.mw = (\{.*\})\s*$", t, re.M)
+    m = re.search(r"SWEP\.TIFDef\.mw = (\{.*\})\s*$", t, re.M)
     if not m:
         continue
     need.update(re.findall(r'"([^"]+)"', m.group(1)))

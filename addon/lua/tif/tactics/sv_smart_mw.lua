@@ -18,11 +18,11 @@ local function yaw_dir(y)
 end
 
 local function has(npc, name)
-	return npc.tifHomeHost and TIF.GTG.Clip(name, npc.tifHomeHost) ~= nil
+	return npc.tifHomeHost and TIF.Rig.Clip(name, npc.tifHomeHost) ~= nil
 end
 
 local function clip(npc, name)
-	return npc.tifHomeHost and TIF.GTG.Clip(name, npc.tifHomeHost)
+	return npc.tifHomeHost and TIF.Rig.Clip(name, npc.tifHomeHost)
 end
 
 local function trace(a, b, skip)

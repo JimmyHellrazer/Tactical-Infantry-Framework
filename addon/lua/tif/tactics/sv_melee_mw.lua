@@ -43,7 +43,7 @@ end
 
 local function is_pistol(npc)
 	local w = npc.tifWep
-	return w and TIF.GTG.WeaponKind(w.class) == "pistol"
+	return w and TIF.Rig.WeaponKind(w.class) == "pistol"
 end
 
 local evCache = {}
@@ -317,7 +317,7 @@ function M.Try(npc, c, now)
 	end
 
 	local target = c.ent
-	if npc.tifWep and TIF.GTG.WeaponKind(npc.tifWep.class) == "rpg" then
+	if npc.tifWep and TIF.Rig.WeaponKind(npc.tifWep.class) == "rpg" then
 		return false
 	end
 

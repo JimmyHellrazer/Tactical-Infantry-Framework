@@ -26,11 +26,11 @@ local function trace(a, b, skip)
 end
 
 local function lmg(npc)
-	return npc.tifWep and TIF.GTG.WeaponKind(npc.tifWep.class) == "lmg"
+	return npc.tifWep and TIF.Rig.WeaponKind(npc.tifWep.class) == "lmg"
 end
 
 function B.Use(npc)
-	return npc.tifHomeHost ~= nil and lmg(npc) and TIF.GTG.Clip("mwb_stand_aim", npc.tifHomeHost) ~= nil
+	return npc.tifHomeHost ~= nil and lmg(npc) and TIF.Rig.Clip("mwb_stand_aim", npc.tifHomeHost) ~= nil
 end
 
 function B.Set(npc, now)
@@ -78,7 +78,7 @@ function B.Find(npc, yaw)
 			local over = trace(Vector(inside.x, inside.y, base.z + h + 8), Vector(inside.x, inside.y, base.z + h + 8) + d * 60, npc)
 			if over.Hit then return nil end
 
-			if not TIF.GTG.Clip("mwb_" .. s.name .. "_aim", npc.tifHomeHost) then
+			if not TIF.Rig.Clip("mwb_" .. s.name .. "_aim", npc.tifHomeHost) then
 				return nil
 			end
 

@@ -74,8 +74,7 @@ if CLIENT then
 		local f = self.civFollower
 		if IsValid(f) and self.civFollowerVis == vis then
 			if f:GetParent() ~= self then
-				f:SetParent(self)
-				f:AddEffects(EF_BONEMERGE)
+				TIF.Bonemerge(f, self)
 			end
 
 			return f
@@ -89,9 +88,7 @@ if CLIENT then
 		f = self.civTrove:Model(vis, RENDERGROUP_OPAQUE)
 		if not IsValid(f) then return nil end
 
-		f:SetParent(self)
-		f:AddEffects(EF_BONEMERGE)
-		f:AddEffects(EF_BONEMERGE_FASTCULL)
+		TIF.Bonemerge(f, self)
 		apply_look(f, self:GetNW2Int("tif_civ_seed", 0))
 		f:SetNoDraw(true)
 		self.civFollower, self.civFollowerVis = f, vis
@@ -124,7 +121,7 @@ end
 function ENT:Initialize()
 	local Civ = C()
 	local vis = self.civModel or (Civ and Civ.PickModel()) or "models/humans/group01/male_01.mdl"
-	self.mw = util.IsValidModel(HOST) and TIF.GTG and TIF.GTG.Clip("civ_walk", "mw_male") ~= nil
+	self.mw = util.IsValidModel(HOST) and TIF.Rig and TIF.Rig.Clip("civ_walk", "mw_male") ~= nil
 	self.civSeed = math.random(1, 1000000)
 	self:SetNW2Int("tif_civ_seed", self.civSeed)
 
@@ -189,7 +186,7 @@ function ENT:Think()
 end
 
 local function clip(role)
-	return TIF.GTG and TIF.GTG.Clip(role, "mw_male")
+	return TIF.Rig and TIF.Rig.Clip(role, "mw_male")
 end
 
 function ENT:Variant(prefix, max)

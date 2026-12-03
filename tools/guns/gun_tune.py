@@ -81,10 +81,10 @@ def lua_block(gid):
         return ""
     auto = "true" if t["auto"] else "false"
     return ("SWEP.Primary = { ClipSize = %d, DefaultClip = %d, Automatic = %s, Ammo = SWEP.Primary and SWEP.Primary.Ammo }\n"
-            "SWEP.GTG.rate = %.4f\nSWEP.GTG.auto = %s\nSWEP.GTG.reload_time = %.2f\n") % (
+            "SWEP.TIFDef.rate = %.4f\nSWEP.TIFDef.auto = %s\nSWEP.TIFDef.reload_time = %.2f\n") % (
         t["mag"], t["mag"], auto, 60.0 / t["rpm"], auto, t["reload"]) + (
         # (0.38.2) the semi-auto fire pattern, by range (TIF sv_weapon W.SEMI): "dmr" or "heavy"
-        'SWEP.GTG.semi = "%s"\n' % t["semi"] if t.get("semi") else "") + (
+        'SWEP.TIFDef.semi = "%s"\n' % t["semi"] if t.get("semi") else "") + (
         # (0.38.3) a damage override, only where the user asked (FAL: between the rifles' 22 and the DMRs' 44)
-        'SWEP.GTG.damage = %d\n' % t["dmg"] if t.get("dmg") else "") + (
-        'SWEP.GTG.batch_spread = %g\n' % t["spread"] if t.get("spread") else "")
+        'SWEP.TIFDef.damage = %d\n' % t["dmg"] if t.get("dmg") else "") + (
+        'SWEP.TIFDef.batch_spread = %g\n' % t["spread"] if t.get("spread") else "")

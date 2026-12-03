@@ -65,7 +65,7 @@ local function pools(host)
 	if p then return p end
 
 	p = { death = {}, pain = {} }
-	local clips = TIF.GTG.Clips(host) or {}
+	local clips = TIF.Rig.Clips(host) or {}
 
 	for name, c in pairs(clips) do
 		local kind, sit, region = string.match(name, "^mw([dh])_(.+)_(%a+)_%d+$")
@@ -301,7 +301,7 @@ local function long_chain(npc, sit)
 
 	for _, k in ipairs(LONG_KINDS[st]) do
 		local p = "mwld_" .. st .. "_" .. k .. "_"
-		if TIF.GTG.Clip(p .. "enter", host) and TIF.GTG.Clip(p .. "loop", host) and TIF.GTG.Clip(p .. "death", host) then
+		if TIF.Rig.Clip(p .. "enter", host) and TIF.Rig.Clip(p .. "loop", host) and TIF.Rig.Clip(p .. "death", host) then
 			kinds[#kinds + 1] = p
 		end
 	end
@@ -356,7 +356,7 @@ function H.Death(npc, dmg)
 				table.remove(H.Recent)
 			end
 
-			local c = TIF.GTG.Clip(chain[1].name, npc.tifHostId)
+			local c = TIF.Rig.Clip(chain[1].name, npc.tifHostId)
 			npc.tifDying = { untilT = math.huge, chain = chain, stage = 1, stageEnd = now + d, prev = {}, prevT = now,
 				seq = npc:LookupSequence(c.seq), t0 = now, dur = d }
 			H.DyingLong[npc] = true
@@ -487,7 +487,7 @@ function H.DyingThink(npc, now)
 		dy.stage = dy.stage + 1
 		local s = dy.chain[dy.stage]
 		local d = Act.Play(npc, s.name, { root = true })
-		local c = TIF.GTG.Clip(s.name, npc.tifHostId)
+		local c = TIF.Rig.Clip(s.name, npc.tifHostId)
 
 		if d and c then
 			dy.seq, dy.t0, dy.dur = npc:LookupSequence(c.seq), now, d
@@ -585,7 +585,7 @@ function H.Pain(npc, dmg)
 		local list = {}
 
 		for i = 1, 12 do
-			if TIF.GTG.Clip(set .. i, npc.tifHostId) then
+			if TIF.Rig.Clip(set .. i, npc.tifHostId) then
 				list[#list + 1] = set .. i
 			end
 		end
@@ -657,7 +657,7 @@ function H.Pain(npc, dmg)
 		local g = v > 230 and "sprint" or (v > 160 and "run" or "jog")
 		local n = (TIF.Bomber and TIF.Bomber.Pain(npc, dmg)) or ("mwh_flinch_" .. g .. "_" .. math.random(1, 2))
 
-		if TIF.GTG.Clip(n, npc.tifHostId) then
+		if TIF.Rig.Clip(n, npc.tifHostId) then
 			local d = Act.Play(npc, n, { root = true, clear = true })
 			if d then
 				npc.tifPainUntil = now + d * 0.4
@@ -773,7 +773,7 @@ function H.Knockdown(npc, dmg)
 			return false
 		end
 
-	if not TIF.GTG.Clip("mwk_up_back_8", npc.tifHostId) then return false end
+	if not TIF.Rig.Clip("mwk_up_back_8", npc.tifHostId) then return false end
 
 	local now = CurTime()
 	if now < (npc.tifKnockNext or 0) or math.random() > H.KNOCK_CHANCE then
@@ -847,7 +847,7 @@ local function knock_think(npc, now)
 		local name = "mwk_up_" .. side .. "_" .. n
 		local p = KNOCK_POSE[name]
 
-		if p and TIF.GTG.Clip(name, npc.tifHostId) then
+		if p and TIF.Rig.Clip(name, npc.tifHostId) then
 			local yaw = headYaw - p[3]
 			local e = wantYaw and math.abs(math.AngleDifference(yaw, wantYaw)) or math.random() * 180
 
