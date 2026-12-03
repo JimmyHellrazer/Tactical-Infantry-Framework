@@ -21,7 +21,8 @@ function TIF.AIDisabled()
 	return cvGmodDisabled ~= nil and cvGmodDisabled:GetBool()
 end
 
-Sched.TIER_INTERVAL = { [0] = 0.1, [1] = 0.25, [2] = 0.75, [3] = 3 }
+Sched.TIER_INTERVAL = { [0] = 0.1, [1] = 0.25, [2] = 0.4, [3] = 3 }
+Sched.DORMANT_DIST = 8000
 Sched.TIER_NAMES = { [0] = "combat-near", [1] = "combat-far/alert", [2] = "routine-near", [3] = "dormant" }
 
 TIF.Budget = TIF.Budget or {}
@@ -118,7 +119,7 @@ local function update_tiers()
 			elseif aware > awareUnaware then
 				tier = 1
 			else
-				tier = nearestDistSqr < 9000000 and 2 or 3
+				tier = nearestDistSqr < Sched.DORMANT_DIST * Sched.DORMANT_DIST and 2 or 3
 			end
 
 			local sq = npc.tifSquad

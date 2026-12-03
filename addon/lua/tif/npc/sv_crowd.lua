@@ -349,6 +349,21 @@ end
 
 Crowd.IdleSoldier = is_idle_soldier
 
+local function can_shift(ent)
+	if not (ent.TIFSoldier and not ent.tifDead) then return false end
+
+	if ent.tifCov or ent.tifProne or ent.tifVeh or ent.tifRVB or ent.tifDowned or ent.tifSurrendered or ent.tifMedic or ent.tifBipod
+		or ent.tifCQB or ent.tifBoarding or ent.tifLeaving or ent.tifShield or ent.tifMelee or in_root_clip(ent) then
+			return false
+		end
+
+	if ent.tifMove and ent.tifMove.goal then return false end
+
+	return ent.loco and ent.loco:GetVelocity():Length2DSqr() < 225
+end
+
+Crowd.CanShift = can_shift
+
 local function is_unstacking(ent)
 	return ent.tifMove and ent.tifMove.goal and ent.tifMove.tag == "unstack"
 end
@@ -373,6 +388,17 @@ function Crowd.Unstack(ent, now)
 end
 
 local tifBodies, nearEntities = {}, {}
+local function pick_mover(a, b)
+	local idleA, idleB = is_idle_soldier(a), is_idle_soldier(b)
+	if idleA and idleB then return a:EntIndex() > b:EntIndex() and a or b end
+	if idleA or idleB then return idleA and a or b end
+
+	local shiftA, shiftB = can_shift(a), can_shift(b)
+	if shiftA and shiftB then return a:EntIndex() > b:EntIndex() and a or b end
+
+	return (shiftA and a) or (shiftB and b) or nil
+end
+
 function Crowd.Tick(now)
 	local enabled = cvCrowd:GetBool()
 	prof_begin("crowd")
@@ -430,9 +456,7 @@ function Crowd.Tick(now)
 							end
 
 							if now - overlaps[bodyB.e] >= Crowd.UNSTACK_AFTER and not is_unstacking(bodyA.e) and not is_unstacking(bodyB.e) then
-								local idleA, idleB = is_idle_soldier(bodyA.e), is_idle_soldier(bodyB.e)
-								local mover = (idleA and idleB) and (bodyA.e:EntIndex() > bodyB.e:EntIndex() and bodyA.e or bodyB.e) or (idleA and bodyA.e) or (idleB and bodyB.e)
-
+								local mover = pick_mover(bodyA.e, bodyB.e)
 								if mover then
 									Crowd.Unstack(mover, now)
 								end

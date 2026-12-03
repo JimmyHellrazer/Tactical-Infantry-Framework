@@ -230,6 +230,10 @@ function P.Busy(npc, now)
 
 		npc.tifPassiveBusy = nil
 
+		if r.kind == "react" and npc.tifAct and not npc.tifAct.finished then
+			Act.Clear(npc)
+		end
+
 		if r.after then
 			r.after(npc, now)
 		end
@@ -259,6 +263,8 @@ end
 P.NEWENEMY_R = 600
 P.POINT_R = 900
 P.POINT_SQUAD_COOLDOWN = 25
+P.STARTLE_MAX = 0.9
+P.STARTLE_HOLD = 0.5
 
 local function dir8(npc, pos)
 	local d = math.AngleDifference((pos - npc:GetPos()):Angle().y, npc:GetAngles().y)
@@ -321,6 +327,21 @@ local function react(npc, now, grade, pos, posture, opts)
 	return true, d
 end
 
+local function startle_engaged(npc, c, now)
+	npc.tifPendingReact = nil
+
+	local wait = math.max(0.3, (npc.tifReactUntil or now) - now)
+	local name = "mwr_patrol_" .. (moving(npc) and "walk" or "idle") .. "_lg_" .. dir_to(npc, c and c.pos)
+	local clip = has(npc, name) and TIF.Rig.Clip(name, npc.tifHomeHost)
+	local rate = clip and math.Clamp(clip.dur / math.min(wait + 0.3, P.STARTLE_MAX), 1.6, 3.5) or 2
+	local ok, d = react(npc, now, "lg", c and c.pos, "patrol", { rate = rate, engagedOk = true })
+
+	if ok then
+		npc.tifPassiveBusy.untilT = math.min(npc.tifPassiveBusy.untilT, now + P.STARTLE_MAX)
+		npc.tifReactUntil = math.max(npc.tifReactUntil or 0, now + math.min(d, P.STARTLE_MAX) * P.STARTLE_HOLD)
+	end
+end
+
 function P.OnAware(npc, old, new, now)
 	if not P.Use(npc) or npc.tifCov or npc.tifProne or npc.tifVeh or npc.tifDowned or npc.tifSurrendered then
 		return
@@ -360,28 +381,18 @@ function P.OnAware(npc, old, new, now)
 		local far = pos and npc:GetPos():DistToSqr(pos) > P.FAR_REACT * P.FAR_REACT
 		later(P.REACT_DELAY, function(t) react(npc, t, far and "sm" or "lg", pos, posture, far and { rate = 1.3 } or nil) end)
 	elseif new == AW.ENGAGED and old == AW.UNAWARE and calm then
-		npc.tifPendingReact = nil
-
-		local wait = math.max(0.3, (npc.tifReactUntil or now) - now)
-		local name = "mwr_patrol_" .. (moving(npc) and "walk" or "idle") .. "_lg_" .. dir_to(npc, c and c.pos)
-		local clip = has(npc, name) and TIF.Rig.Clip(name, npc.tifHomeHost)
-		local rate = clip and math.Clamp(clip.dur / (wait + 0.5), 1.2, 2.4) or 1.6
-		local ok, d = react(npc, now, "lg", c and c.pos, "patrol", { rate = rate, engagedOk = true })
-
-		if ok then
-			npc.tifReactUntil = math.max(npc.tifReactUntil or 0, now + d)
-		end
+		startle_engaged(npc, c, now)
 	elseif new == AW.ENGAGED and (old == AW.SUSPICIOUS or old == AW.ALERTED) and c and not moving(npc)
 		and npc:GetPos():DistToSqr(c.pos) < P.NEWENEMY_R * P.NEWENEMY_R and npc:GetTIFStance() ~= TIF.Anim.STANCE_CROUCH then
 		npc.tifPendingReact = nil
 		local name = "mwe_newenemy_" .. dir8(npc, c.pos)
 
 		if has(npc, name) then
-			local d = Act.Play(npc, name, { root = true, rate = 1.3, clear = true })
+			local d = Act.Play(npc, name, { root = true, rate = 1.7, clear = true })
 			if d then
-				busy(npc, now, d, "react")
+				busy(npc, now, math.min(d, P.STARTLE_MAX), "react")
 				npc.tifPassiveBusy.engagedOk = true
-				npc.tifReactUntil = math.max(npc.tifReactUntil or 0, now + d * 0.7)
+				npc.tifReactUntil = math.max(npc.tifReactUntil or 0, now + math.min(d, P.STARTLE_MAX) * P.STARTLE_HOLD)
 				npc.tifAction = "new enemy close"
 			end
 		end
@@ -398,16 +409,16 @@ function P.OnAware(npc, old, new, now)
 
 		if has(npc, name) then
 			npc.tifPendingReact = nil
-			local d = Act.Play(npc, name, { root = true, rate = 1.4, clear = true })
+			local d = Act.Play(npc, name, { root = true, rate = 1.8, clear = true })
 
 			if d then
 				if sq then
 					sq.nextPointOut = now + P.POINT_SQUAD_COOLDOWN
 				end
 
-				busy(npc, now, d, "react")
+				busy(npc, now, math.min(d, P.STARTLE_MAX), "react")
 				npc.tifPassiveBusy.engagedOk = true
-				npc.tifReactUntil = math.max(npc.tifReactUntil or 0, now + d * 0.6)
+				npc.tifReactUntil = math.max(npc.tifReactUntil or 0, now + math.min(d, P.STARTLE_MAX) * P.STARTLE_HOLD)
 				npc.tifAction = "pointing out contact"
 				TIF.Say(npc, "contact", 0.9)
 			end

@@ -1,5 +1,5 @@
 TIF = TIF or {}
-TIF.Version = "2.0.0"
+TIF.Version = "2.1.0"
 TIF.Root = "tif/"
 
 TIF.Dev = file.Exists("tif_dev/sh_init.lua", "LUA")

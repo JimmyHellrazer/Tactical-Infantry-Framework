@@ -214,8 +214,8 @@ function P.Update(npc, dt, now)
 				local dist = math_sqrt(cd.d2)
 				local speed = e:GetVelocity():Length2D()
 				local moveF = speed > 150 and 1.5 or (speed > 30 and 1.0 or 0.7)
-				local periph = dotFwd > 0.85 and 1 or 0.55
-				local awareF = aware >= AW.ALERTED and 2.2 or (heightened and 1.6 or (aware == AW.SUSPICIOUS and 1.3 or 0.8))
+				local periph = dotFwd > 0.85 and 1 or 0.75
+				local awareF = aware >= AW.ALERTED and 2.2 or (heightened and 1.6 or (aware == AW.SUSPICIOUS and 1.4 or 1.1))
 				local distF = math_clamp(prof.ref / math_max(dist, 1), 0.15, 3) ^ 0.8
 				local rate = (1 / arch.detectTime) * distF * stance_factor(e) * moveF * periph * awareF * detectK
 				c.meter = touch and 1 or math_min(1, c.meter + rate * dt)

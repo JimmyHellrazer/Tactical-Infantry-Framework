@@ -1761,6 +1761,32 @@ local function prone_tilt(ent, st, dt, now, weight, target)
 end
 
 local LOD_PARTS = { "gun", "backGun", "launcherGun", "prop" }
+
+local function remember_parts(ent, st)
+	st.partsBase = ent:GetPos()
+	st.partsPos = st.partsPos or {}
+
+	for _, k in ipairs(LOD_PARTS) do
+		local e = st[k]
+		st.partsPos[k] = IsValid(e) and not IsValid(e:GetParent()) and e:GetPos() or nil
+	end
+end
+
+local function follow_parts(ent, st)
+	local base, saved = st.partsBase, st.partsPos
+	if not (base and saved) then return end
+
+	local pos = ent:GetPos()
+	local dx, dy, dz = pos.x - base.x, pos.y - base.y, pos.z - base.z
+	if dx * dx + dy * dy + dz * dz < 0.01 then return end
+
+	for _, k in ipairs(LOD_PARTS) do
+		local e, p = st[k], saved[k]
+		if p and IsValid(e) then
+			e:SetPos(Vector(p.x + dx, p.y + dy, p.z + dz))
+		end
+	end
+end
 local function hide_placed(st)
 	for _, k in ipairs(LOD_PARTS) do
 		local e = st[k]
@@ -1772,28 +1798,48 @@ end
 
 Bd.HidePlaced = hide_placed
 
+local VIS_PARTS = { "follower", "gun", "backGun", "launcherGun" }
+
+local function apply_visibility(st, hidden)
+	for _, k in ipairs(VIS_PARTS) do
+		local e = st[k]
+		if IsValid(e) then
+			e:SetNoDraw(hidden)
+		end
+	end
+end
+
+local function far_skip(ent, st, dt, now)
+	local interval = Bd.LOD.FarInterval(ent)
+	if interval > 0 and now < (st.farNext or 0) then
+		st.lodDt = (st.lodDt or 0) + dt
+		Bd.Stats.farSkipped = (Bd.Stats.farSkipped or 0) + 1
+		follow_parts(ent, st)
+		return true
+	end
+
+	st.farNext = now + interval
+	return false
+end
+
+local function prone_weight(ent, st, now)
+	local PR = st.vbProne and st.legs and st.legs.prone
+	if not PR then return 0 end
+
+	local pt = now - ent:GetNW2Float("tif_prone_t", now)
+	if st.vbProne == 2 then return 1 end
+	if st.vbProne == 1 then return math.Clamp(pt / math.max(0.1, PR.down.dur), 0, 1) end
+
+	return 1 - math.Clamp(pt / math.max(0.1, PR.up.dur), 0, 1)
+end
+
 local function update(ent, st, dt, now)
 	Prof.Begin("cl_parts")
 	ensure_parts(ent, st)
 	Prof.End()
 	local dormant = ent:IsDormant()
-
 	local knocked = ent:GetNW2Bool("tif_knocked", false) or ent:GetNW2Bool("tif_rvb", false)
-	if IsValid(st.follower) then
-		st.follower:SetNoDraw(dormant or knocked)
-	end
-
-	if IsValid(st.gun) then
-		st.gun:SetNoDraw(dormant or knocked)
-	end
-
-	if IsValid(st.backGun) then
-		st.backGun:SetNoDraw(dormant or knocked)
-	end
-
-	if IsValid(st.launcherGun) then
-		st.launcherGun:SetNoDraw(dormant or knocked)
-	end
+	apply_visibility(st, dormant or knocked)
 
 	if knocked then return end
 
@@ -1840,6 +1886,8 @@ local function update(ent, st, dt, now)
 		end
 	end
 
+	if not off and not woke and far_skip(ent, st, dt, now) then return end
+
 	dt = dt + (st.lodDt or 0)
 	st.lodN, st.lodDt = 0, 0
 	st.offScreen = off
@@ -1871,21 +1919,7 @@ local function update(ent, st, dt, now)
 	vb_pose(ent, st, now, dt)
 
 	if st.vbProne or st.tiltOn then
-		local w = 0
-		local PR = st.vbProne and st.legs and st.legs.prone
-
-		if PR then
-			local pt = now - ent:GetNW2Float("tif_prone_t", now)
-			if st.vbProne == 2 then
-				w = 1
-			elseif st.vbProne == 1 then
-				w = math.Clamp(pt / math.max(0.1, PR.down.dur), 0, 1)
-			else
-				w = 1 - math.Clamp(pt / math.max(0.1, PR.up.dur), 0, 1)
-			end
-		end
-
-		prone_tilt(ent, st, dt, now, w, "host")
+		prone_tilt(ent, st, dt, now, prone_weight(ent, st, now), "host")
 	end
 
 	Prof.End()
@@ -1935,18 +1969,36 @@ local function update(ent, st, dt, now)
 		TIF.Props.Update(ent, st, now)
 	end
 
+	remember_parts(ent, st)
 	Prof.End()
 end
 
 local cvLOD = CreateClientConVar("tif_anim_lod", "1", true, false, "Soldiers out of view animate cheaply (no bone build, fewer updates)", 0, 1)
 local cvLODEvery = CreateClientConVar("tif_anim_lod_every", "4", true, false, "Soldiers out of view update every this many frames", 1, 16)
+local cvLODFar = CreateClientConVar("tif_anim_lod_far", "1", true, false, "Distant on-screen soldiers animate at a lower rate (60/30/20 Hz past 800/2000/4000 units)", 0, 1)
 Bd.LOD = Bd.LOD or {}
 local L = Bd.LOD
 L.NEAR, L.RADIUS, L.MARGIN, L.OFF_AFTER = 160, 64, 12, 0.3
 L.on, L.every = true, 4
 L.eye, L.fwd, L.half = Vector(), Vector(1, 0, 0), math.pi
 L.view = nil
+L.FAR = { { 800, 0 }, { 2000, 1 / 60 }, { 4000, 1 / 30 } }
+L.FAR_REST = 1 / 20
 local LOD_VIEW = { pos = Vector(), fwd = Vector(1, 0, 0), fov = 90, t = 0 }
+
+function L.FarInterval(ent)
+	if not cvLODFar:GetBool() then return 0 end
+
+	local v = L.view
+	local eye = v and RealTime() - v.t < 0.5 and v.pos or EyePos()
+	local d2 = ent:GetPos():DistToSqr(eye)
+
+	for _, step in ipairs(L.FAR) do
+		if d2 < step[1] * step[1] then return step[2] end
+	end
+
+	return L.FAR_REST
+end
 hook.Add("RenderScene", "tif_body_lod", function(origin, angles, fov)
 	LOD_VIEW.pos.x, LOD_VIEW.pos.y, LOD_VIEW.pos.z = origin.x, origin.y, origin.z
 	LOD_VIEW.fwd = angles:Forward()

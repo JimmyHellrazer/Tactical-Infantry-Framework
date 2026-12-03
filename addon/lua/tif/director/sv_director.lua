@@ -105,9 +105,32 @@ D.REACH_SNAP = 250
 local cvReach = GetConVar("tif_dir_reachable")
 
 local reach = { set = nil, list = nil, at = -99 }
-local clipCache = {}
-local clipTr = { mask = CONTENTS_PLAYERCLIP }
-local CLIP_HEIGHTS = { 18, 48 }
+local clipCache, clipCacheAt = {}, 0
+D.CLIP_CACHE_FOR = 120
+
+local WALL_CLASSES = { func_brush = true, func_wall = true, func_wall_toggle = true, func_illusionary = false,
+	func_movelinear = true, func_tracktrain = true, func_door = "door", func_door_rotating = "door", prop_door_rotating = "door" }
+
+local function blocks_player(ent)
+	if not IsValid(ent) then return true end
+	if ent:IsWorld() then return true end
+
+	local class = ent:GetClass()
+	local kind = WALL_CLASSES[class]
+	if kind == "door" then
+		return ent:GetInternalVariable("m_bLocked") == true
+	end
+
+	if class == "func_breakable" or class == "func_breakable_surf" or class == "func_physbox" then
+		return ent:GetInternalVariable("m_takedamage") == 0
+	end
+
+	return kind == true
+end
+
+local clipTr = { mask = MASK_PLAYERSOLID, filter = function(ent) return blocks_player(ent) end }
+local HEIGHTS = { 24, 48 }
+local CROUCH_HEIGHTS = { 24 }
 
 local function player_area(ply)
 	return navmesh.GetNearestNavArea(ply:GetPos(), false, D.REACH_SNAP, false, true)
@@ -124,6 +147,11 @@ local function inward(p, toward, dist)
 end
 
 local function clipped(a, b)
+	local now = CurTime()
+	if now - clipCacheAt > D.CLIP_CACHE_FOR then
+		clipCache, clipCacheAt = {}, now
+	end
+
 	local key = a:GetID() * 65536 + b:GetID()
 	local hit = clipCache[key]
 	if hit ~= nil then return hit end
@@ -133,7 +161,8 @@ local function clipped(a, b)
 	local pb = inward(b:GetClosestPointOnArea(ac), bc, 16)
 	hit = false
 
-	for _, h in ipairs(CLIP_HEIGHTS) do
+	local heights = (a:HasAttributes(NAV_MESH_CROUCH) or b:HasAttributes(NAV_MESH_CROUCH)) and CROUCH_HEIGHTS or HEIGHTS
+	for _, h in ipairs(heights) do
 		clipTr.start = pa + Vector(0, 0, h)
 		clipTr.endpos = pb + Vector(0, 0, h)
 		if util.TraceLine(clipTr).Hit then
@@ -234,7 +263,7 @@ function D.PlayableAreas(players)
 end
 
 hook.Add("PostCleanupMap", "tif_director_reach", function()
-	clipCache, reach.set, reach.list, reach.at = {}, nil, nil, -99
+	clipCache, clipCacheAt, reach.set, reach.list, reach.at = {}, 0, nil, nil, -99
 end)
 
 concommand.Add("tif_dir_reach_debug", function(ply)
