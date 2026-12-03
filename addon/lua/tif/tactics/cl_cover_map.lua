@@ -39,9 +39,6 @@ local COL_AIN = Color(255, 205, 75, 255)
 local COL_HINT = Color(255, 125, 65, 255)
 local COL_EDGE = Color(255, 240, 110, 255)
 local COL_NORM = Color(255, 255, 255, 230)
-local COL_BG = Color(10, 14, 20, 205)
-local COL_TXT = Color(220, 240, 255, 255)
-local COL_SUB = Color(155, 185, 210, 255)
 
 local ZERO_ANG = Angle(0, 0, 0)
 local ZERO_VEC = Vector(0, 0, 0)
@@ -159,31 +156,6 @@ end)
 hook.Add("HUDPaint", "tif_covermap_octree_hud", function()
 	if not cvShow:GetBool() then return end
 
-	local status = state.ready and "ready" or ("baking (" .. state.qLeft .. " seeds left)")
-	local line1 = string.format("TIF Cover Octree: %d spots [%s] | shown: %d cells, %d spots",
-		state.total, status, #state.boxes, #state.spots)
-	local line2 = string.format("Sources: .ain=%d  hints=%d  nav=%d  |  Green=Low  Cyan=High  Yellow=Peek Edge  Gold=AIN",
-		state.ain, state.hints, state.nav)
-
-	surface.SetFont("DermaDefaultBold")
-	local w1, h1 = surface.GetTextSize(line1)
-	surface.SetFont("DermaDefault")
-	local w2, h2 = surface.GetTextSize(line2)
-
-	local w = math.max(w1, w2) + 18
-	local h = h1 + h2 + 16
-	local x, y = 16, 16
-
-	surface.SetDrawColor(COL_BG)
-	surface.DrawRect(x, y, w, h)
-
-	surface.SetFont("DermaDefaultBold")
-	surface.SetTextColor(COL_TXT)
-	surface.SetTextPos(x + 9, y + 6)
-	surface.DrawText(line1)
-
-	surface.SetFont("DermaDefault")
-	surface.SetTextColor(COL_SUB)
-	surface.SetTextPos(x + 9, y + 8 + h1)
-	surface.DrawText(line2)
+	local status = state.ready and "ready" or ("baking, " .. state.qLeft .. " seeds left")
+	draw.SimpleText(string.format("Cover octree: %d spots (%s)", state.total, status), "DermaDefault", 16, 16, color_white)
 end)
