@@ -104,12 +104,20 @@ local function hovered(self)
 	return math.floor((ang + step * 0.5) / step) % n + 1
 end
 
+local function cancel()
+	if IsValid(panel) then
+		surface.PlaySound("tif/ui/wheel_close.ogg")
+	end
+
+	close()
+end
+
 local function back(self)
 	if self.key ~= "main" then
-		surface.PlaySound("tif/ui/radial_back.wav")
+		surface.PlaySound("tif/ui/wheel_back.wav")
 		show(self, "main")
 	else
-		close()
+		cancel()
 	end
 end
 
@@ -120,14 +128,14 @@ local function choose(self, index)
 		return
 	end
 
-	surface.PlaySound("tif/ui/radial_select.wav")
-
 	if item.sub then
+		surface.PlaySound("tif/ui/wheel_sub.ogg")
 		self.hold = false
 		show(self, item.sub)
 		return
 	end
 
+	surface.PlaySound("tif/ui/wheel_select.wav")
 	LocalPlayer():ConCommand(item.cmd)
 	close()
 end
@@ -150,7 +158,7 @@ local function paint(self, w, h)
 	if hover ~= self.hover then
 		self.hover = hover
 		if hover then
-			surface.PlaySound("tif/ui/radial_hover.wav")
+			surface.PlaySound("tif/ui/wheel_hover.wav")
 		end
 	end
 
@@ -228,6 +236,7 @@ local function open(hold)
 	end
 
 	show(panel, "main")
+	surface.PlaySound("tif/ui/wheel_open.ogg")
 end
 
 local function release()
@@ -237,7 +246,7 @@ local function release()
 	if index then
 		choose(panel, index)
 	else
-		close()
+		cancel()
 	end
 end
 
@@ -280,7 +289,7 @@ end)
 
 concommand.Add("tif_menu", function()
 	if IsValid(panel) then
-		close()
+		cancel()
 	else
 		open(false)
 	end
