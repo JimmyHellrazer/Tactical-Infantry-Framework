@@ -16,6 +16,7 @@ function ENT:SetupDataTables()
 	self:NetworkVar("Bool", 1, "ShowHUD", { KeyName = "showhud", Edit = { type = "Boolean", order = 2 } })
 	self:NetworkVar("Bool", 2, "Onslaught", { KeyName = "onslaught", Edit = { type = "Boolean", order = 3 } })
 	self:NetworkVar("Bool", 3, "Stages", { KeyName = "stages", Edit = { type = "Boolean", order = 4 } })
+	self:NetworkVar("Bool", 4, "OneFaction", { KeyName = "onefaction", Edit = { type = "Boolean", title = "One faction per wave (random hostile)", order = 4 } })
 	self:NetworkVar("String", 0, "Faction", { KeyName = "faction", Edit = { type = "Combo", text = "Auto (hostile to you)", values = TIF.FactionComboValues and TIF.FactionComboValues() or { ["Auto (hostile to you)"] = "auto" }, order = 3 } })
 	self:NetworkVar("Int", 0, "StartSize", { KeyName = "startsize", Edit = { type = "Int", min = 1, max = 60, order = 4 } })
 	self:NetworkVar("Int", 1, "Growth", { KeyName = "growth", Edit = { type = "Int", min = 0, max = 100, order = 5 } })
@@ -35,6 +36,7 @@ function ENT:SetupDataTables()
 		self:SetShowHUD(true)
 		self:SetOnslaught(false)
 		self:SetStages(true)
+		self:SetOneFaction(true)
 		self:SetFaction("auto")
 		self:SetStartSize(6)
 		self:SetGrowth(25)
@@ -44,6 +46,10 @@ function ENT:SetupDataTables()
 		self:SetBreakTime(25)
 		self:SetSpawnMin(1000)
 		self:SetSpawnMax(3000)
+
+		if TIF.DirectorSettings then
+			TIF.DirectorSettings.Apply(self)
+		end
 	end
 end
 

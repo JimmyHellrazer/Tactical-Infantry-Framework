@@ -488,6 +488,17 @@ function D.OnslaughtCap(ent, now)
 	return math.max(math.floor(cap * grown), math.min(cap, ent:GetSquadMax()))
 end
 
+local function surv_faction(ent, st, level)
+	local want = ent:GetFaction()
+	if want ~= "random" or not ent:GetOneFaction() then return D.HostileFaction(want) end
+
+	if not st.faction or st.factionLevel ~= level or not TIF.Factions[st.faction] then
+		st.faction, st.factionLevel = D.HostileFaction("random"), level
+	end
+
+	return st.faction
+end
+
 local function surv_start(ent, st, now)
 	ent:SetRunStart(now)
 	ent:SetWave(0)
@@ -562,9 +573,9 @@ function D.SurvivalThink(ent, now)
 		surv_start(ent, st, now)
 		return
 	end
-	local faction = D.HostileFaction(ent:GetFaction())
-	if not faction then return end
 	local onslaught = st.mode == "onslaught"
+	local faction = surv_faction(ent, st, onslaught and ent:GetHeat() or ent:GetWave())
+	if not faction then return end
 	if now >= (st.nextRecycle or 0) then
 		st.nextRecycle = now + D.RECYCLE_EVERY
 		D.Recycle(st.owned, now, ent:GetSpawnMax() * 1.8, function()
@@ -610,7 +621,14 @@ function D.SurvivalThink(ent, now)
 		local size = math.min(st.left, pick_size(ent:GetSquadMin(), ent:GetSquadMax()), ent:GetMaxAlive() - #st.owned)
 		st.left = st.left - surv_spawn(ent, st, faction, size, now, players)
 	elseif st.left <= 0 and #st.owned == 0 then
+		local wave = ent:GetWave()
 		ent:SetBreakEnd(now + math.max(ent:GetBreakTime(), 1))
+
+		if TIF.Rewards and TIF.Rewards.GiveWave then
+			TIF.Rewards.GiveWave(wave)
+		end
+
+		hook.Run("TIF_SurvivalWaveClear", ent, wave)
 	end
 	if now >= (st.nextHunt or 0) then
 		st.nextHunt = now + D.HUNT_EVERY

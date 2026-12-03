@@ -352,6 +352,239 @@ local function ClientPanel(panel)
 	end)
 end
 
+local function faction_choices()
+	local out = {}
+	for label, id in SortedPairs(TIF and TIF.FactionComboValues and TIF.FactionComboValues() or { ["Auto (hostile to you)"] = "auto" }) do
+		out[#out + 1] = { label, id }
+	end
+
+	return out
+end
+
+local REWARD_TRIGGERS = { { "Every N waves", "every" }, { "Specific wave", "exact" } }
+
+local REWARD_KINDS = {
+	{ "Health", "health" }, { "Health (%)", "health_pct" }, { "Armor", "armor" }, { "Armor (%)", "armor_pct" },
+	{ "Ammo", "ammo" }, { "Give weapon or item", "give" }, { "Spawn entity", "entity" }, { "Console command", "command" },
+}
+
+local REWARD_FIELDS = {
+	health = { amount = { 1, 500, 25 } },
+	health_pct = { amount = { 1, 100, 50 } },
+	armor = { amount = { 1, 500, 25 } },
+	armor_pct = { amount = { 1, 100, 50 } },
+	ammo = { target = "Ammo type (blank: clips for held guns)", amount = { 1, 200, 2 } },
+	give = { target = "weapon_tifmw_m4_sof_a", amount = { 1, 20, 1 } },
+	entity = { target = "item_healthkit", amount = { 1, 20, 1 } },
+	command = { target = "say Wave {wave} cleared" },
+}
+
+local HL2_ITEMS = {
+	"weapon_crowbar", "weapon_pistol", "weapon_357", "weapon_smg1", "weapon_ar2", "weapon_shotgun", "weapon_crossbow",
+	"weapon_frag", "weapon_rpg", "item_healthkit", "item_healthvial", "item_battery", "item_ammo_pistol", "item_ammo_357",
+	"item_ammo_smg1", "item_ammo_smg1_grenade", "item_ammo_ar2", "item_ammo_ar2_altfire", "item_box_buckshot",
+	"item_ammo_crossbow", "item_rpg_round",
+}
+
+local function reward_when(item)
+	if item.mode == "exact" then return "Wave " .. item.wave end
+	if item.wave <= 1 then return "Every wave" end
+
+	return "Every " .. item.wave .. " waves"
+end
+
+local function reward_text(item)
+	local k, n, t = item.kind, item.amount, item.target
+	if k == "health" then return "Health +" .. n end
+	if k == "health_pct" then return "Health +" .. n .. "%" end
+	if k == "armor" then return "Armor +" .. n end
+	if k == "armor_pct" then return "Armor +" .. n .. "%" end
+	if k == "ammo" then return t ~= "" and ("Ammo " .. t .. " +" .. n) or ("Ammo +" .. n .. (n == 1 and " clip" or " clips")) end
+	if k == "give" then return "Give " .. t .. (n > 1 and (" x" .. n) or "") end
+	if k == "entity" then return "Spawn " .. t .. (n > 1 and (" x" .. n) or "") end
+	if k == "command" then return "Command: " .. t end
+
+	return k
+end
+
+local function reward_targets(kind, text)
+	local query = string.lower(string.Trim(text or ""))
+	local out, seen = {}, {}
+
+	local function push(name)
+		if #out >= 16 or seen[name] then return end
+		if query == "" or string.find(string.lower(name), query, 1, true) then
+			seen[name] = true
+			out[#out + 1] = name
+		end
+	end
+
+	if kind == "ammo" then
+		for _, name in pairs(game.GetAmmoTypes() or {}) do
+			push(name)
+		end
+	elseif kind == "give" or kind == "entity" then
+		for _, name in ipairs(HL2_ITEMS) do
+			push(name)
+		end
+
+		for _, wep in ipairs(weapons.GetList()) do
+			if wep.ClassName then
+				push(wep.ClassName)
+			end
+		end
+
+		if kind == "entity" then
+			for name in pairs(scripted_ents.GetList()) do
+				push(name)
+			end
+		end
+	else
+		return nil
+	end
+
+	table.sort(out)
+	return out
+end
+
+local function reward_controls(form)
+	local RW = TIF and TIF.Rewards
+	if not RW then return end
+
+	local list = vgui.Create("DListView", form)
+	list:SetTall(130)
+	list:SetMultiSelect(false)
+	list:AddColumn("When"):SetFixedWidth(100)
+	list:AddColumn("Reward")
+	form:AddItem(list)
+
+	local function refresh()
+		if not IsValid(list) then
+			hook.Remove("TIF_RewardsUpdated", "tif_settings_rewards")
+			return
+		end
+
+		list:Clear()
+		for i, item in ipairs(RW.List or {}) do
+			list:AddLine(reward_when(item), reward_text(item)).tifIndex = i
+		end
+	end
+
+	refresh()
+	hook.Add("TIF_RewardsUpdated", "tif_settings_rewards", refresh)
+	RW.Request()
+
+	local trigger = form:ComboBox("Trigger")
+	for _, c in ipairs(REWARD_TRIGGERS) do
+		trigger:AddChoice(c[1], c[2], c[2] == "every")
+	end
+
+	local wave = form:NumSlider("Wave", nil, 1, 100, 0)
+	wave:SetValue(1)
+
+	local kindBox = form:ComboBox("Reward")
+	for _, c in ipairs(REWARD_KINDS) do
+		kindBox:AddChoice(c[1], c[2], c[2] == "health")
+	end
+
+	local target = form:TextEntry("Item or command")
+	local amount = form:NumSlider("Amount", nil, 1, 500, 0)
+	local kind = "health"
+
+	local function sync(k)
+		kind = k
+		local f = REWARD_FIELDS[k] or {}
+		target:SetDisabled(f.target == nil)
+		target:SetPlaceholderText(f.target or "")
+		amount:SetDisabled(f.amount == nil)
+
+		if f.amount then
+			amount:SetMinMax(f.amount[1], f.amount[2])
+			amount:SetValue(f.amount[3])
+		else
+			amount:SetValue(1)
+		end
+	end
+
+	kindBox.OnSelect = function(_, _, _, data)
+		sync(data)
+	end
+
+	target.GetAutoComplete = function(_, text)
+		return reward_targets(kind, text)
+	end
+
+	sync("health")
+
+	form:Button("Add reward").DoClick = function()
+		local _, mode = trigger:GetSelected()
+		local text = string.Trim(target:GetValue() or "")
+		local f = REWARD_FIELDS[kind] or {}
+		if f.target and kind ~= "ammo" and text == "" then return end
+
+		RW.Add({
+			mode = mode or "every",
+			wave = math.max(1, math.Round(wave:GetValue())),
+			kind = kind,
+			target = f.target and text or "",
+			amount = math.max(1, math.Round(amount:GetValue())),
+		})
+	end
+
+	form:Button("Remove selected").DoClick = function()
+		local _, line = list:GetSelectedLine()
+		if IsValid(line) and line.tifIndex then
+			RW.Remove(line.tifIndex)
+		end
+	end
+
+	form:Button("Clear rewards").DoClick = function()
+		RW.Clear()
+	end
+end
+
+local function DirectorsPanel(panel)
+	panel:ClearControls()
+	panel:Help("Defaults for newly placed directors. Changes also apply to the ones already placed.")
+
+	Section(panel, "Soldier Director", true, function(ui)
+		ui.Choice("Faction", "tif_dir_faction", faction_choices())
+		ui.Slider("Soldiers alive at once", "tif_dir_max_alive", 1, 80, 0)
+		ui.Slider("Ambient squads", "tif_dir_ambient", 0, 10, 0)
+		ui.Slider("Squads per assault", "tif_dir_assault", 0, 6, 0)
+		ui.Slider("Min squad size", "tif_dir_squad_min", 1, 12, 0)
+		ui.Slider("Max squad size", "tif_dir_squad_max", 1, 12, 0)
+		ui.Slider("Min assault interval (s)", "tif_dir_assault_min", 15, 900, 0)
+		ui.Slider("Max assault interval (s)", "tif_dir_assault_max", 15, 900, 0)
+		ui.Slider("Min spawn distance", "tif_dir_spawn_min", 300, 6000, 0)
+		ui.Slider("Max spawn distance", "tif_dir_spawn_max", 600, 10000, 0)
+		ui.Slider("Peak intensity", "tif_dir_peak", 20, 400, 0)
+		ui.Slider("Relax intensity", "tif_dir_relax", 0, 200, 0)
+		ui.Slider("Relax time (s)", "tif_dir_relax_time", 0, 600, 0)
+	end)
+
+	Section(panel, "Soldier Survival", false, function(ui)
+		ui.Choice("Faction", "tif_surv_faction", faction_choices())
+		ui.Check("One faction per wave (random hostile)", "tif_surv_one_faction")
+		ui.Check("Onslaught instead of waves", "tif_surv_onslaught")
+		ui.Check("Escalating stages", "tif_surv_stages")
+		ui.Slider("First wave size", "tif_surv_start", 1, 60, 0)
+		ui.Slider("Wave growth (%)", "tif_surv_growth", 0, 100, 0)
+		ui.Slider("Break between waves (s)", "tif_surv_break", 0, 300, 0)
+		ui.Slider("Soldiers alive at once", "tif_surv_max_alive", 1, 80, 0)
+		ui.Slider("Min squad size", "tif_surv_squad_min", 1, 12, 0)
+		ui.Slider("Max squad size", "tif_surv_squad_max", 1, 12, 0)
+		ui.Slider("Min spawn distance", "tif_surv_spawn_min", 300, 6000, 0)
+		ui.Slider("Max spawn distance", "tif_surv_spawn_max", 600, 10000, 0)
+		ui.Check("Show HUD", "tif_surv_hud")
+		ui.Check("Wave rewards", "tif_surv_rewards")
+	end)
+
+	local rewards = Section(panel, "Wave Rewards", false, function() end)
+	rewards:Help("Given to every living player when a survival wave is cleared")
+	reward_controls(rewards)
+end
+
 local function FactionsPanel(panel)
 	panel:ClearControls()
 
@@ -393,6 +626,7 @@ end
 hook.Add("PopulateToolMenu", "tif_settings", function()
 	spawnmenu.AddToolMenuOption("Options", CATEGORY, "tif_actions", "Actions", "", "", ActionsPanel)
 	spawnmenu.AddToolMenuOption("Options", CATEGORY, "tif_server", "Server", "", "", ServerPanel)
+	spawnmenu.AddToolMenuOption("Options", CATEGORY, "tif_directors", "Directors", "", "", DirectorsPanel)
 	spawnmenu.AddToolMenuOption("Options", CATEGORY, "tif_client", "Client", "", "", ClientPanel)
 	spawnmenu.AddToolMenuOption("Options", CATEGORY, "tif_factions_tab", "Factions", "", "", FactionsPanel)
 	spawnmenu.AddToolMenuOption("Options", CATEGORY_EXP, "tif_exp_ai", "GOAP AI", "", "", ExperimentalPanel)
@@ -438,6 +672,7 @@ concommand.Add("tif_settings", function()
 
 	add_tab("Actions", ActionsPanel)
 	add_tab("Server", ServerPanel)
+	add_tab("Directors", DirectorsPanel)
 	add_tab("Client", ClientPanel)
 	add_tab("Factions", FactionsPanel)
 	add_tab("Experimental", ExperimentalPanel)

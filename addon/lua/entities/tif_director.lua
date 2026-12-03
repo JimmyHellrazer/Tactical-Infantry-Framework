@@ -44,6 +44,10 @@ function ENT:SetupDataTables()
 		self:SetRelaxIntensity(25)
 		self:SetRelaxTime(40)
 		self:SetPhase("starting")
+
+		if TIF.DirectorSettings then
+			TIF.DirectorSettings.Apply(self)
+		end
 	end
 end
 
