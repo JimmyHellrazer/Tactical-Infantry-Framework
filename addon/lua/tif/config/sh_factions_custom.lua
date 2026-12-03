@@ -592,6 +592,250 @@ if CLIENT then
 			end
 		end
 
+		local ICON = 64
+
+		local function model_picker(form, initial, title)
+			local picker = { list = {}, has = {} }
+			local note
+
+			local box = vgui.Create("DPanel", form)
+			box:SetTall(470)
+			box.Paint = nil
+
+			local count = vgui.Create("DLabel", box)
+			count:SetDark(true)
+			count:Dock(TOP)
+			count:DockMargin(0, 0, 0, 2)
+
+			local chosenPanel = vgui.Create("DPanel", box)
+			chosenPanel:Dock(TOP)
+			chosenPanel:SetTall(ICON * 2 + 10)
+			chosenPanel:DockPadding(2, 2, 2, 2)
+			chosenPanel:SetBackgroundColor(Color(225, 225, 225))
+
+			local chosenScroll = vgui.Create("DScrollPanel", chosenPanel)
+			chosenScroll:Dock(FILL)
+
+			local chosen = vgui.Create("DIconLayout", chosenScroll)
+			chosen:Dock(FILL)
+			chosen:SetSpaceX(2)
+			chosen:SetSpaceY(2)
+
+			local bar = vgui.Create("DPanel", box)
+			bar:Dock(TOP)
+			bar:SetTall(22)
+			bar:DockMargin(0, 4, 0, 4)
+			bar.Paint = nil
+
+			local clear = vgui.Create("DButton", bar)
+			clear:Dock(RIGHT)
+			clear:SetWide(50)
+			clear:DockMargin(4, 0, 0, 0)
+			clear:SetText("Clear")
+
+			local mine = vgui.Create("DButton", bar)
+			mine:Dock(RIGHT)
+			mine:SetWide(120)
+			mine:DockMargin(4, 0, 0, 0)
+			mine:SetText("Add my playermodel")
+
+			local search = vgui.Create("DTextEntry", bar)
+			search:Dock(FILL)
+			search:SetPlaceholderText("Search, or paste a model path and press Enter")
+			search:SetUpdateOnType(true)
+
+			local sheet = vgui.Create("DPropertySheet", box)
+			sheet:Dock(FILL)
+
+			local function refresh()
+				chosen:Clear()
+
+				for _, path in ipairs(picker.list) do
+					local icon = chosen:Add("SpawnIcon")
+					icon:SetSize(ICON, ICON)
+					icon:SetModel(path)
+					icon:SetTooltip(path .. "\nClick to remove")
+					icon.DoClick = function()
+						picker:Remove(path)
+					end
+				end
+
+				count:SetText(title .. " (" .. #picker.list .. " selected)" .. (note and "  -  " .. note or ""))
+				count:SizeToContentsY()
+				chosen:Layout()
+				chosenScroll:InvalidateLayout()
+			end
+
+			local function usable(path)
+				local pms = TIFG and TIFG.PMS
+				if not (pms and pms.Skeleton) then return true end
+
+				local ok, sk = pcall(pms.Skeleton, path)
+				return not ok or sk ~= nil
+			end
+
+			function picker:Add(path)
+				path = string.Trim(path or "")
+				local key = string.lower(path)
+				if path == "" or self.has[key] then return end
+
+				if not usable(path) then
+					note = string.GetFileFromFilename(path) .. " has no ValveBiped skeleton, soldiers can't wear it"
+					refresh()
+					return
+				end
+
+				note = nil
+				self.has[key] = true
+				self.list[#self.list + 1] = path
+				refresh()
+			end
+
+			function picker:Remove(path)
+				local key = string.lower(path)
+				if not self.has[key] then return end
+
+				self.has[key] = nil
+				for i, p in ipairs(self.list) do
+					if string.lower(p) == key then
+						table.remove(self.list, i)
+						break
+					end
+				end
+
+				note = nil
+				refresh()
+			end
+
+			function picker:SetValue(text)
+				self.list, self.has, note = {}, {}, nil
+
+				for path in string.gmatch(text or "", "[^\r\n,]+") do
+					path = string.Trim(path)
+					local key = string.lower(path)
+
+					if path ~= "" and not self.has[key] then
+						self.has[key] = true
+						self.list[#self.list + 1] = path
+					end
+				end
+
+				refresh()
+			end
+
+			function picker:GetValue()
+				return table.concat(self.list, "\n")
+			end
+
+			local function toggle(path)
+				if picker.has[string.lower(path)] then
+					picker:Remove(path)
+				else
+					picker:Add(path)
+				end
+			end
+
+			local grids = {}
+
+			local function add_grid(label, tabIcon, entries)
+				local scroll = vgui.Create("DScrollPanel", sheet)
+				scroll:SetPaintBackground(true)
+				scroll:SetBackgroundColor(Color(225, 225, 225))
+				local grid = vgui.Create("DIconLayout", scroll)
+				grid:Dock(FILL)
+				grid:SetSpaceX(2)
+				grid:SetSpaceY(2)
+
+				local icons = {}
+				for _, e in ipairs(entries) do
+					local path = e.path
+					local icon = grid:Add("SpawnIcon")
+					icon:SetSize(ICON, ICON)
+					icon:SetModel(path)
+					icon:SetTooltip(e.name .. "\n" .. path)
+					icon.tifFind = string.lower(e.name .. " " .. path)
+					icon.DoClick = function()
+						toggle(path)
+					end
+					icon.PaintOver = function(self, w, h)
+						if picker.has[string.lower(path)] then
+							local skin = self:GetSkin()
+							surface.SetDrawColor(skin and skin.colTextEntryTextHighlight or color_white)
+							surface.DrawOutlinedRect(0, 0, w, h, 3)
+						end
+					end
+					icons[#icons + 1] = icon
+				end
+
+				grids[#grids + 1] = { scroll = scroll, grid = grid, icons = icons }
+				sheet:AddSheet(label .. " (" .. #entries .. ")", scroll, tabIcon)
+			end
+
+			local players, seen = {}, {}
+			for name, path in SortedPairs(player_manager.AllValidModels()) do
+				players[#players + 1] = { name = name, path = path }
+				seen[string.lower(path)] = true
+			end
+
+			local npcs, npcSeen = {}, {}
+			for class, data in SortedPairs(list.Get("NPC")) do
+				local path = istable(data) and isstring(data.Model) and data.Model or nil
+				local key = path and string.lower(path)
+
+				if key and not npcSeen[key] and string.sub(key, -4) == ".mdl" then
+					npcSeen[key] = true
+					npcs[#npcs + 1] = { name = data.Name or class, path = path }
+				end
+			end
+
+			add_grid("Playermodels", "icon16/user.png", players)
+			add_grid("NPCs", "icon16/monkey.png", npcs)
+
+			local browser = vgui.Create("DFileBrowser", sheet)
+			browser:SetPath("GAME")
+			browser:SetBaseFolder("models")
+			browser:SetFileTypes("*.mdl")
+			browser:SetModels(true)
+			browser:SetOpen(true)
+			browser.OnSelect = function(_, path)
+				toggle(path)
+			end
+			sheet:AddSheet("All models", browser, "icon16/folder.png")
+
+			search.OnValueChange = function(_, text)
+				local want = string.lower(string.Trim(text or ""))
+
+				for _, g in ipairs(grids) do
+					for _, icon in ipairs(g.icons) do
+						icon:SetVisible(want == "" or string.find(icon.tifFind, want, 1, true) ~= nil)
+					end
+
+					g.grid:Layout()
+					g.scroll:InvalidateLayout()
+				end
+			end
+
+			search.OnEnter = function(self)
+				local text = string.Trim(self:GetValue())
+				if string.sub(string.lower(text), -4) ~= ".mdl" then return end
+
+				picker:Add(text)
+				self:SetValue("")
+			end
+
+			mine.DoClick = function()
+				picker:Add(LocalPlayer():GetModel())
+			end
+
+			clear.DoClick = function()
+				picker:SetValue("")
+			end
+
+			picker:SetValue(table.concat(initial, "\n"))
+			form:AddItem(box)
+			return picker
+		end
+
 		local function edit(def)
 			currentDef = def
 			right:Clear()
@@ -664,46 +908,7 @@ if CLIENT then
 				end
 			end
 
-			local mdlBox = vgui.Create("DPanel", mdl)
-			mdlBox:SetTall(132)
-			mdlBox.Paint = nil
-
-			local lm = vgui.Create("DLabel", mdlBox)
-			lm:SetText(def.variants and "Models (managed by camo variants)" or "Models (one per line)")
-			lm:SetDark(true)
-			lm:Dock(TOP)
-			lm:DockMargin(0, 0, 0, 2)
-			lm:SizeToContentsY()
-
-			local mdlBtns = vgui.Create("DPanel", mdlBox)
-			mdlBtns:Dock(BOTTOM)
-			mdlBtns:SetTall(24)
-			mdlBtns:DockMargin(0, 4, 0, 0)
-			mdlBtns.Paint = nil
-
-			local addPM = vgui.Create("DButton", mdlBtns)
-			addPM:Dock(LEFT)
-			addPM:SetWide(170)
-			addPM:SetText("Add current playermodel")
-			addPM.DoClick = function()
-				local m = LocalPlayer():GetModel()
-				fields.models:SetValue(string.Trim(fields.models:GetValue() .. "\n" .. m))
-			end
-
-			local clrMdl = vgui.Create("DButton", mdlBtns)
-			clrMdl:Dock(LEFT)
-			clrMdl:SetWide(60)
-			clrMdl:DockMargin(4, 0, 0, 0)
-			clrMdl:SetText("Clear")
-			clrMdl.DoClick = function()
-				fields.models:SetValue("")
-			end
-
-			fields.models = vgui.Create("DTextEntry", mdlBox)
-			fields.models:Dock(FILL)
-			fields.models:SetMultiline(true)
-			fields.models:SetValue(table.concat(def.models or {}, "\n"))
-			mdl:AddItem(mdlBox)
+			fields.models = model_picker(mdl, def.models or {}, def.variants and "Models (managed by camo variants)" or "Models")
 
 			add_reset_btn(mdl, function()
 				fields.models:SetValue(table.concat(def.models or {}, "\n"))
