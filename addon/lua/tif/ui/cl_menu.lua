@@ -104,20 +104,12 @@ local function hovered(self)
 	return math.floor((ang + step * 0.5) / step) % n + 1
 end
 
-local function cancel()
-	if IsValid(panel) then
-		surface.PlaySound("tif/ui/wheel_close.ogg")
-	end
-
-	close()
-end
-
 local function back(self)
 	if self.key ~= "main" then
 		surface.PlaySound("tif/ui/wheel_back.wav")
 		show(self, "main")
 	else
-		cancel()
+		close()
 	end
 end
 
@@ -236,7 +228,6 @@ local function open(hold)
 	end
 
 	show(panel, "main")
-	surface.PlaySound("tif/ui/wheel_open.ogg")
 end
 
 local function release()
@@ -246,7 +237,7 @@ local function release()
 	if index then
 		choose(panel, index)
 	else
-		cancel()
+		close()
 	end
 end
 
@@ -289,7 +280,7 @@ end)
 
 concommand.Add("tif_menu", function()
 	if IsValid(panel) then
-		cancel()
+		close()
 	else
 		open(false)
 	end
