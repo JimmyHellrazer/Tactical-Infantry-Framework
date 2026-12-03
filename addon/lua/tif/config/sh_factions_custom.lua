@@ -207,6 +207,8 @@ function FE.Sanitize(t)
 		end
 	end
 
+	def.allyOfAllies = t.allyOfAllies == true
+
 	return def
 end
 
@@ -251,7 +253,7 @@ if SERVER then
 				modular = def.modular and { main = def.modular.main, slots = def.modular.slots,
 					combos = def.modular.combos, chance = def.modular.chance, retarget = def.modular.retarget,
 					skins = def.modular.skins } or nil,
-				loadouts = def.loadouts, vehicles = def.vehicles or {}, allies = def.allies or {}, custom = def.custom == true,
+				loadouts = def.loadouts, vehicles = def.vehicles or {}, allies = def.allies or {}, allyOfAllies = def.allyOfAllies == true, custom = def.custom == true,
 				builtin = TIF.BuiltinFactions[id] ~= nil }
 		end
 
@@ -637,12 +639,16 @@ if CLIENT then
 
 			fields.voices = list_field(gen, "Voice packs", packIds, def.voices or { def.voice })
 			fields.allies = list_field(gen, "Allied factions", facIds, alliesInit)
+			fields.allyOfAllies = gen:CheckBox("Also ally with their allies")
+			fields.allyOfAllies:SetChecked(def.allyOfAllies == true)
+			fields.allyOfAllies:SetTooltip("Treats every ally of the factions listed above as an ally too, so they don't each need listing")
 			add_reset_btn(gen, function()
 				if def.id == "" then fields.id:SetValue("") end
 				fields.name:SetValue(def.name or "")
 				select_choice(fields.side, def.side or "enemy")
 				fields.voices:SetValue(table.concat(def.voices or { def.voice }, ", "))
 				fields.allies:SetValue(table.concat(alliesInit, ", "))
+				fields.allyOfAllies:SetChecked(def.allyOfAllies == true)
 			end)
 
 			-- 2. Models & Camo
@@ -747,6 +753,7 @@ if CLIENT then
 					models = split(fields.models:GetValue()),
 					vehicles = split(fields.vehicles:GetValue()),
 					allies = split(fields.allies:GetValue()),
+					allyOfAllies = fields.allyOfAllies:GetChecked() == true,
 					loadouts = {},
 				}
 				out.bodygroups, out.bodyRules, out.noBlank = def.bodygroups, def.bodyRules, def.noBlank

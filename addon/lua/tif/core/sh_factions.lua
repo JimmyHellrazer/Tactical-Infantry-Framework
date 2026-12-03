@@ -224,8 +224,7 @@ function TIF.FactionRelation(fa, fb)
 	return r
 end
 
-function relation_of(fa, fb)
-	fa, fb = TIF.RelationId(fa), TIF.RelationId(fb)
+local function direct_relation(fa, fb)
 	if fa == fb then return TIF.REL_ALLY end
 
 	local P = TIF.PlayerSides
@@ -259,6 +258,31 @@ function relation_of(fa, fb)
 	end
 
 	return TIF.REL_HOSTILE
+end
+
+local function allied_through_ally(fa, fb)
+	local def = TIF.Factions[fa]
+	if not (def and def.allyOfAllies and def.allies) then return false end
+
+	for ally in pairs(def.allies) do
+		local mid = TIF.RelationId(ally)
+		if mid ~= fa and mid ~= fb and direct_relation(mid, fb) == TIF.REL_ALLY then
+			return true
+		end
+	end
+
+	return false
+end
+
+function relation_of(fa, fb)
+	fa, fb = TIF.RelationId(fa), TIF.RelationId(fb)
+
+	local r = direct_relation(fa, fb)
+	if r == TIF.REL_HOSTILE and (allied_through_ally(fa, fb) or allied_through_ally(fb, fa)) then
+		return TIF.REL_ALLY
+	end
+
+	return r
 end
 
 function TIF.Relation(a, b)
