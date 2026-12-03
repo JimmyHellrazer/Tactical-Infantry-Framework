@@ -35,6 +35,7 @@ function FE.Sanitize(t)
 	local def = {
 		id = id,
 		name = isstring(t.name) and string.sub(t.name, 1, 48) or id,
+		unit = isstring(t.unit) and t.unit ~= "" and string.sub(t.unit, 1, 32) or nil,
 		side = (t.side == "enemy" or t.side == "ally" or t.side == "neutral") and t.side or "enemy",
 		models = clean_list(t.models, SERVER and util.IsValidModel or nil),
 		voice = isstring(t.voice) and t.voice or "mercenary",
@@ -246,7 +247,7 @@ if SERVER then
 	function FE.Send(to)
 		local list = {}
 		for id, def in pairs(TIF.Factions) do
-			list[id] = { id = id, name = def.name, side = def.side, models = def.models, voice = def.voice,
+			list[id] = { id = id, name = def.name, unit = def.unit, side = def.side, models = def.models, voice = def.voice,
 				voices = TIF.Voice and TIF.Voice.FactionPacks(def) or { def.voice },
 				variants = def.variants, variantMode = def.variantMode, pack = def.pack,
 				bodygroups = def.bodygroups, bodyRules = def.bodyRules, noBlank = def.noBlank,
@@ -808,6 +809,10 @@ if CLIENT then
 		fields.name = gen:TextEntry("Name")
 		fields.name:SetValue(def.name or "")
 
+		fields.unit = gen:TextEntry("Kill feed name")
+		fields.unit:SetValue(def.unit or "")
+		fields.unit:SetPlaceholderText(TIF.FactionUnitName(def) or "")
+
 		fields.side = gen:ComboBox("Side")
 		for _, s in ipairs({ "enemy", "ally", "neutral" }) do
 			fields.side:AddChoice(s, s, s == def.side)
@@ -821,6 +826,7 @@ if CLIENT then
 		add_reset_btn(gen, function()
 			if def.id == "" then fields.id:SetValue("") end
 			fields.name:SetValue(def.name or "")
+			fields.unit:SetValue(def.unit or "")
 			select_choice(fields.side, def.side or "enemy")
 			fields.voices:SetValue(table.concat(def.voices or { def.voice }, ", "))
 			fields.allies:SetValue(table.concat(alliesInit, ", "))
@@ -889,6 +895,7 @@ if CLIENT then
 			local out = {
 				id = fields.id:GetValue(),
 				name = fields.name:GetValue(),
+				unit = fields.unit:GetValue(),
 				side = fields.side:GetSelected() or def.side,
 				voices = split(fields.voices:GetValue()),
 				models = split(fields.models:GetValue()),

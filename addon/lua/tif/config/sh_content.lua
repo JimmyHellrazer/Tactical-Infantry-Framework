@@ -1,6 +1,14 @@
 local TIF = TIF
 TIF.Factions = TIF.Factions or {}
 
+function TIF.FactionUnitName(fac)
+	if not fac then return nil end
+	if isstring(fac.unit) and fac.unit ~= "" then return fac.unit end
+
+	local name = string.Trim((string.gsub(fac.name or fac.id or "", "%s*%b()", "")))
+	return name ~= "" and name or nil
+end
+
 function TIF.RegisterFaction(id, def)
 	def.id = id
 	def.host = def.host or TIF.Rig.MW_HOST
@@ -94,6 +102,7 @@ local INS2 = "models/tif_factions/ins2/"
 
 TIF.RegisterFaction("insurgents", {
 	name = "Insurgents",
+	unit = "Insurgent",
 	side = "enemy",
 	style = "guerrilla",
 	styleChance = 0.7,
@@ -114,6 +123,7 @@ TIF.RegisterFaction("insurgents", {
 
 TIF.RegisterFaction("usmc", {
 	name = "US Marines",
+	unit = "US Marine",
 	side = "ally",
 	models = { INS2 .. "security_light.mdl", INS2 .. "security_standard.mdl", INS2 .. "security_heavy.mdl" },
 	voices = { "bf3marine", "specops" },
@@ -132,6 +142,7 @@ do
 	local usmc = TIF.Factions.usmc
 	TIF.RegisterFaction("usmc_woodland", {
 		name = "US Marines (MARPAT Woodland)",
+		unit = "US Marine",
 		side = "ally",
 		models = { INS2 .. "marpat_light.mdl", INS2 .. "marpat_standard.mdl", INS2 .. "marpat_heavy.mdl" },
 		voices = { "bf3marine", "specops" },
@@ -153,6 +164,7 @@ end
 
 TIF.RegisterFaction("russians", {
 	name = "Russian Ground Forces",
+	unit = "Russian Soldier",
 	side = "enemy",
 	models = bf4ru({ "soldier_a", "soldier_a_balaclava", "soldier_b", "soldier_b_balaclava", "soldier_c",
 		"soldier_c_balaclava", "soldier_baku", "soldier_baku_balaclava", "soldier_aftermath", "soldier_aftermath_balaclava",
