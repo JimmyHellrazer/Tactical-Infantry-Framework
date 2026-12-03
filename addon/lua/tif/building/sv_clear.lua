@@ -1012,6 +1012,317 @@ local function anyone_sees_enemy(list, now)
 	return false
 end
 
+local function assign_stack(cq, team, d, doorAim, now)
+	local ready = 0
+	for i, m in ipairs(team) do
+		local slot = cq.slots[i]
+		if slot then
+			local bp = cq.breachPlan and cq.breachPlan[i]
+
+			local spot = (bp and bp.m == m and (bp.stand or bp.from)) or slot.pos
+			local far = m:GetPos():DistToSqr(spot) > TIF.Move.SPRINT_DIST * TIF.Move.SPRINT_DIST
+
+			m.tifCQB = { goal = spot, face = doorAim, speed = far and "sprint" or "tactical", crouch = false,
+				label = "stack " .. i, wait = (bp and bp.m == m and not cq.opening) and bp.wait or nil,
+				lowReady = i ~= 1 and m:GetPos():DistToSqr(spot) < 60 * 60 }
+
+			local tol = (bp and bp.m == m) and CQB.BREACH_READY or 45
+			local d2 = m:GetPos():DistToSqr(spot)
+
+			if d2 < tol * tol then
+				ready = ready + 1
+			end
+
+			local best = cq.stackBest and cq.stackBest[m]
+			local dist = math.sqrt(d2)
+
+			if cq.stackBest and (not best or dist < best - 16) then
+				cq.stackBest[m], cq.progressAt = dist, now
+			end
+
+			local sledge = cq.breachPlan and cq.breachPlan.method == "hammer" and bp and bp.m == m and i == 1 or false
+			if m:GetNW2Bool("tif_sledge", false) ~= sledge then
+				m:SetNW2Bool("tif_sledge", sledge)
+			end
+		else
+			m.tifCQB = { goal = TIF.Move.Snap(d.center - cq.inward * (90 + 40 * i)) or m:GetPos(), face = doorAim,
+				speed = "tactical", crouch = false, label = "stack (back) " .. i, lowReady = true }
+			ready = ready + 1
+		end
+	end
+
+	return ready
+end
+
+local function log_partial_stack(sq, cq, team, waited, ready)
+		cq.stalledLogged = true
+		local far = {}
+
+		for i, m in ipairs(team) do
+			local slot = cq.slots[i]
+			local bp = cq.breachPlan and cq.breachPlan[i]
+			local spot = slot and ((bp and bp.m == m and (bp.stand or bp.from)) or slot.pos)
+
+			if spot and m:GetPos():DistToSqr(spot) > 45 * 45 then
+				far[#far + 1] = string.format("%d (%.0f u off, %s)", i, m:GetPos():Distance(spot), m.tifAct and m.tifAct.name or "no clip")
+			end
+		end
+
+		log(sq, string.format("going without the full stack after %.0f s (%d/%d): ", waited, ready, #team), table.concat(far, ", "))
+end
+
+local function open_closed_door(sq, cq, team, d, now)
+		if not cq.opening then
+			cq.opening = now
+			local bp = cq.breachPlan
+			local method = bp and bp.method or (cq.firstDoor and cq.method or "open")
+			cq.doorMethod = method
+
+			if bp and bp[1] and bp[1].m == team[1] then
+				local b1 = bp[1]
+				team[1].tifCQBQueue = { go_item(cq, b1, team[1]) }
+
+				cq.wentIn = true
+				cq.doorAt = now + b1.goDur * b1.doorU
+				cq.doorDue, cq.doorBy = cq.doorAt, team[1]
+				local rel = method == "grenade" and b1.goDur * (b1.relU or 0.3) or nil
+
+				if rel then
+					grenade_breach(sq, cq, team[1], rel, now)
+				end
+
+				if bp[2] and bp[2].m == team[2] then
+					team[2].tifCQBQueue = { go_item(cq, bp[2], team[2]) }
+
+					team[2].tifCQBDelay = rel and (now + math.max(0, rel + 1.3 - bp[2].goDur * (bp[2].moveU or 0)))
+						or math.max(now, cq.doorAt + 0.25 - bp[2].goDur * (bp[2].moveU or 0))
+				end
+			else
+				open_door(d, team[1], method, cq.inward)
+			end
+
+			log(sq, "opening door ", d.id, " (", method, bp and ", breach clips" or "", ")")
+		elseif cq.doorAt and now >= cq.doorAt then
+			cq.doorAt = nil
+			open_door(d, cq.doorBy, cq.doorMethod or "open", cq.inward)
+		elseif now - math.max(cq.opening, cq.doorDue or 0) > 2 and BLD.Closed(d) then
+			return release(sq, cq, locked(d) and "door locked" or "door won't open")
+		end
+end
+
+local function start_entry(sq, cq, team, d, ready, now)
+	if cq.firstDoor and cq.onEntry and not cq.entryPrep then
+		local ok, delay = pcall(cq.onEntry, sq, cq)
+		if not ok then
+			TIF.Error("CQB onEntry: ", tostring(delay))
+		end
+
+		cq.entryPrep = now + math.Clamp((ok and tonumber(delay)) or 0, 0, 6)
+	end
+
+	if not cq.entryPrep and not cq.flashed then
+		cq.flashed = true
+
+		if not cq.wentIn then
+			flash_in(sq, cq, team, now)
+		end
+	end
+
+	if cq.entryPrep and now < cq.entryPrep then return end
+
+	if flash_waiting(cq, now) then return end
+
+	cq.phase, cq.t0, cq.nextRelease = "entry", now, now
+
+	local bp = cq.breachPlan
+	if bp and bp.method == "nodoor" and not cq.nodoorGo then
+		cq.nodoorGo = true
+
+		for i = 1, 2 do
+			local b = bp[i]
+			if b and b.m == team[i] then
+				team[i].tifCQBQueue = { go_item(cq, b, team[i]) }
+				cq.released = i
+			end
+		end
+
+		cq.nextRelease = now + CQB.ENTRY_GAP
+	end
+
+	TIF.Say(team[1], "moving", 0.9)
+	log(sq, "entry at door ", d.id, " (", ready, "/", #team, " stacked)")
+end
+
+local function stack_phase(sq, cq, team, d, doorAim, now)
+	local ready = assign_stack(cq, team, d, doorAim, now)
+	local waited = now - cq.t0
+	cq.stackReady = ready
+
+	if cq.hold and cq.firstDoor and not cq.go then return end
+
+	local enough = ready >= #team
+	if enough then
+		cq.fullAt = cq.fullAt or now
+	else
+		cq.fullAt = nil
+	end
+
+	local settled = enough and now - cq.fullAt >= CQB.STACK_SETTLE
+	if cq.go and cq.firstDoor then
+		settled = ready > 0
+	end
+
+	local stalled = now - (cq.progressAt or cq.t0) > CQB.STACK_TIMEOUT or waited > CQB.STACK_MAX
+
+	if cq.committed or settled or (stalled and ready > 0) then
+		cq.committed = true
+
+		if not settled and not cq.stalledLogged and not cq.opening then
+			cq.stalledLogged = true
+			log_partial_stack(sq, cq, team, waited, ready)
+		end
+
+		if BLD.Closed(d) then
+			return open_closed_door(sq, cq, team, d, now)
+		end
+
+		start_entry(sq, cq, team, d, ready, now)
+	end
+end
+
+local function entry_phase(cq, team, d, now)
+	local gate = true
+	if cq.released == 1 and not d.stair and IsValid(team[1]) then
+		local through = (team[1]:GetPos() - d.center):Dot(cq.inward) > -12
+		gate = through or now - cq.t0 > 1.2
+	end
+
+	if gate and now >= cq.nextRelease and cq.released < #team then
+		cq.released = cq.released + 1
+		cq.nextRelease = now + CQB.ENTRY_GAP
+	end
+
+	for i, m in ipairs(team) do
+		if i <= cq.released then
+			local slot = cq.slots[i]
+			local s = slot and slot.side or 1
+			local idx
+
+			if d.stair then
+				idx = i
+			elseif i == 1 then
+				idx = s == 1 and 2 or 1
+			elseif i == 2 then
+				idx = s == 1 and 2 or 1
+
+				if cq.points[idx] == team[1].tifCQB.goal then
+					idx = idx == 1 and 2 or 1
+				end
+			else
+				idx = i
+			end
+
+			local p = cq.points[idx] or cq.points[1]
+
+			m.tifCQB = { goal = p, face = corner_look(d, p), speed = "tactical", label = "entry " .. i }
+		end
+	end
+
+	if cq.released >= #team then
+		cq.phase, cq.t0 = "hold", now
+	end
+end
+
+local function next_uncleared_door(cq, room)
+	local nd = room and next_door(cq, room)
+
+	if not nd and room then
+		local seenR, queue = { [room.id] = true }, { room }
+		while #queue > 0 and not nd do
+			local r = table.remove(queue, 1)
+			for _, dd in ipairs(BLD.DoorsOf(r)) do
+				local o = BLD.OtherSide(dd, r)
+				if o and not seenR[o.id] then
+					if not cq.cleared[o.id] then
+						nd = dd
+						room = r
+						break
+					end
+
+					seenR[o.id] = true
+					queue[#queue + 1] = o
+				end
+			end
+		end
+	end
+
+	return nd, room
+end
+
+local function hold_phase(sq, cq, team, d, seen, now)
+	local there = 0
+	for _, m in ipairs(team) do
+		local t = m.tifCQB
+		if t and m:GetPos():DistToSqr(t.goal) < 60 * 60 then
+			there = there + 1
+		end
+
+		if t then
+			t.speed, t.label = "tactical", "hold sector"
+
+			if m:GetPos():DistToSqr(t.goal) < 60 * 60 then
+				t.face = (cq.room and cq.room.center or (d.center + cq.inward * 300)) + Vector(0, 0, 50)
+			end
+		end
+	end
+
+	if not cq.allInAt then
+		local inside = 0
+		for _, m in ipairs(team) do
+			if d.stair or (m:GetPos() - d.center):Dot(cq.inward) > 16 then
+				inside = inside + 1
+			end
+		end
+
+		if inside >= #team or now - cq.t0 >= CQB.HOLD_ENTER_MAX then
+			cq.allInAt = now
+		end
+	end
+
+	if seen then
+		cq.quietSince = nil
+		return
+	end
+
+	if not cq.allInAt then return end
+	if there < #team and now - cq.allInAt < CQB.HOLD_WAIT then return end
+
+	cq.quietSince = cq.quietSince or now
+	if now - cq.quietSince < CQB.HOLD_MIN then return end
+
+	local room = cq.room
+	if room then
+		cq.cleared[room.id] = true
+	end
+
+	TIF.Say(team[math.random(#team)], "clear", 0.9)
+	log(sq, "room ", room and room.id or "?", " clear", d.stair and " (via stairs)" or "")
+	hook.Run("TIF_CQBRoomClear", sq, room, cq)
+	cq.firstDoor = false
+	if cq.single then return release(sq, cq, "room clear") end
+
+	if table.Count(cq.cleared) >= CQB.MAX_ROOMS then
+		return release(sq, cq, "room limit")
+	end
+
+	local nd
+	nd, room = next_uncleared_door(cq, room)
+	if not nd then return release(sq, cq, "building clear") end
+
+	setup_door(cq, nd, room)
+	log(sq, "next door ", nd.id, " (", #cq.slots, " slots)")
+end
+
 local function tick(sq, cq, now)
 	local team = {}
 	for _, m in ipairs(cq.team) do
@@ -1031,298 +1342,9 @@ local function tick(sq, cq, now)
 	local doorAim = d.center + Vector(0, 0, 50)
 	local seen = anyone_sees_enemy(team, now)
 
-	if cq.phase == "stack" then
-		local ready = 0
-		for i, m in ipairs(team) do
-			local slot = cq.slots[i]
-			if slot then
-				local bp = cq.breachPlan and cq.breachPlan[i]
-
-				local spot = (bp and bp.m == m and (bp.stand or bp.from)) or slot.pos
-				local far = m:GetPos():DistToSqr(spot) > TIF.Move.SPRINT_DIST * TIF.Move.SPRINT_DIST
-
-				m.tifCQB = { goal = spot, face = doorAim, speed = far and "sprint" or "tactical", crouch = false,
-					label = "stack " .. i, wait = (bp and bp.m == m and not cq.opening) and bp.wait or nil,
-					lowReady = i ~= 1 and m:GetPos():DistToSqr(spot) < 60 * 60 }
-
-				local tol = (bp and bp.m == m) and CQB.BREACH_READY or 45
-				local d2 = m:GetPos():DistToSqr(spot)
-
-				if d2 < tol * tol then
-					ready = ready + 1
-				end
-
-				local best = cq.stackBest and cq.stackBest[m]
-				local dist = math.sqrt(d2)
-
-				if cq.stackBest and (not best or dist < best - 16) then
-					cq.stackBest[m], cq.progressAt = dist, now
-				end
-
-				local sledge = cq.breachPlan and cq.breachPlan.method == "hammer" and bp and bp.m == m and i == 1 or false
-				if m:GetNW2Bool("tif_sledge", false) ~= sledge then
-					m:SetNW2Bool("tif_sledge", sledge)
-				end
-			else
-				m.tifCQB = { goal = TIF.Move.Snap(d.center - cq.inward * (90 + 40 * i)) or m:GetPos(), face = doorAim,
-					speed = "tactical", crouch = false, label = "stack (back) " .. i, lowReady = true }
-				ready = ready + 1
-			end
-		end
-
-		local waited = now - cq.t0
-		cq.stackReady = ready
-
-		if cq.hold and cq.firstDoor and not cq.go then return end
-
-		local enough = ready >= #team
-		if enough then
-			cq.fullAt = cq.fullAt or now
-		else
-			cq.fullAt = nil
-		end
-
-		local settled = enough and now - cq.fullAt >= CQB.STACK_SETTLE
-		if cq.go and cq.firstDoor then
-			settled = ready > 0
-		end
-
-		local stalled = now - (cq.progressAt or cq.t0) > CQB.STACK_TIMEOUT or waited > CQB.STACK_MAX
-
-		if cq.committed or settled or (stalled and ready > 0) then
-			cq.committed = true
-
-			if not settled and not cq.stalledLogged and not cq.opening then
-				cq.stalledLogged = true
-				local far = {}
-
-				for i, m in ipairs(team) do
-					local slot = cq.slots[i]
-					local bp = cq.breachPlan and cq.breachPlan[i]
-					local spot = slot and ((bp and bp.m == m and (bp.stand or bp.from)) or slot.pos)
-
-					if spot and m:GetPos():DistToSqr(spot) > 45 * 45 then
-						far[#far + 1] = string.format("%d (%.0f u off, %s)", i, m:GetPos():Distance(spot), m.tifAct and m.tifAct.name or "no clip")
-					end
-				end
-
-				log(sq, string.format("going without the full stack after %.0f s (%d/%d): ", waited, ready, #team), table.concat(far, ", "))
-			end
-
-			if BLD.Closed(d) then
-				if not cq.opening then
-					cq.opening = now
-					local bp = cq.breachPlan
-					local method = bp and bp.method or (cq.firstDoor and cq.method or "open")
-					cq.doorMethod = method
-
-					if bp and bp[1] and bp[1].m == team[1] then
-						local b1 = bp[1]
-						team[1].tifCQBQueue = { go_item(cq, b1, team[1]) }
-
-						cq.wentIn = true
-						cq.doorAt = now + b1.goDur * b1.doorU
-						cq.doorDue, cq.doorBy = cq.doorAt, team[1]
-						local rel = method == "grenade" and b1.goDur * (b1.relU or 0.3) or nil
-
-						if rel then
-							grenade_breach(sq, cq, team[1], rel, now)
-						end
-
-						if bp[2] and bp[2].m == team[2] then
-							team[2].tifCQBQueue = { go_item(cq, bp[2], team[2]) }
-
-							team[2].tifCQBDelay = rel and (now + math.max(0, rel + 1.3 - bp[2].goDur * (bp[2].moveU or 0)))
-								or math.max(now, cq.doorAt + 0.25 - bp[2].goDur * (bp[2].moveU or 0))
-						end
-					else
-						open_door(d, team[1], method, cq.inward)
-					end
-
-					log(sq, "opening door ", d.id, " (", method, bp and ", breach clips" or "", ")")
-				elseif cq.doorAt and now >= cq.doorAt then
-					cq.doorAt = nil
-					open_door(d, cq.doorBy, cq.doorMethod or "open", cq.inward)
-				elseif now - math.max(cq.opening, cq.doorDue or 0) > 2 and BLD.Closed(d) then
-					return release(sq, cq, locked(d) and "door locked" or "door won't open")
-				end
-
-				return
-			end
-
-			if cq.firstDoor and cq.onEntry and not cq.entryPrep then
-				local ok, delay = pcall(cq.onEntry, sq, cq)
-				if not ok then
-					TIF.Error("CQB onEntry: ", tostring(delay))
-				end
-
-				cq.entryPrep = now + math.Clamp((ok and tonumber(delay)) or 0, 0, 6)
-			end
-
-			if not cq.entryPrep and not cq.flashed then
-				cq.flashed = true
-
-				if not cq.wentIn then
-					flash_in(sq, cq, team, now)
-				end
-			end
-
-			if cq.entryPrep and now < cq.entryPrep then return end
-
-			if flash_waiting(cq, now) then return end
-
-			cq.phase, cq.t0, cq.nextRelease = "entry", now, now
-
-			local bp = cq.breachPlan
-			if bp and bp.method == "nodoor" and not cq.nodoorGo then
-				cq.nodoorGo = true
-
-				for i = 1, 2 do
-					local b = bp[i]
-					if b and b.m == team[i] then
-						team[i].tifCQBQueue = { go_item(cq, b, team[i]) }
-						cq.released = i
-					end
-				end
-
-				cq.nextRelease = now + CQB.ENTRY_GAP
-			end
-
-			TIF.Say(team[1], "moving", 0.9)
-			log(sq, "entry at door ", d.id, " (", ready, "/", #team, " stacked)")
-		end
-
-		return
-	end
-
-	if cq.phase == "entry" then
-		local gate = true
-		if cq.released == 1 and not d.stair and IsValid(team[1]) then
-			local through = (team[1]:GetPos() - d.center):Dot(cq.inward) > -12
-			gate = through or now - cq.t0 > 1.2
-		end
-
-		if gate and now >= cq.nextRelease and cq.released < #team then
-			cq.released = cq.released + 1
-			cq.nextRelease = now + CQB.ENTRY_GAP
-		end
-
-		for i, m in ipairs(team) do
-			if i <= cq.released then
-				local slot = cq.slots[i]
-				local s = slot and slot.side or 1
-				local idx
-
-				if d.stair then
-					idx = i
-				elseif i == 1 then
-					idx = s == 1 and 2 or 1
-				elseif i == 2 then
-					idx = s == 1 and 2 or 1
-
-					if cq.points[idx] == team[1].tifCQB.goal then
-						idx = idx == 1 and 2 or 1
-					end
-				else
-					idx = i
-				end
-
-				local p = cq.points[idx] or cq.points[1]
-
-				m.tifCQB = { goal = p, face = corner_look(d, p), speed = "tactical", label = "entry " .. i }
-			end
-		end
-
-		if cq.released >= #team then
-			cq.phase, cq.t0 = "hold", now
-		end
-
-		return
-	end
-
-	if cq.phase == "hold" then
-		local there = 0
-		for _, m in ipairs(team) do
-			local t = m.tifCQB
-			if t and m:GetPos():DistToSqr(t.goal) < 60 * 60 then
-				there = there + 1
-			end
-
-			if t then
-				t.speed, t.label = "tactical", "hold sector"
-
-				if m:GetPos():DistToSqr(t.goal) < 60 * 60 then
-					t.face = (cq.room and cq.room.center or (d.center + cq.inward * 300)) + Vector(0, 0, 50)
-				end
-			end
-		end
-
-		if not cq.allInAt then
-			local inside = 0
-			for _, m in ipairs(team) do
-				if d.stair or (m:GetPos() - d.center):Dot(cq.inward) > 16 then
-					inside = inside + 1
-				end
-			end
-
-			if inside >= #team or now - cq.t0 >= CQB.HOLD_ENTER_MAX then
-				cq.allInAt = now
-			end
-		end
-
-		if seen then
-			cq.quietSince = nil
-			return
-		end
-
-		if not cq.allInAt then return end
-		if there < #team and now - cq.allInAt < CQB.HOLD_WAIT then return end
-
-		cq.quietSince = cq.quietSince or now
-		if now - cq.quietSince < CQB.HOLD_MIN then return end
-
-		local room = cq.room
-		if room then
-			cq.cleared[room.id] = true
-		end
-
-		TIF.Say(team[math.random(#team)], "clear", 0.9)
-		log(sq, "room ", room and room.id or "?", " clear", d.stair and " (via stairs)" or "")
-		hook.Run("TIF_CQBRoomClear", sq, room, cq)
-		cq.firstDoor = false
-		if cq.single then return release(sq, cq, "room clear") end
-
-		if table.Count(cq.cleared) >= CQB.MAX_ROOMS then
-			return release(sq, cq, "room limit")
-		end
-
-		local nd = room and next_door(cq, room)
-
-		if not nd and room then
-			local seenR, queue = { [room.id] = true }, { room }
-			while #queue > 0 and not nd do
-				local r = table.remove(queue, 1)
-				for _, dd in ipairs(BLD.DoorsOf(r)) do
-					local o = BLD.OtherSide(dd, r)
-					if o and not seenR[o.id] then
-						if not cq.cleared[o.id] then
-							nd = dd
-							room = r
-							break
-						end
-
-						seenR[o.id] = true
-						queue[#queue + 1] = o
-					end
-				end
-			end
-		end
-
-		if not nd then return release(sq, cq, "building clear") end
-
-		setup_door(cq, nd, room)
-		log(sq, "next door ", nd.id, " (", #cq.slots, " slots)")
-	end
+	if cq.phase == "stack" then return stack_phase(sq, cq, team, d, doorAim, now) end
+	if cq.phase == "entry" then return entry_phase(cq, team, d, now) end
+	if cq.phase == "hold" then return hold_phase(sq, cq, team, d, seen, now) end
 end
 
 timer.Create("tif_cqb_tick", 0.25, 0, function()

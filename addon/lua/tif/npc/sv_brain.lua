@@ -1034,13 +1034,7 @@ function B.NoCalmStand(npc, now)
 	return true
 end
 
-function B.Think(npc, dt)
-	local now = CurTime()
-	if not npc.tifPost then
-		npc.tifPost = npc:GetPos()
-		npc.tifPostYaw = npc:GetAngles().y
-	end
-
+local function perceive(npc, dt, now)
 	Prof.Begin("perception")
 	Per.Update(npc, dt, now)
 
@@ -1057,47 +1051,33 @@ function B.Think(npc, dt)
 	end
 
 	Prof.End()
+end
 
-	Prof.Begin("brain")
-	TIF.Supp.Decay(npc, dt)
-
-	if TIF.Indoor then
-		TIF.Indoor.Update(npc, now)
-	end
-	local c = Per.Primary(npc, now)
-	npc.tifPrimary = c and c.ent or nil
-	npc.tifPrimaryC = c
-
-	if (npc.tifAware or AW.UNAWARE) > AW.UNAWARE or (npc.tifMove and npc.tifMove.goal ~= nil) then
-		Move.UpdateThreatAreas(npc)
-	end
-
-	update_awareness(npc, c, now)
-
-	local st = npc.tifAware
-	local fighting = (st == AW.ENGAGED or st == AW.ALERTED) and c ~= nil
-
+local function leave_fight(npc)
 	local exiting = false
-	if not fighting then
-		if TIF.GOAP then
-			TIF.GOAP.Clear(npc)
-		end
 
-		if TIF.CoverBehave.In(npc) then
-			exiting = TIF.CoverBehave.Exit(npc, "fight over")
-		end
-
-		if TIF.ProneB.Is(npc) then
-			TIF.ProneB.GetUp(npc)
-		end
+	if TIF.GOAP then
+		TIF.GOAP.Clear(npc)
 	end
 
-	if npc.tifVeh and not IsValid(npc.tifVeh) then
-		npc.tifVeh, npc.tifBoard, npc.tifLeaving = nil, nil, nil
-		npc:SetParent(nil)
-		npc:SetCollisionGroup(COLLISION_GROUP_NPC)
+	if TIF.CoverBehave.In(npc) then
+		exiting = TIF.CoverBehave.Exit(npc, "fight over")
 	end
 
+	if TIF.ProneB.Is(npc) then
+		TIF.ProneB.GetUp(npc)
+	end
+
+	return exiting
+end
+
+local function drop_dead_vehicle(npc)
+	npc.tifVeh, npc.tifBoard, npc.tifLeaving = nil, nil, nil
+	npc:SetParent(nil)
+	npc:SetCollisionGroup(COLLISION_GROUP_NPC)
+end
+
+local function run_behaviour(npc, c, st, fighting, exiting, now)
 	local V = TIF.Vehicle
 
 	if (npc.tifRVB or npc.tifRVBGo) and TIF.RVB and TIF.RVB.Think(npc, c, now) then
@@ -1191,7 +1171,9 @@ function B.Think(npc, dt)
 	else
 		duty(npc, now)
 	end
+end
 
+local function sync_flags(npc, c, st, fighting, now)
 	if fighting and TIF.GOAP and TIF.GOAP.NoteBusy and TIF.GOAP.Enabled() then
 		TIF.GOAP.NoteBusy(npc, now)
 	end
@@ -1209,31 +1191,33 @@ function B.Think(npc, dt)
 		npc.tifCqbNet = inCqb
 		npc:SetNW2Bool("tif_cqb", inCqb)
 	end
+end
 
-	if now >= (npc.tifWadeNext or 0) then
-		npc.tifWadeNext = now + 0.4
-		local p = npc:GetPos()
-		local w = 0
+local function update_wading(npc, now)
+	npc.tifWadeNext = now + 0.4
+	local p = npc:GetPos()
+	local w = 0
 
-		if bit.band(util.PointContents(p + WADE_KNEE), CONTENTS_WATER) ~= 0 then
-			w = bit.band(util.PointContents(p + WADE_WAIST), CONTENTS_WATER) ~= 0 and 2 or 1
-		end
-
-		if w ~= (npc.tifWade or 0) then
-			npc.tifWade = w
-			npc:SetNW2Int("tif_wade", w)
-		end
+	if bit.band(util.PointContents(p + WADE_KNEE), CONTENTS_WATER) ~= 0 then
+		w = bit.band(util.PointContents(p + WADE_WAIST), CONTENTS_WATER) ~= 0 and 2 or 1
 	end
 
-	if not npc.tifVeh and not npc.tifBoard and not npc.tifLeaving and not npc.tifDowned and not npc.tifSurrendered then
-		if fighting and c then
-			local indoorsLongGun = npc.tifCQB ~= nil and npc.tifArch.secondaryBelow ~= nil
-			Weapon.Choose(npc, npc:GetPos():Distance(c.pos), now, indoorsLongGun and SEC_OPT or nil)
-		elseif not fighting then
-			Weapon.Choose(npc, nil, now)
-		end
+	if w ~= (npc.tifWade or 0) then
+		npc.tifWade = w
+		npc:SetNW2Int("tif_wade", w)
 	end
+end
 
+local function choose_weapon(npc, c, fighting, now)
+	if fighting and c then
+		local indoorsLongGun = npc.tifCQB ~= nil and npc.tifArch.secondaryBelow ~= nil
+		Weapon.Choose(npc, npc:GetPos():Distance(c.pos), now, indoorsLongGun and SEC_OPT or nil)
+	elseif not fighting then
+		Weapon.Choose(npc, nil, now)
+	end
+end
+
+local function move_posture(npc, exiting, now)
 	local mv = npc.tifMove
 	local coverFire = npc.tifCoverFire and now < npc.tifCoverFire.untilT
 
@@ -1260,7 +1244,9 @@ function B.Think(npc, dt)
 	B.NoCalmStand(npc, now)
 
 	low_ready(npc, now, coverFire)
+end
 
+local function apply_stance(npc, now)
 	if npc:GetTIFMode() ~= npc.tifMode then
 		npc:SetTIFMode(npc.tifMode)
 	end
@@ -1288,6 +1274,57 @@ function B.Think(npc, dt)
 			npc:TIFApplyStance()
 		end
 	end
+end
 
+function B.Think(npc, dt)
+	local now = CurTime()
+	if not npc.tifPost then
+		npc.tifPost = npc:GetPos()
+		npc.tifPostYaw = npc:GetAngles().y
+	end
+
+	perceive(npc, dt, now)
+
+	Prof.Begin("brain")
+	TIF.Supp.Decay(npc, dt)
+
+	if TIF.Indoor then
+		TIF.Indoor.Update(npc, now)
+	end
+	local c = Per.Primary(npc, now)
+	npc.tifPrimary = c and c.ent or nil
+	npc.tifPrimaryC = c
+
+	if (npc.tifAware or AW.UNAWARE) > AW.UNAWARE or (npc.tifMove and npc.tifMove.goal ~= nil) then
+		Move.UpdateThreatAreas(npc)
+	end
+
+	update_awareness(npc, c, now)
+
+	local st = npc.tifAware
+	local fighting = (st == AW.ENGAGED or st == AW.ALERTED) and c ~= nil
+	local exiting = false
+
+	if not fighting then
+		exiting = leave_fight(npc)
+	end
+
+	if npc.tifVeh and not IsValid(npc.tifVeh) then
+		drop_dead_vehicle(npc)
+	end
+
+	run_behaviour(npc, c, st, fighting, exiting, now)
+	sync_flags(npc, c, st, fighting, now)
+
+	if now >= (npc.tifWadeNext or 0) then
+		update_wading(npc, now)
+	end
+
+	if not npc.tifVeh and not npc.tifBoard and not npc.tifLeaving and not npc.tifDowned and not npc.tifSurrendered then
+		choose_weapon(npc, c, fighting, now)
+	end
+
+	move_posture(npc, exiting, now)
+	apply_stance(npc, now)
 	Prof.End()
 end

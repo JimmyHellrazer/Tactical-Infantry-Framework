@@ -81,26 +81,46 @@ end
 
 local legCache = {}
 
-function A.Legs(hostId)
-	local cached = legCache[hostId or "default"]
-	if cached ~= nil then return cached or nil end
+local function variants(clips, first, prefix)
+		local list = { first }
+		for n = 2, 9 do
+			if clips[prefix .. n] then
+				list[#list + 1] = clips[prefix .. n]
+			end
+		end
 
-	local clips = Rig.Clips(hostId)
-	if not clips then return nil end
+		return #list > 1 and list or nil
+end
 
-	local L = {
-		relaxed = { idle = clips.idle, walk = clips.walk, run = clips.run, sprint = clips.sprint },
-		aim = { idle = clips.mstg_idle, walk = dir_set(clips, "mstg_walk_"), run = dir_set(clips, "mstg_run_") },
-		crouch = { idle = clips.crouch_mstg_idle, walk = dir_set(clips, "crouch_mstg_walk_"), run = dir_set(clips, "crouch_mstg_run_") },
-	}
-	local ok = L.relaxed.idle and L.relaxed.walk and L.aim.idle and L.aim.walk and L.crouch.idle and L.crouch.walk
+local function shallow(t)
+		local o = {}
+		for k, v in pairs(t) do
+			o[k] = v
+		end
 
-	if not ok then
-		TIF.Error("Locomotion clips missing for host ", tostring(hostId))
-		legCache[hostId or "default"] = false
-		return nil
-	end
+		return o
+end
 
+local function with_idles(L, kind, aimIdle, crouchIdle, alertIdle)
+		if not aimIdle then return end
+
+		local aim, crouch = shallow(L.aim), shallow(L.crouch)
+		aim.idle = aimIdle
+
+		if crouchIdle then
+			crouch.idle = crouchIdle
+		end
+
+		local alert = L.alert
+		if alert and alertIdle then
+			alert = shallow(L.alert)
+			alert.idle, alert.variants = alertIdle, nil
+		end
+
+		L[kind] = { aim = aim, crouch = crouch, relaxed = L.relaxed, alert = alert }
+end
+
+local function add_prone(L, clips)
 	if clips.mwp_down and clips.mwp_up and clips.mwp_idle then
 		L.prone = { down = clips.mwp_down, up = clips.mwp_up, idle = clips.mwp_idle, crawl = dir_set(clips, "mwp_crawl_"),
 			aim = clips.mwp_aim }
@@ -120,6 +140,16 @@ function A.Legs(hostId)
 		end
 	end
 
+	if L.prone then
+		L.prone.reload, L.prone.reloadPistol = clips.mwp_reload, clips.mwp_reload_pistol
+
+		if clips.mwb_prone_in and clips.mwb_prone_aim and clips.mwb_prone_out then
+			L.prone.bipod = { into = clips.mwb_prone_in, aim = clips.mwb_prone_aim, out = clips.mwb_prone_out }
+		end
+	end
+end
+
+local function add_pistol(L, clips)
 	if clips.pstl_idle then
 		local walk, run = dir_set(clips, "pstl_walk_"), dir_set(clips, "pstl_run_")
 		if walk then
@@ -150,7 +180,9 @@ function A.Legs(hostId)
 			R.sprintSpeed = R.sprint and R.sprint.speed or 250
 		end
 	end
+end
 
+local function add_stance_sets(L, clips)
 	if clips.cqb_idle then
 		local walk, fast = dir_set(clips, "cqb_walk_"), dir_set(clips, "cqb_fast_")
 		if walk then
@@ -177,34 +209,27 @@ function A.Legs(hostId)
 	if clips.mwa_idle and clips.mwa_walk then
 		L.alert = { idle = clips.mwa_idle, walk = clips.mwa_walk, walkSpeed = clips.mwa_walk.speed or 50 }
 	end
+end
 
-	local function variants(first, prefix)
-		local list = { first }
-		for n = 2, 9 do
-			if clips[prefix .. n] then
-				list[#list + 1] = clips[prefix .. n]
-			end
-		end
-
-		return #list > 1 and list or nil
-	end
-
-	L.relaxed.variants = variants(L.relaxed.idle, "mwv_idle_")
+local function add_idle_variants(L, clips)
+	L.relaxed.variants = variants(clips, L.relaxed.idle, "mwv_idle_")
 
 	if L.alert then
-		L.alert.variants = variants(L.alert.idle, "mwv_alert_")
+		L.alert.variants = variants(clips, L.alert.idle, "mwv_alert_")
 	end
 
-	L.relaxed.walkVariants = variants(L.relaxed.walk, "mwv_walk_")
+	L.relaxed.walkVariants = variants(clips, L.relaxed.walk, "mwv_walk_")
 
 	if L.alert then
-		L.alert.walkVariants = variants(L.alert.walk, "mwv_awalk_")
+		L.alert.walkVariants = variants(clips, L.alert.walk, "mwv_awalk_")
 	end
 
 	L.relaxed.walkSpeed = L.relaxed.walk.speed or 68
 	L.relaxed.runSpeed = L.relaxed.run and L.relaxed.run.speed or 186
 	L.relaxed.sprintSpeed = L.relaxed.sprint and L.relaxed.sprint.speed or 278
+end
 
+local function add_extras(L, clips)
 	L.grade = { stairs = {}, slope = {} }
 
 	for name, c in pairs(clips) do
@@ -240,7 +265,9 @@ function A.Legs(hostId)
 	if clips.mwrg_f then
 		L.rungun = { f = clips.mwrg_f, l = clips.mwrg_l, r = clips.mwrg_r, bl = clips.mwrg_bl, br = clips.mwrg_br }
 	end
+end
 
+local function add_flashlight(L, clips)
 	if clips.mwf_calm_idle and clips.mwf_calm_walk then
 		local R = L.relaxed
 		L.relaxedFlash = { idle = clips.mwf_calm_idle, walk = clips.mwf_calm_walk, run = R.run, sprint = R.sprint,
@@ -253,42 +280,11 @@ function A.Legs(hostId)
 			variants = variants(clips.mwf_alert_idle, "mwf_alert_idle_"), walkVariants = variants(clips.mwf_alert_walk, "mwf_alert_walk_"),
 			walkSpeed = clips.mwf_alert_walk.speed or L.alert.walkSpeed }
 	end
+end
 
-	L.aim.walkSpeed = L.aim.walk.speed
-	L.aim.runSpeed = L.aim.run and L.aim.run.speed or L.aim.walk.speed * 2
-	L.crouch.walkSpeed = L.crouch.walk.speed
-	L.crouch.runSpeed = L.crouch.run and L.crouch.run.speed or L.crouch.walk.speed * 1.8
-
-	local function shallow(t)
-		local o = {}
-		for k, v in pairs(t) do
-			o[k] = v
-		end
-
-		return o
-	end
-
-	local function with_idles(kind, aimIdle, crouchIdle, alertIdle)
-		if not aimIdle then return end
-
-		local aim, crouch = shallow(L.aim), shallow(L.crouch)
-		aim.idle = aimIdle
-
-		if crouchIdle then
-			crouch.idle = crouchIdle
-		end
-
-		local alert = L.alert
-		if alert and alertIdle then
-			alert = shallow(L.alert)
-			alert.idle, alert.variants = alertIdle, nil
-		end
-
-		L[kind] = { aim = aim, crouch = crouch, relaxed = L.relaxed, alert = alert }
-	end
-
-	with_idles("lmg", clips.lmg_idle, nil, clips.lmg_alert_idle)
-	with_idles("rpg", clips.rpg_idle, clips.rpg_crouch_idle, nil)
+local function add_weapon_sets(L, clips)
+	with_idles(L, "lmg", clips.lmg_idle, nil, clips.lmg_alert_idle)
+	with_idles(L, "rpg", clips.rpg_idle, clips.rpg_crouch_idle, nil)
 
 	if L.rpg and clips.rpg_calm_idle then
 		local R = L.rpg
@@ -329,15 +325,9 @@ function A.Legs(hostId)
 		relaxed.sprintSpeed = clips.smg_sprint.speed or relaxed.sprintSpeed
 		L.smg = { aim = L.aim, crouch = L.crouch, relaxed = relaxed, alert = L.alert }
 	end
+end
 
-	if L.prone then
-		L.prone.reload, L.prone.reloadPistol = clips.mwp_reload, clips.mwp_reload_pistol
-
-		if clips.mwb_prone_in and clips.mwb_prone_aim and clips.mwb_prone_out then
-			L.prone.bipod = { into = clips.mwb_prone_in, aim = clips.mwb_prone_aim, out = clips.mwb_prone_out }
-		end
-	end
-
+local function add_grenade_sets(L, clips)
 	if clips.mwgr_aim then
 		local g = {}
 		for k, v in pairs(L.aim) do
@@ -364,6 +354,43 @@ function A.Legs(hostId)
 	end
 
 	L.gsprint = #gs > 0 and gs or nil
+end
+
+function A.Legs(hostId)
+	local cached = legCache[hostId or "default"]
+	if cached ~= nil then return cached or nil end
+
+	local clips = Rig.Clips(hostId)
+	if not clips then return nil end
+
+	local L = {
+		relaxed = { idle = clips.idle, walk = clips.walk, run = clips.run, sprint = clips.sprint },
+		aim = { idle = clips.mstg_idle, walk = dir_set(clips, "mstg_walk_"), run = dir_set(clips, "mstg_run_") },
+		crouch = { idle = clips.crouch_mstg_idle, walk = dir_set(clips, "crouch_mstg_walk_"), run = dir_set(clips, "crouch_mstg_run_") },
+	}
+	local ok = L.relaxed.idle and L.relaxed.walk and L.aim.idle and L.aim.walk and L.crouch.idle and L.crouch.walk
+
+	if not ok then
+		TIF.Error("Locomotion clips missing for host ", tostring(hostId))
+		legCache[hostId or "default"] = false
+		return nil
+	end
+
+
+	add_prone(L, clips)
+	add_pistol(L, clips)
+	add_stance_sets(L, clips)
+	add_idle_variants(L, clips)
+	add_extras(L, clips)
+	add_flashlight(L, clips)
+
+	L.aim.walkSpeed = L.aim.walk.speed
+	L.aim.runSpeed = L.aim.run and L.aim.run.speed or L.aim.walk.speed * 2
+	L.crouch.walkSpeed = L.crouch.walk.speed
+	L.crouch.runSpeed = L.crouch.run and L.crouch.run.speed or L.crouch.walk.speed * 1.8
+
+	add_weapon_sets(L, clips)
+	add_grenade_sets(L, clips)
 
 	legCache[hostId or "default"] = L
 	return L

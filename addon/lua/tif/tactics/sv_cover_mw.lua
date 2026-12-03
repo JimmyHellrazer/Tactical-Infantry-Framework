@@ -947,6 +947,599 @@ function MW.Exit(npc, reason)
 	return true
 end
 
+local function phase_switch(npc, cov, c, now, f, arch, supp, lost, phase)
+	f.want = false
+
+	if now >= cov.phaseEnd then
+		start_hide(npc, cov, now)
+	end
+
+	return true
+end
+
+local function phase_exit(npc, cov, c, now, f, arch, supp, lost, phase)
+	if now >= cov.phaseEnd then
+		MW.FinishExit(npc, cov)
+		return false
+	end
+end
+
+local function start_shuffle(npc, cov, now)
+	local sh = cov.shuffle
+	cov.shuffling = true
+	Move.Stop(npc)
+	aim_off(npc)
+	local d = Act.Play(npc, sh.inN, { root = true })
+
+	if not d then
+		cov.shuffle, cov.shuffling = nil, nil
+	else
+		sh.left = sh.cycles
+		cov.phaseEnd = now + d
+		set_phase(npc, cov, "shuffle", now)
+	end
+end
+
+local function try_cross_in(npc, cov, now, f, d2)
+	local xn = d2 < MW.XIN_DIST * MW.XIN_DIST and npc.loco:GetVelocity():Length2D() < 40 and MW.PickXin(npc, cov)
+
+	if xn then
+		Move.Stop(npc)
+		npc.tifFace, f.want = nil, false
+		local d = Act.Play(npc, xn, { root = true, noTrace = true, to = { pos = cov.origin, yaw = cov.hy } })
+
+		if d then
+			cov.phaseEnd = now + d
+			set_phase(npc, cov, "enter", now)
+			return true
+		end
+	end
+end
+
+local function pick_cover_arrival(npc, cov, c, m, d2)
+	local pathDone = m.goal == nil and m.result == "arrived" and d2 < 64 * 64
+	local arrive
+
+	if d2 < ARRIVE_LOOK * ARRIVE_LOOK or pathDone then
+		local speed = npc.loco:GetVelocity():Length2D()
+
+		if cov.wantLean == nil then
+			local canLean = (LEFT[cov.t] and cov.edgeL) or (CORNER[cov.t] and not LEFT[cov.t] and cov.edgeR)
+			cov.wantLean = (canLean and cov.canShoot and c and c.visible and math.random() < MW.LEAN_ARRIVE) and true or false
+		end
+
+		local best, qd
+		if cov.wantLean then
+			best, qd = pick_arrival(npc, cov, speed, true)
+
+			if best and (qd <= best.dist + 12 or pathDone or qd < 40) then
+				arrive, cov.enterLean = best, true
+			end
+		end
+
+		if not arrive then
+			best, qd = pick_arrival(npc, cov, speed)
+
+			if best and (qd <= best.dist + 12 or pathDone or qd < 40) then
+				arrive, cov.enterLean = best, nil
+			end
+
+			if not best and (pathDone or qd < 40) then
+				arrive = false
+			end
+		end
+	end
+	return arrive
+end
+
+local function arrive_at_cover(npc, cov, now, f, arrive)
+	Move.Stop(npc)
+	npc.tifFace = nil
+	f.want = false
+
+	local tp, ty = cov.origin, cov.hy
+	if arrive and cov.enterLean then
+		tp, ty = lean_spot(npc, cov)
+	end
+
+	local d = arrive and Act.Play(npc, arrive.name, { root = true, noTrace = true, to = { pos = tp, yaw = ty } })
+	cov.slide = nil
+
+	if not d then
+		local dist = npc:GetPos():Distance(cov.origin)
+		if dist > 4 then
+			d = math.Clamp(dist / 110, 0.12, 0.6)
+			cov.slide = { p0 = npc:GetPos(), y0 = npc:GetAngles().y, t0 = now, dur = d }
+		end
+	end
+
+	cov.phaseEnd = now + (d or 0)
+	set_phase(npc, cov, "enter", now)
+end
+
+local function keep_moving_to_cover(npc, cov, now, m)
+	local accepted = Move.SetGoal(npc, cov.origin, Move.CombatGait(npc, cov.origin), "cover")
+	local failed = m.goal == nil and (m.result == "fail" or m.result == "stuck" or m.result == "timeout")
+
+	if not accepted or failed then
+		npc.tifBadCover = npc.tifBadCover or {}
+		table.insert(npc.tifBadCover, { pos = cov.origin, time = now })
+
+		if #npc.tifBadCover > 8 then
+			table.remove(npc.tifBadCover, 1)
+		end
+
+		CB.Leave(npc, accepted and ("path " .. tostring(m.result)) or "goal off navmesh or failed recently")
+		return false
+	end
+end
+
+local function phase_move(npc, cov, c, now, f, arch, supp, lost, phase)
+	if cov.shuffle and not cov.shuffling then
+		start_shuffle(npc, cov, now)
+		return nil
+	end
+
+	npc.tifStance = A.STANCE_STAND
+	npc.tifHitboxPose = nil
+	local m = npc.tifMove
+
+	if c and c.visible then
+		npc.tifFace = c.ent:WorldSpaceCenter()
+
+		if arch.aggression > 0.5 then
+			f.want, f.aimPos = true, c.ent:WorldSpaceCenter()
+		end
+	else
+		npc.tifFace = nil
+	end
+
+	local d2 = npc:GetPos():DistToSqr(cov.origin)
+
+	if cov.xinTried == nil then
+		cov.xinTried = true
+		if try_cross_in(npc, cov, now, f, d2) then return true end
+	end
+
+	local arrive = pick_cover_arrival(npc, cov, c, m, d2)
+	if arrive ~= nil then
+		arrive_at_cover(npc, cov, now, f, arrive)
+		return nil
+	end
+
+	return keep_moving_to_cover(npc, cov, now, m)
+end
+
+local function phase_shuffle(npc, cov, c, now, f, arch, supp, lost, phase)
+	npc.tifStance, npc.tifHitboxPose = A.STANCE_CROUCH, "crouch"
+	npc.tifFace = nil
+
+	if now >= cov.phaseEnd then
+		local sh = cov.shuffle
+		if sh.left > 0 then
+			sh.left = sh.left - 1
+			cov.phaseEnd = now + (Act.Play(npc, sh.loopN, { root = true, once = true }) or 0)
+		else
+			local d = Act.Play(npc, sh.outN, { root = true, noTrace = true, to = { pos = cov.origin, yaw = cov.hy } })
+			cov.shuffle = nil
+			cov.phaseEnd = now + (d or 0)
+			set_phase(npc, cov, "enter", now)
+		end
+	end
+end
+
+local function phase_enter(npc, cov, c, now, f, arch, supp, lost, phase)
+	stance(npc, cov)
+	local sl = cov.slide
+
+	if sl then
+		local k = rtxlib and rtxlib.math.Smoothstep01((now - sl.t0) / sl.dur) or math.Clamp((now - sl.t0) / sl.dur, 0, 1)
+		if not rtxlib then
+			k = k * k * (3 - 2 * k)
+		end
+		npc:SetPos(LerpVector(k, sl.p0, cov.origin))
+		npc:SetAngles(Angle(0, sl.y0 + math.AngleDifference(cov.hy, sl.y0) * k, 0))
+
+		if k >= 1 then
+			cov.slide = nil
+		end
+	end
+
+	if now >= cov.phaseEnd then
+		if cov.enterLean then
+			cov.enterLean = nil
+			local b = arch.coverBurst
+			cov.aimUntil = now + math.Rand(b[1], b[2]) * (1 - 0.5 * supp)
+			npc:SetAngles(Angle(0, threat_yaw(cov), 0))
+			local n = clip(npc, cov, "aim")
+
+			if n then
+				Act.Loop(npc, n)
+			end
+
+			set_phase(npc, cov, "aim", now)
+		else
+			snap_home(npc, cov)
+			start_hide(npc, cov, now)
+		end
+	end
+end
+
+local function cover_still_good(npc, cov, c, now)
+	local threat = c and c.pos
+
+	if threat and now > (cov.nextCheck or 0) then
+		cov.nextCheck = now + STILL_GOOD_EVERY
+		local ok, why = Cover.StillGood(cov.pt, threat)
+
+		if not ok then
+			local crouched = npc:GetTIFStance() == A.STANCE_CROUCH
+			CB.Leave(npc, why)
+
+			if crouched then
+				npc.tifStance = A.STANCE_CROUCH
+				npc.tifKeepCrouchUntil = now + MW.KEEP_CROUCH
+			end
+
+			npc.tifNextCoverSearch = 0
+			return false
+		end
+	end
+end
+
+local function try_cover_reload(npc, cov, now, phase)
+	local w = npc.tifWep
+	if w and w.ammo < w.clip * 0.35 and not Weapon.Reloading(npc) then
+		if phase == "look" then
+			snap_home(npc, cov)
+		end
+
+		local kind = TIF.Rig.WeaponKind(w.class)
+		local r = (kind ~= "rifle" and clip(npc, cov, "reload_" .. kind)) and ("reload_" .. kind) or "reload"
+
+		if one_shot(npc, cov, r, "reload", now) then
+			Weapon.StartReload(npc)
+			return true
+		end
+	end
+end
+
+local function try_corner_switch(npc, cov, c, now)
+	local threat = c and c.pos
+
+	if threat and CORNER[cov.t] and now - cov.t0 > 1.5 then
+		local want = CB.PickSide(cov.pt, threat)
+		local other = want == "l" and cov.edgeL or (want == "r" and cov.edgeR)
+
+		if want ~= cov.side and other and clip(npc, cov, "switch") then
+			local old = { t = cov.t, side = cov.side }
+			cov.side = want
+			cov.t = cover_type(cov)
+			place(cov)
+			local name = role(old, "switch")
+			local d = Act.Play(npc, name, { to = { pos = cov.origin, yaw = cov.hy } })
+			cov.phaseEnd = now + (d or 0)
+			set_phase(npc, cov, "switch", now)
+			return true
+		end
+	end
+end
+
+local function try_cover_grenade(npc, cov, c, now, lost, phase)
+	if c and (not c.visible or (npc.tifGrenadeAsk or 0) > now) and TIF.GrenadeMW and clip(npc, cov, "grenade")
+		and TIF.GrenadeMW.Want(npc, c, now, lost, TIF.GrenadeMW.Srcs(npc, c.pos, CROUCHED[cov.t] and 50 or 60,
+			CORNER[cov.t] and (LEFT[cov.t] and 1 or -1) or nil)) then
+		if phase == "look" then
+			snap_home(npc, cov)
+		end
+
+		local cl = clip_on_body(npc, role(cov, "grenade"))
+		if one_shot(npc, cov, "grenade", "grenade", now) then
+			cov.grenadeAt, cov.thrown = c.pos, false
+			cov.releaseT = now + (cov.phaseEnd - now) * TIF.GrenadeMW.ReleaseU(cl)
+			return true
+		end
+	end
+end
+
+local function try_pop_out(npc, cov, c, now, f, arch, supp, lost, phase)
+	if c and now >= (cov.nextAim or 0) and lost < arch.loseContact + 4 then
+		local canLean = OVER[cov.t] or (LEFT[cov.t] and cov.edgeL) or (CORNER[cov.t] and not LEFT[cov.t] and cov.edgeR)
+		local canPop = canLean and (cov.canShoot or OVER[cov.t])
+
+		if phase == "look" then
+			snap_home(npc, cov)
+		end
+
+		local side = c.visible and supp < 0.5 and not cov.pstl and SIDE_T[cov.t] and now >= (cov.nextSide or 0)
+			and math.random() < MW.SIDE_CHANCE
+
+		if side then
+			cov.nextSide = now + MW.SIDE_EVERY
+		end
+
+		if side and MW.SideOut(npc, cov, c, now) then
+			return true
+		elseif (supp > (npc.tifPro and MW.PRO_BLIND_SUPP or 0.55) or (npc.tifGuerrilla and supp > MW.GUERRILLA_BLIND_SUPP)) and arch.aggression >= 0.3 and not cov.pstl then
+			if one_shot(npc, cov, MW.BlindRole(npc, cov), "blind", now) then
+				return true
+			end
+		elseif canPop and supp < 0.7 then
+			if npc.tifGuerrilla and not cov.pstl and math.random() < MW.GUERRILLA_BLIND_POP
+				and one_shot(npc, cov, MW.BlindRole(npc, cov), "blind", now) then
+				return true
+			end
+
+			if one_shot(npc, cov, "lean_in", "aim_in", now, { root = true }) then
+				return true
+			end
+		end
+
+		cov.nextAim = now + 1.5
+	end
+end
+
+local function look_or_twitch(npc, cov, c, now, f, arch, supp, lost, phase)
+	local wantLook = c and not c.visible and lost < arch.loseContact + 4
+	if wantLook then
+		if now > (cov.lookUntil or 0) and now > (cov.nextLook or 0) then
+			cov.lookUntil = now + math.Rand(1.2, 2.2)
+			cov.nextLook = cov.lookUntil + math.Rand(3, 6)
+		end
+
+		wantLook = now < (cov.lookUntil or 0)
+	end
+
+	if wantLook and phase == "idle" then
+		if one_shot(npc, cov, "look_in", "look_in", now) then
+			return true
+		end
+	elseif not wantLook and phase == "look" then
+		if one_shot(npc, cov, "look_out", "look_out", now) then
+			return true
+		end
+
+		start_hide(npc, cov, now)
+	elseif phase == "idle" and now >= (cov.nextTwitch or 0) then
+		cov.nextTwitch = now + math.Rand(7, 14)
+
+		local r = math.random() < 0.5 and "twitch1" or "twitch2"
+		if math.random() < MW.BUSY_SHARE then
+			local busyList = {}
+			for i = 1, 5 do
+				if clip(npc, cov, "busy_" .. i) then
+					busyList[#busyList + 1] = "busy_" .. i
+				end
+			end
+
+			if #busyList > 0 then
+				r = busyList[math.random(#busyList)]
+			end
+		end
+
+		if one_shot(npc, cov, r, "twitch", now) then
+			return true
+		end
+	end
+end
+
+local function phase_idle(npc, cov, c, now, f, arch, supp, lost, phase)
+	npc.tifFace = nil
+	stance(npc, cov)
+
+	local r = cover_still_good(npc, cov, c, now)
+	if r == nil then r = try_cover_reload(npc, cov, now, phase) end
+	if r == nil then r = try_corner_switch(npc, cov, c, now) end
+	if r == nil then r = try_cover_grenade(npc, cov, c, now, lost, phase) end
+	if r == nil then r = try_pop_out(npc, cov, c, now, f, arch, supp, lost, phase) end
+	if r == nil then r = look_or_twitch(npc, cov, c, now, f, arch, supp, lost, phase) end
+	return r
+end
+
+local function phase_look_in(npc, cov, c, now, f, arch, supp, lost, phase)
+	stance(npc, cov)
+
+	if now >= cov.phaseEnd then
+		local n = clip(npc, cov, "look")
+		if n then
+			Act.Loop(npc, n)
+		end
+
+		set_phase(npc, cov, "look", now)
+	end
+end
+
+local function phase_one_shot(npc, cov, c, now, f, arch, supp, lost, phase)
+	if phase == "pain" then
+		f.want = false
+	end
+
+	stance(npc, cov)
+
+	if phase == "grenade" and not cov.thrown and now >= (cov.releaseT or 0) then
+		cov.thrown = true
+		local srcs = TIF.GrenadeMW.Srcs(npc, cov.grenadeAt, CROUCHED[cov.t] and 50 or 60)
+		TIF.GrenadeMW.Throw(npc, cov.grenadeAt, srcs[#srcs])
+	end
+
+	if phase == "blind" and c then
+		local u = (now - cov.t0) / math.max(0.1, cov.phaseEnd - cov.t0)
+		if u > 0.3 and u < 0.75 then
+			npc.tifBlind = true
+			f.want, f.aimPos = true, c.pos + UP40
+		end
+	end
+
+	if now >= cov.phaseEnd and not (phase == "reload" and Weapon.Reloading(npc)) then
+		snap_home(npc, cov)
+		start_hide(npc, cov, now)
+	end
+end
+
+local function phase_shock(npc, cov, c, now, f, arch, supp, lost, phase)
+	f.want = false
+	stance(npc, cov)
+
+	if now >= cov.phaseEnd and not one_shot(npc, cov, "shock_rec", "pain", now) then
+		snap_home(npc, cov)
+		start_hide(npc, cov, now)
+	end
+end
+
+local function phase_aim_in(npc, cov, c, now, f, arch, supp, lost, phase)
+	stance(npc, cov)
+
+	if now >= cov.phaseEnd then
+		local b = arch.coverBurst
+		cov.aimUntil = now + math.Rand(b[1], b[2]) * (1 - 0.5 * supp)
+
+		npc:SetAngles(Angle(0, threat_yaw(cov), 0))
+		local n = clip(npc, cov, "aim")
+
+		if n then
+			Act.Loop(npc, n)
+		end
+
+		set_phase(npc, cov, "aim", now)
+	end
+end
+
+local function phase_aim(npc, cov, c, now, f, arch, supp, lost, phase)
+	stance(npc, cov)
+	npc.tifFace = nil
+	npc.tifAimFree = true
+	npc.tifMuzzle = lean_muzzle(npc, cov)
+	local aim
+
+	if c and c.visible then
+		aim = c.ent:WorldSpaceCenter() + Vector(0, 0, 6)
+		f.want, f.aimPos, f.target = true, aim, c.ent
+	elseif c and (lost < 1 or (npc.tifRole == "base" and lost < 6)) then
+		aim = c.pos + UP40
+		f.want, f.aimPos = true, aim
+
+		if lost >= 1 and not cov.saidSuppress then
+			cov.saidSuppress = true
+			TIF.Say(npc, "suppressing", 0.5)
+		end
+	elseif c then
+		aim = c.pos + UP40
+	end
+
+	if aim then
+		npc.tifAimAt = aim
+		local yaw = math.AngleDifference((aim - npc:GetPos()):Angle().y, npc:GetAngles().y)
+
+		if math.abs(yaw) > MW.AIM_YAW_MAX then
+			f.want = false
+		end
+
+		yaw = math.Clamp(yaw, -MW.AIM_YAW_MAX, MW.AIM_YAW_MAX)
+
+		if math.abs(yaw - npc:GetNW2Float("tif_aim_yaw", 0)) > 1 then
+			npc:SetNW2Float("tif_aim_yaw", yaw)
+		end
+	end
+
+	local maxLost = npc.tifRole == "base" and 6 or 1.5
+	if now > cov.aimUntil or supp > 0.75 or not c or lost > maxLost then
+		cov.saidSuppress = nil
+		f.want = false
+		aim_off(npc)
+
+		if not one_shot(npc, cov, "lean_out", "aim_out", now, { root = true }) then
+			snap_home(npc, cov)
+			start_hide(npc, cov, now)
+		end
+	end
+end
+
+local function phase_aim_out(npc, cov, c, now, f, arch, supp, lost, phase)
+	stance(npc, cov)
+
+	if now >= cov.phaseEnd then
+		snap_home(npc, cov)
+		start_hide(npc, cov, now)
+	end
+end
+
+local function phase_side(npc, cov, c, now, f, arch, supp, lost, phase)
+	local sd = cov.sideAt
+
+	if sd and sd.lmg then
+		npc.tifStance, npc.tifHitboxPose = A.STANCE_STAND, "stand"
+	else
+		npc.tifStance, npc.tifHitboxPose = A.STANCE_CROUCH, "crouch"
+	end
+
+	if not sd then
+		side_in(npc, cov, now)
+		return true
+	end
+
+	if sd.lmg and phase == "side_out" then
+		f.want = false
+
+		if c and IsValid(c.ent) then
+			npc.tifFace = c.visible and c.ent:WorldSpaceCenter() or c.pos + UP40
+		end
+
+		if now >= cov.phaseEnd then
+			local b = arch.coverBurst
+			sd.untilT = now + math.Rand(b[1], b[2]) * 1.3
+			set_phase(npc, cov, "side", now)
+		end
+
+		return true
+	end
+
+	local m = npc.tifMove
+	if phase == "side_turn" then
+		npc.tifFace = npc:GetPos() + yaw_dir(sd.yaw) * 300 + SIDE_EYE
+
+		if math.abs(math.AngleDifference(sd.yaw, npc:GetAngles().y)) <= MW.SIDE_TURN_OK or now - cov.t0 > 1.5 then
+			side_in(npc, cov, now)
+		end
+
+		return true
+	end
+
+	if c and c.visible and IsValid(c.ent) then
+		local aim = c.ent:WorldSpaceCenter()
+		npc.tifFace = aim
+		f.want, f.aimPos, f.target = true, aim, c.ent
+	elseif c then
+		npc.tifFace = c.pos + UP40
+	end
+
+	if phase == "side_out" then
+		if npc:GetPos():DistToSqr(sd.pos) < 14 * 14 or (m.goal == nil and m.result == "arrived") then
+			Move.Stop(npc)
+			local b = arch.coverBurst
+			sd.untilT = now + math.Rand(b[1], b[2]) * 1.3
+			set_phase(npc, cov, "side", now)
+		elseif (m.goal == nil and m.result ~= nil) or now - cov.t0 > 3 then
+			side_back(npc, cov, now)
+		else
+			Move.SetGoal(npc, sd.pos, "crouch", "cover")
+		end
+	else
+		local w = npc.tifWep
+		if now > sd.untilT or supp > 0.7 or not c or lost > 1.5 or (w and w.ammo < w.clip * 0.2) then
+			side_back(npc, cov, now)
+		end
+	end
+end
+
+local PHASES = {
+	switch = phase_switch, exit = phase_exit, move = phase_move, shuffle = phase_shuffle, enter = phase_enter,
+	idle = phase_idle, look = phase_idle, look_in = phase_look_in,
+	look_out = phase_one_shot, twitch = phase_one_shot, flash = phase_one_shot, blind = phase_one_shot,
+	reload = phase_one_shot, grenade = phase_one_shot, pain = phase_one_shot,
+	shock = phase_shock, aim_in = phase_aim_in, aim = phase_aim, aim_out = phase_aim_out,
+	side_out = phase_side, side = phase_side, side_turn = phase_side,
+}
+
 function MW.Update(npc, c, now)
 	local cov = npc.tifCov
 	local f = npc.tifFire
@@ -997,547 +1590,12 @@ function MW.Update(npc, c, now)
 		phase = cov.phase
 	end
 
-	if phase == "switch" then
-		f.want = false
-
-		if now >= cov.phaseEnd then
-			start_hide(npc, cov, now)
-		end
-
-		Prof.End()
-		return true
-	end
-
-	if phase == "exit" then
-		if now >= cov.phaseEnd then
-			MW.FinishExit(npc, cov)
-			Prof.End()
-			return false
-		end
-	elseif phase == "move" and cov.shuffle and not cov.shuffling then
-		local sh = cov.shuffle
-		cov.shuffling = true
-		Move.Stop(npc)
-		aim_off(npc)
-		local d = Act.Play(npc, sh.inN, { root = true })
-
-		if not d then
-			cov.shuffle, cov.shuffling = nil, nil
-		else
-			sh.left = sh.cycles
-			cov.phaseEnd = now + d
-			set_phase(npc, cov, "shuffle", now)
-		end
-	elseif phase == "shuffle" then
-		npc.tifStance, npc.tifHitboxPose = A.STANCE_CROUCH, "crouch"
-		npc.tifFace = nil
-
-		if now >= cov.phaseEnd then
-			local sh = cov.shuffle
-			if sh.left > 0 then
-				sh.left = sh.left - 1
-				cov.phaseEnd = now + (Act.Play(npc, sh.loopN, { root = true, once = true }) or 0)
-			else
-				local d = Act.Play(npc, sh.outN, { root = true, noTrace = true, to = { pos = cov.origin, yaw = cov.hy } })
-				cov.shuffle = nil
-				cov.phaseEnd = now + (d or 0)
-				set_phase(npc, cov, "enter", now)
-			end
-		end
-	elseif phase == "move" then
-		npc.tifStance = A.STANCE_STAND
-		npc.tifHitboxPose = nil
-		local m = npc.tifMove
-
-		if c and c.visible then
-			npc.tifFace = c.ent:WorldSpaceCenter()
-
-			if arch.aggression > 0.5 then
-				f.want, f.aimPos = true, c.ent:WorldSpaceCenter()
-			end
-		else
-			npc.tifFace = nil
-		end
-
-		local d2 = npc:GetPos():DistToSqr(cov.origin)
-
-		if cov.xinTried == nil then
-			cov.xinTried = true
-			local xn = d2 < MW.XIN_DIST * MW.XIN_DIST and npc.loco:GetVelocity():Length2D() < 40 and MW.PickXin(npc, cov)
-
-			if xn then
-				Move.Stop(npc)
-				npc.tifFace, f.want = nil, false
-				local d = Act.Play(npc, xn, { root = true, noTrace = true, to = { pos = cov.origin, yaw = cov.hy } })
-
-				if d then
-					cov.phaseEnd = now + d
-					set_phase(npc, cov, "enter", now)
-					Prof.End()
-					return true
-				end
-			end
-		end
-
-		local pathDone = m.goal == nil and m.result == "arrived" and d2 < 64 * 64
-		local arrive
-
-		if d2 < ARRIVE_LOOK * ARRIVE_LOOK or pathDone then
-			local speed = npc.loco:GetVelocity():Length2D()
-
-			if cov.wantLean == nil then
-				local canLean = (LEFT[cov.t] and cov.edgeL) or (CORNER[cov.t] and not LEFT[cov.t] and cov.edgeR)
-				cov.wantLean = (canLean and cov.canShoot and c and c.visible and math.random() < MW.LEAN_ARRIVE) and true or false
-			end
-
-			local best, qd
-			if cov.wantLean then
-				best, qd = pick_arrival(npc, cov, speed, true)
-
-				if best and (qd <= best.dist + 12 or pathDone or qd < 40) then
-					arrive, cov.enterLean = best, true
-				end
-			end
-
-			if not arrive then
-				best, qd = pick_arrival(npc, cov, speed)
-
-				if best and (qd <= best.dist + 12 or pathDone or qd < 40) then
-					arrive, cov.enterLean = best, nil
-				end
-
-				if not best and (pathDone or qd < 40) then
-					arrive = false
-				end
-			end
-		end
-
-		if arrive ~= nil then
-			Move.Stop(npc)
-			npc.tifFace = nil
-			f.want = false
-
-			local tp, ty = cov.origin, cov.hy
-			if arrive and cov.enterLean then
-				tp, ty = lean_spot(npc, cov)
-			end
-
-			local d = arrive and Act.Play(npc, arrive.name, { root = true, noTrace = true, to = { pos = tp, yaw = ty } })
-			cov.slide = nil
-
-			if not d then
-				local dist = npc:GetPos():Distance(cov.origin)
-				if dist > 4 then
-					d = math.Clamp(dist / 110, 0.12, 0.6)
-					cov.slide = { p0 = npc:GetPos(), y0 = npc:GetAngles().y, t0 = now, dur = d }
-				end
-			end
-
-			cov.phaseEnd = now + (d or 0)
-			set_phase(npc, cov, "enter", now)
-		else
-			local accepted = Move.SetGoal(npc, cov.origin, Move.CombatGait(npc, cov.origin), "cover")
-			local failed = m.goal == nil and (m.result == "fail" or m.result == "stuck" or m.result == "timeout")
-
-			if not accepted or failed then
-				npc.tifBadCover = npc.tifBadCover or {}
-				table.insert(npc.tifBadCover, { pos = cov.origin, time = now })
-
-				if #npc.tifBadCover > 8 then
-					table.remove(npc.tifBadCover, 1)
-				end
-
-				CB.Leave(npc, accepted and ("path " .. tostring(m.result)) or "goal off navmesh or failed recently")
-				Prof.End()
-				return false
-			end
-		end
-	elseif phase == "enter" then
-		stance(npc, cov)
-		local sl = cov.slide
-
-		if sl then
-			local k = rtxlib and rtxlib.math.Smoothstep01((now - sl.t0) / sl.dur) or math.Clamp((now - sl.t0) / sl.dur, 0, 1)
-			if not rtxlib then
-				k = k * k * (3 - 2 * k)
-			end
-			npc:SetPos(LerpVector(k, sl.p0, cov.origin))
-			npc:SetAngles(Angle(0, sl.y0 + math.AngleDifference(cov.hy, sl.y0) * k, 0))
-
-			if k >= 1 then
-				cov.slide = nil
-			end
-		end
-
-		if now >= cov.phaseEnd then
-			if cov.enterLean then
-				cov.enterLean = nil
-				local b = arch.coverBurst
-				cov.aimUntil = now + math.Rand(b[1], b[2]) * (1 - 0.5 * supp)
-				npc:SetAngles(Angle(0, threat_yaw(cov), 0))
-				local n = clip(npc, cov, "aim")
-
-				if n then
-					Act.Loop(npc, n)
-				end
-
-				set_phase(npc, cov, "aim", now)
-			else
-				snap_home(npc, cov)
-				start_hide(npc, cov, now)
-			end
-		end
-	elseif phase == "idle" or phase == "look" then
-		npc.tifFace = nil
-		stance(npc, cov)
-		local threat = c and c.pos
-
-		if threat and now > (cov.nextCheck or 0) then
-			cov.nextCheck = now + STILL_GOOD_EVERY
-			local ok, why = Cover.StillGood(cov.pt, threat)
-
-			if not ok then
-				local crouched = npc:GetTIFStance() == A.STANCE_CROUCH
-				CB.Leave(npc, why)
-
-				if crouched then
-					npc.tifStance = A.STANCE_CROUCH
-					npc.tifKeepCrouchUntil = now + MW.KEEP_CROUCH
-				end
-
-				npc.tifNextCoverSearch = 0
-				Prof.End()
-				return false
-			end
-		end
-
-		local w = npc.tifWep
-		if w and w.ammo < w.clip * 0.35 and not Weapon.Reloading(npc) then
-			if phase == "look" then
-				snap_home(npc, cov)
-			end
-
-			local kind = TIF.Rig.WeaponKind(w.class)
-			local r = (kind ~= "rifle" and clip(npc, cov, "reload_" .. kind)) and ("reload_" .. kind) or "reload"
-
-			if one_shot(npc, cov, r, "reload", now) then
-				Weapon.StartReload(npc)
-				Prof.End()
-				return true
-			end
-		end
-
-		if threat and CORNER[cov.t] and now - cov.t0 > 1.5 then
-			local want = CB.PickSide(cov.pt, threat)
-			local other = want == "l" and cov.edgeL or (want == "r" and cov.edgeR)
-
-			if want ~= cov.side and other and clip(npc, cov, "switch") then
-				local old = { t = cov.t, side = cov.side }
-				cov.side = want
-				cov.t = cover_type(cov)
-				place(cov)
-				local name = role(old, "switch")
-				local d = Act.Play(npc, name, { to = { pos = cov.origin, yaw = cov.hy } })
-				cov.phaseEnd = now + (d or 0)
-				set_phase(npc, cov, "switch", now)
-				Prof.End()
-				return true
-			end
-		end
-
-		if c and (not c.visible or (npc.tifGrenadeAsk or 0) > now) and TIF.GrenadeMW and clip(npc, cov, "grenade")
-			and TIF.GrenadeMW.Want(npc, c, now, lost, TIF.GrenadeMW.Srcs(npc, c.pos, CROUCHED[cov.t] and 50 or 60,
-				CORNER[cov.t] and (LEFT[cov.t] and 1 or -1) or nil)) then
-			if phase == "look" then
-				snap_home(npc, cov)
-			end
-
-			local cl = clip_on_body(npc, role(cov, "grenade"))
-			if one_shot(npc, cov, "grenade", "grenade", now) then
-				cov.grenadeAt, cov.thrown = c.pos, false
-				cov.releaseT = now + (cov.phaseEnd - now) * TIF.GrenadeMW.ReleaseU(cl)
-				Prof.End()
-				return true
-			end
-		end
-
-		if c and now >= (cov.nextAim or 0) and lost < arch.loseContact + 4 then
-			local canLean = OVER[cov.t] or (LEFT[cov.t] and cov.edgeL) or (CORNER[cov.t] and not LEFT[cov.t] and cov.edgeR)
-			local canPop = canLean and (cov.canShoot or OVER[cov.t])
-
-			if phase == "look" then
-				snap_home(npc, cov)
-			end
-
-			local side = c.visible and supp < 0.5 and not cov.pstl and SIDE_T[cov.t] and now >= (cov.nextSide or 0)
-				and math.random() < MW.SIDE_CHANCE
-
-			if side then
-				cov.nextSide = now + MW.SIDE_EVERY
-			end
-
-			if side and MW.SideOut(npc, cov, c, now) then
-				Prof.End()
-				return true
-			elseif (supp > (npc.tifPro and MW.PRO_BLIND_SUPP or 0.55) or (npc.tifGuerrilla and supp > MW.GUERRILLA_BLIND_SUPP)) and arch.aggression >= 0.3 and not cov.pstl then
-				if one_shot(npc, cov, MW.BlindRole(npc, cov), "blind", now) then
-					Prof.End()
-					return true
-				end
-			elseif canPop and supp < 0.7 then
-				if npc.tifGuerrilla and not cov.pstl and math.random() < MW.GUERRILLA_BLIND_POP
-					and one_shot(npc, cov, MW.BlindRole(npc, cov), "blind", now) then
-					Prof.End()
-					return true
-				end
-
-				if one_shot(npc, cov, "lean_in", "aim_in", now, { root = true }) then
-					Prof.End()
-					return true
-				end
-			end
-
-			cov.nextAim = now + 1.5
-		end
-
-		local wantLook = c and not c.visible and lost < arch.loseContact + 4
-		if wantLook then
-			if now > (cov.lookUntil or 0) and now > (cov.nextLook or 0) then
-				cov.lookUntil = now + math.Rand(1.2, 2.2)
-				cov.nextLook = cov.lookUntil + math.Rand(3, 6)
-			end
-
-			wantLook = now < (cov.lookUntil or 0)
-		end
-
-		if wantLook and phase == "idle" then
-			if one_shot(npc, cov, "look_in", "look_in", now) then
-				Prof.End()
-				return true
-			end
-		elseif not wantLook and phase == "look" then
-			if one_shot(npc, cov, "look_out", "look_out", now) then
-				Prof.End()
-				return true
-			end
-
-			start_hide(npc, cov, now)
-		elseif phase == "idle" and now >= (cov.nextTwitch or 0) then
-			cov.nextTwitch = now + math.Rand(7, 14)
-
-			local r = math.random() < 0.5 and "twitch1" or "twitch2"
-			if math.random() < MW.BUSY_SHARE then
-				local busyList = {}
-				for i = 1, 5 do
-					if clip(npc, cov, "busy_" .. i) then
-						busyList[#busyList + 1] = "busy_" .. i
-					end
-				end
-
-				if #busyList > 0 then
-					r = busyList[math.random(#busyList)]
-				end
-			end
-
-			if one_shot(npc, cov, r, "twitch", now) then
-				Prof.End()
-				return true
-			end
-		end
-	elseif phase == "look_in" then
-		stance(npc, cov)
-
-		if now >= cov.phaseEnd then
-			local n = clip(npc, cov, "look")
-			if n then
-				Act.Loop(npc, n)
-			end
-
-			set_phase(npc, cov, "look", now)
-		end
-	elseif phase == "look_out" or phase == "twitch" or phase == "flash" or phase == "blind" or phase == "reload"
-		or phase == "grenade" or phase == "pain" then
-		if phase == "pain" then
-			f.want = false
-		end
-
-		stance(npc, cov)
-
-		if phase == "grenade" and not cov.thrown and now >= (cov.releaseT or 0) then
-			cov.thrown = true
-			local srcs = TIF.GrenadeMW.Srcs(npc, cov.grenadeAt, CROUCHED[cov.t] and 50 or 60)
-			TIF.GrenadeMW.Throw(npc, cov.grenadeAt, srcs[#srcs])
-		end
-
-		if phase == "blind" and c then
-			local u = (now - cov.t0) / math.max(0.1, cov.phaseEnd - cov.t0)
-			if u > 0.3 and u < 0.75 then
-				npc.tifBlind = true
-				f.want, f.aimPos = true, c.pos + UP40
-			end
-		end
-
-		if now >= cov.phaseEnd and not (phase == "reload" and Weapon.Reloading(npc)) then
-			snap_home(npc, cov)
-			start_hide(npc, cov, now)
-		end
-	elseif phase == "shock" then
-		f.want = false
-		stance(npc, cov)
-
-		if now >= cov.phaseEnd and not one_shot(npc, cov, "shock_rec", "pain", now) then
-			snap_home(npc, cov)
-			start_hide(npc, cov, now)
-		end
-	elseif phase == "switch" then
-		if now >= cov.phaseEnd then
-			snap_home(npc, cov)
-			start_hide(npc, cov, now)
-		end
-	elseif phase == "aim_in" then
-		stance(npc, cov)
-
-		if now >= cov.phaseEnd then
-			local b = arch.coverBurst
-			cov.aimUntil = now + math.Rand(b[1], b[2]) * (1 - 0.5 * supp)
-
-			npc:SetAngles(Angle(0, threat_yaw(cov), 0))
-			local n = clip(npc, cov, "aim")
-
-			if n then
-				Act.Loop(npc, n)
-			end
-
-			set_phase(npc, cov, "aim", now)
-		end
-	elseif phase == "aim" then
-		stance(npc, cov)
-		npc.tifFace = nil
-		npc.tifAimFree = true
-		npc.tifMuzzle = lean_muzzle(npc, cov)
-		local aim
-
-		if c and c.visible then
-			aim = c.ent:WorldSpaceCenter() + Vector(0, 0, 6)
-			f.want, f.aimPos, f.target = true, aim, c.ent
-		elseif c and (lost < 1 or (npc.tifRole == "base" and lost < 6)) then
-			aim = c.pos + UP40
-			f.want, f.aimPos = true, aim
-
-			if lost >= 1 and not cov.saidSuppress then
-				cov.saidSuppress = true
-				TIF.Say(npc, "suppressing", 0.5)
-			end
-		elseif c then
-			aim = c.pos + UP40
-		end
-
-		if aim then
-			npc.tifAimAt = aim
-			local yaw = math.AngleDifference((aim - npc:GetPos()):Angle().y, npc:GetAngles().y)
-
-			if math.abs(yaw) > MW.AIM_YAW_MAX then
-				f.want = false
-			end
-
-			yaw = math.Clamp(yaw, -MW.AIM_YAW_MAX, MW.AIM_YAW_MAX)
-
-			if math.abs(yaw - npc:GetNW2Float("tif_aim_yaw", 0)) > 1 then
-				npc:SetNW2Float("tif_aim_yaw", yaw)
-			end
-		end
-
-		local maxLost = npc.tifRole == "base" and 6 or 1.5
-		if now > cov.aimUntil or supp > 0.75 or not c or lost > maxLost then
-			cov.saidSuppress = nil
-			f.want = false
-			aim_off(npc)
-
-			if not one_shot(npc, cov, "lean_out", "aim_out", now, { root = true }) then
-				snap_home(npc, cov)
-				start_hide(npc, cov, now)
-			end
-		end
-	elseif phase == "aim_out" then
-		stance(npc, cov)
-
-		if now >= cov.phaseEnd then
-			snap_home(npc, cov)
-			start_hide(npc, cov, now)
-		end
-	elseif phase == "side_out" or phase == "side" or phase == "side_turn" then
-		local sd = cov.sideAt
-
-		if sd and sd.lmg then
-			npc.tifStance, npc.tifHitboxPose = A.STANCE_STAND, "stand"
-		else
-			npc.tifStance, npc.tifHitboxPose = A.STANCE_CROUCH, "crouch"
-		end
-
-		if not sd then
-			side_in(npc, cov, now)
-			Prof.End()
-			return true
-		end
-
-		if sd.lmg and phase == "side_out" then
-			f.want = false
-
-			if c and IsValid(c.ent) then
-				npc.tifFace = c.visible and c.ent:WorldSpaceCenter() or c.pos + UP40
-			end
-
-			if now >= cov.phaseEnd then
-				local b = arch.coverBurst
-				sd.untilT = now + math.Rand(b[1], b[2]) * 1.3
-				set_phase(npc, cov, "side", now)
-			end
-
-			Prof.End()
-			return true
-		end
-
-		local m = npc.tifMove
-		if phase == "side_turn" then
-			npc.tifFace = npc:GetPos() + yaw_dir(sd.yaw) * 300 + SIDE_EYE
-
-			if math.abs(math.AngleDifference(sd.yaw, npc:GetAngles().y)) <= MW.SIDE_TURN_OK or now - cov.t0 > 1.5 then
-				side_in(npc, cov, now)
-			end
-
-			Prof.End()
-			return true
-		end
-
-		if c and c.visible and IsValid(c.ent) then
-			local aim = c.ent:WorldSpaceCenter()
-			npc.tifFace = aim
-			f.want, f.aimPos, f.target = true, aim, c.ent
-		elseif c then
-			npc.tifFace = c.pos + UP40
-		end
-
-		if phase == "side_out" then
-			if npc:GetPos():DistToSqr(sd.pos) < 14 * 14 or (m.goal == nil and m.result == "arrived") then
-				Move.Stop(npc)
-				local b = arch.coverBurst
-				sd.untilT = now + math.Rand(b[1], b[2]) * 1.3
-				set_phase(npc, cov, "side", now)
-			elseif (m.goal == nil and m.result ~= nil) or now - cov.t0 > 3 then
-				side_back(npc, cov, now)
-			else
-				Move.SetGoal(npc, sd.pos, "crouch", "cover")
-			end
-		else
-			local w = npc.tifWep
-			if now > sd.untilT or supp > 0.7 or not c or lost > 1.5 or (w and w.ammo < w.clip * 0.2) then
-				side_back(npc, cov, now)
-			end
-		end
-	end
-
+	local handler = PHASES[phase]
+	local r = handler and handler(npc, cov, c, now, f, arch, supp, lost, phase)
 	Prof.End()
-	return true
+
+	if r == nil then return true end
+	return r
 end
 
 TIF.ReactMW = TIF.ReactMW or {}

@@ -526,6 +526,413 @@ if CLIENT then
 		return txt
 	end
 
+	local function select_choice(box, want)
+		for i = 1, #box.Choices do
+			if box.Data[i] == want or box.Choices[i] == want then
+				box:ChooseOptionID(i)
+				return
+			end
+		end
+	end
+
+	local ICON = 64
+
+	local function model_picker(form, initial, title)
+		local picker = { list = {}, has = {} }
+		local note
+
+		local box = vgui.Create("DPanel", form)
+		box:SetTall(470)
+		box.Paint = nil
+
+		local count = vgui.Create("DLabel", box)
+		count:SetDark(true)
+		count:Dock(TOP)
+		count:DockMargin(0, 0, 0, 2)
+
+		local chosenPanel = vgui.Create("DPanel", box)
+		chosenPanel:Dock(TOP)
+		chosenPanel:SetTall(ICON * 2 + 10)
+		chosenPanel:DockPadding(2, 2, 2, 2)
+		chosenPanel:SetBackgroundColor(Color(225, 225, 225))
+
+		local chosenScroll = vgui.Create("DScrollPanel", chosenPanel)
+		chosenScroll:Dock(FILL)
+
+		local chosen = vgui.Create("DIconLayout", chosenScroll)
+		chosen:Dock(FILL)
+		chosen:SetSpaceX(2)
+		chosen:SetSpaceY(2)
+
+		local bar = vgui.Create("DPanel", box)
+		bar:Dock(TOP)
+		bar:SetTall(22)
+		bar:DockMargin(0, 4, 0, 4)
+		bar.Paint = nil
+
+		local clear = vgui.Create("DButton", bar)
+		clear:Dock(RIGHT)
+		clear:SetWide(50)
+		clear:DockMargin(4, 0, 0, 0)
+		clear:SetText("Clear")
+
+		local mine = vgui.Create("DButton", bar)
+		mine:Dock(RIGHT)
+		mine:SetWide(120)
+		mine:DockMargin(4, 0, 0, 0)
+		mine:SetText("Add my playermodel")
+
+		local search = vgui.Create("DTextEntry", bar)
+		search:Dock(FILL)
+		search:SetPlaceholderText("Search, or paste a model path and press Enter")
+		search:SetUpdateOnType(true)
+
+		local sheet = vgui.Create("DPropertySheet", box)
+		sheet:Dock(FILL)
+
+		local function refresh()
+			chosen:Clear()
+
+			for _, path in ipairs(picker.list) do
+				local icon = chosen:Add("SpawnIcon")
+				icon:SetSize(ICON, ICON)
+				icon:SetModel(path)
+				icon:SetTooltip(path .. "\nClick to remove")
+				icon.DoClick = function()
+					picker:Remove(path)
+				end
+			end
+
+			count:SetText(title .. " (" .. #picker.list .. " selected)" .. (note and "  -  " .. note or ""))
+			count:SizeToContentsY()
+			chosen:Layout()
+			chosenScroll:InvalidateLayout()
+		end
+
+		local function usable(path)
+			local pms = TIF.Rig and TIF.Rig.PMS
+			if not (pms and pms.Skeleton) then return true end
+
+			local ok, sk = pcall(pms.Skeleton, path)
+			return not ok or sk ~= nil
+		end
+
+		function picker:Add(path)
+			path = string.Trim(path or "")
+			local key = string.lower(path)
+			if path == "" or self.has[key] then return end
+
+			if not usable(path) then
+				note = string.GetFileFromFilename(path) .. " has no ValveBiped skeleton, soldiers can't wear it"
+				refresh()
+				return
+			end
+
+			note = nil
+			self.has[key] = true
+			self.list[#self.list + 1] = path
+			refresh()
+		end
+
+		function picker:Remove(path)
+			local key = string.lower(path)
+			if not self.has[key] then return end
+
+			self.has[key] = nil
+			for i, p in ipairs(self.list) do
+				if string.lower(p) == key then
+					table.remove(self.list, i)
+					break
+				end
+			end
+
+			note = nil
+			refresh()
+		end
+
+		function picker:SetValue(text)
+			self.list, self.has, note = {}, {}, nil
+
+			for path in string.gmatch(text or "", "[^\r\n,]+") do
+				path = string.Trim(path)
+				local key = string.lower(path)
+
+				if path ~= "" and not self.has[key] then
+					self.has[key] = true
+					self.list[#self.list + 1] = path
+				end
+			end
+
+			refresh()
+		end
+
+		function picker:GetValue()
+			return table.concat(self.list, "\n")
+		end
+
+		local function toggle(path)
+			if picker.has[string.lower(path)] then
+				picker:Remove(path)
+			else
+				picker:Add(path)
+			end
+		end
+
+		local grids = {}
+
+		local function add_grid(label, tabIcon, entries)
+			local scroll = vgui.Create("DScrollPanel", sheet)
+			scroll:SetPaintBackground(true)
+			scroll:SetBackgroundColor(Color(225, 225, 225))
+			local grid = vgui.Create("DIconLayout", scroll)
+			grid:Dock(FILL)
+			grid:SetSpaceX(2)
+			grid:SetSpaceY(2)
+
+			local icons = {}
+			for _, e in ipairs(entries) do
+				local path = e.path
+				local icon = grid:Add("SpawnIcon")
+				icon:SetSize(ICON, ICON)
+				icon:SetModel(path)
+				icon:SetTooltip(e.name .. "\n" .. path)
+				icon.tifFind = string.lower(e.name .. " " .. path)
+				icon.DoClick = function()
+					toggle(path)
+				end
+				icon.PaintOver = function(self, w, h)
+					if picker.has[string.lower(path)] then
+						local skin = self:GetSkin()
+						surface.SetDrawColor(skin and skin.colTextEntryTextHighlight or color_white)
+						surface.DrawOutlinedRect(0, 0, w, h, 3)
+					end
+				end
+				icons[#icons + 1] = icon
+			end
+
+			grids[#grids + 1] = { scroll = scroll, grid = grid, icons = icons }
+			sheet:AddSheet(label .. " (" .. #entries .. ")", scroll, tabIcon)
+		end
+
+		local players, seen = {}, {}
+		for name, path in SortedPairs(player_manager.AllValidModels()) do
+			players[#players + 1] = { name = name, path = path }
+			seen[string.lower(path)] = true
+		end
+
+		local npcs, npcSeen = {}, {}
+		for class, data in SortedPairs(list.Get("NPC")) do
+			local path = istable(data) and isstring(data.Model) and data.Model or nil
+			local key = path and string.lower(path)
+
+			if key and not npcSeen[key] and string.sub(key, -4) == ".mdl" then
+				npcSeen[key] = true
+				npcs[#npcs + 1] = { name = data.Name or class, path = path }
+			end
+		end
+
+		add_grid("Playermodels", "icon16/user.png", players)
+		add_grid("NPCs", "icon16/monkey.png", npcs)
+
+		local browser = vgui.Create("DFileBrowser", sheet)
+		browser:SetPath("GAME")
+		browser:SetBaseFolder("models")
+		browser:SetFileTypes("*.mdl")
+		browser:SetModels(true)
+		browser:SetOpen(true)
+		browser.OnSelect = function(_, path)
+			toggle(path)
+		end
+		sheet:AddSheet("All models", browser, "icon16/folder.png")
+
+		search.OnValueChange = function(_, text)
+			local want = string.lower(string.Trim(text or ""))
+
+			for _, g in ipairs(grids) do
+				for _, icon in ipairs(g.icons) do
+					icon:SetVisible(want == "" or string.find(icon.tifFind, want, 1, true) ~= nil)
+				end
+
+				g.grid:Layout()
+				g.scroll:InvalidateLayout()
+			end
+		end
+
+		search.OnEnter = function(self)
+			local text = string.Trim(self:GetValue())
+			if string.sub(string.lower(text), -4) ~= ".mdl" then return end
+
+			picker:Add(text)
+			self:SetValue("")
+		end
+
+		mine.DoClick = function()
+			picker:Add(LocalPlayer():GetModel())
+		end
+
+		clear.DoClick = function()
+			picker:SetValue("")
+		end
+
+		picker:SetValue(table.concat(initial, "\n"))
+		form:AddItem(box)
+		return picker
+	end
+
+	local function general_section(right, def, fields)
+		local packIds = {}
+		for k in SortedPairs((TIF.Voice and TIF.Voice.PACKS) or { mercenary = true }) do
+			packIds[#packIds + 1] = k
+		end
+
+		local alliesInit = {}
+		for k in pairs(def.allies or {}) do
+			alliesInit[#alliesInit + 1] = k
+		end
+		table.sort(alliesInit)
+
+		local facIds = {}
+		for k in pairs(TIF.Factions) do
+			facIds[#facIds + 1] = k
+		end
+		table.sort(facIds)
+
+		local gen = make_form(right, "General", true)
+		fields.id = gen:TextEntry("Faction ID")
+		fields.id:SetValue(def.id or "")
+		fields.id:SetTooltip("Lowercase letters, numbers, and underscores")
+		if def.id ~= "" then
+			fields.id:SetEnabled(false)
+		end
+
+		fields.name = gen:TextEntry("Name")
+		fields.name:SetValue(def.name or "")
+
+		fields.side = gen:ComboBox("Side")
+		for _, s in ipairs({ "enemy", "ally", "neutral" }) do
+			fields.side:AddChoice(s, s, s == def.side)
+		end
+
+		fields.voices = list_field(gen, "Voice packs", packIds, def.voices or { def.voice })
+		fields.allies = list_field(gen, "Allied factions", facIds, alliesInit)
+		fields.allyOfAllies = gen:CheckBox("Also ally with their allies")
+		fields.allyOfAllies:SetChecked(def.allyOfAllies == true)
+		fields.allyOfAllies:SetTooltip("Treats every ally of the factions listed above as an ally too, so they don't each need listing")
+		add_reset_btn(gen, function()
+			if def.id == "" then fields.id:SetValue("") end
+			fields.name:SetValue(def.name or "")
+			select_choice(fields.side, def.side or "enemy")
+			fields.voices:SetValue(table.concat(def.voices or { def.voice }, ", "))
+			fields.allies:SetValue(table.concat(alliesInit, ", "))
+			fields.allyOfAllies:SetChecked(def.allyOfAllies == true)
+		end)
+	end
+
+	local function models_section(right, def, fields)
+		local mdl = make_form(right, "Models & Camo", true)
+		if def.variants then
+			fields.variantMode = mdl:ComboBox("Camo (" .. #def.variants .. " variants)")
+			local cur = def.variantMode or "squad"
+			fields.variantMode:AddChoice("One camo per squad", "squad", cur == "squad")
+			fields.variantMode:AddChoice("Mixed", "mixed", cur == "mixed")
+
+			for _, v in ipairs(def.variants) do
+				fields.variantMode:AddChoice("Only " .. v.name .. " (" .. #v.models .. ")", v.id, cur == v.id)
+			end
+		end
+
+		fields.models = model_picker(mdl, def.models or {}, def.variants and "Models (managed by camo variants)" or "Models")
+
+		add_reset_btn(mdl, function()
+			fields.models:SetValue(table.concat(def.models or {}, "\n"))
+			if fields.variantMode and def.variants then
+				select_choice(fields.variantMode, def.variantMode or "squad")
+			end
+		end)
+	end
+
+	local function loadout_sections(right, def, fields, guns)
+		fields.loadouts = {}
+		for _, role in ipairs(FE.ROLES) do
+			local lo = (def.loadouts or {})[role] or {}
+			local hasAny = (istable(lo.primary) and #lo.primary > 0) or (istable(lo.secondary) and #lo.secondary > 0)
+			local roleLabel = "Weapons - " .. (ROLE_NAMES[role] or role)
+			local rf = make_form(right, roleLabel, role == "default" or hasAny)
+
+			fields.loadouts[role] = {
+				primary = list_field(rf, "Primary", guns, lo.primary),
+				secondary = list_field(rf, "Secondary", guns, lo.secondary, "Pistol or compact SMG"),
+			}
+			add_reset_btn(rf, function()
+				local fl = fields.loadouts[role]
+				fl.primary:SetValue(table.concat(lo.primary or {}, ", "))
+				fl.secondary:SetValue(table.concat(lo.secondary or {}, ", "))
+			end)
+		end
+	end
+
+	local function vehicle_section(right, def, fields, cars)
+		local hasVeh = istable(def.vehicles) and #def.vehicles > 0
+		local veh = make_form(right, "Vehicles", hasVeh)
+		fields.vehicles = list_field(veh, "Glide vehicles", cars, def.vehicles)
+		add_reset_btn(veh, function()
+			fields.vehicles:SetValue(table.concat(def.vehicles or {}, ", "))
+		end)
+	end
+
+	local function footer_buttons(footer, def, fields, reset)
+		local save = vgui.Create("DButton", footer)
+		save:Dock(LEFT)
+		save:SetWide(130)
+		save:SetText("Save faction")
+		save.DoClick = function()
+			local out = {
+				id = fields.id:GetValue(),
+				name = fields.name:GetValue(),
+				side = fields.side:GetSelected() or def.side,
+				voices = split(fields.voices:GetValue()),
+				models = split(fields.models:GetValue()),
+				vehicles = split(fields.vehicles:GetValue()),
+				allies = split(fields.allies:GetValue()),
+				allyOfAllies = fields.allyOfAllies:GetChecked() == true,
+				loadouts = {},
+			}
+			out.bodygroups, out.bodyRules, out.noBlank = def.bodygroups, def.bodyRules, def.noBlank
+			out.modular = def.modular
+
+			if def.variants then
+				out.variants = def.variants
+				local _, mode = fields.variantMode:GetSelected()
+				out.variantMode = mode or def.variantMode
+			end
+
+			for role, fl in pairs(fields.loadouts) do
+				out.loadouts[role] = { primary = split(fl.primary:GetValue()), secondary = split(fl.secondary:GetValue()) }
+			end
+
+			rtxlib.net.SendLarge("tif_faction_save", util.TableToJSON(out))
+		end
+
+		local resetAll = vgui.Create("DButton", footer)
+		resetAll:Dock(LEFT)
+		resetAll:SetWide(100)
+		resetAll:DockMargin(6, 0, 0, 0)
+		resetAll:SetText("Reset all")
+		resetAll.DoClick = reset
+
+		if def.custom then
+			local del = vgui.Create("DButton", footer)
+			del:Dock(RIGHT)
+			del:SetWide(140)
+			del:SetText(def.builtin and "Reset to default" or "Delete faction")
+			del.DoClick = function()
+				net.Start("tif_faction_delete")
+				net.WriteString(def.id)
+				net.SendToServer()
+			end
+		end
+	end
+
 	function FE.Open()
 		if IsValid(FE.Frame) then
 			FE.Frame:Remove()
@@ -583,259 +990,6 @@ if CLIENT then
 		local guns, cars = tif_weapons(), glide_vehicles()
 		local currentDef
 
-		local function select_choice(box, want)
-			for i = 1, #box.Choices do
-				if box.Data[i] == want or box.Choices[i] == want then
-					box:ChooseOptionID(i)
-					return
-				end
-			end
-		end
-
-		local ICON = 64
-
-		local function model_picker(form, initial, title)
-			local picker = { list = {}, has = {} }
-			local note
-
-			local box = vgui.Create("DPanel", form)
-			box:SetTall(470)
-			box.Paint = nil
-
-			local count = vgui.Create("DLabel", box)
-			count:SetDark(true)
-			count:Dock(TOP)
-			count:DockMargin(0, 0, 0, 2)
-
-			local chosenPanel = vgui.Create("DPanel", box)
-			chosenPanel:Dock(TOP)
-			chosenPanel:SetTall(ICON * 2 + 10)
-			chosenPanel:DockPadding(2, 2, 2, 2)
-			chosenPanel:SetBackgroundColor(Color(225, 225, 225))
-
-			local chosenScroll = vgui.Create("DScrollPanel", chosenPanel)
-			chosenScroll:Dock(FILL)
-
-			local chosen = vgui.Create("DIconLayout", chosenScroll)
-			chosen:Dock(FILL)
-			chosen:SetSpaceX(2)
-			chosen:SetSpaceY(2)
-
-			local bar = vgui.Create("DPanel", box)
-			bar:Dock(TOP)
-			bar:SetTall(22)
-			bar:DockMargin(0, 4, 0, 4)
-			bar.Paint = nil
-
-			local clear = vgui.Create("DButton", bar)
-			clear:Dock(RIGHT)
-			clear:SetWide(50)
-			clear:DockMargin(4, 0, 0, 0)
-			clear:SetText("Clear")
-
-			local mine = vgui.Create("DButton", bar)
-			mine:Dock(RIGHT)
-			mine:SetWide(120)
-			mine:DockMargin(4, 0, 0, 0)
-			mine:SetText("Add my playermodel")
-
-			local search = vgui.Create("DTextEntry", bar)
-			search:Dock(FILL)
-			search:SetPlaceholderText("Search, or paste a model path and press Enter")
-			search:SetUpdateOnType(true)
-
-			local sheet = vgui.Create("DPropertySheet", box)
-			sheet:Dock(FILL)
-
-			local function refresh()
-				chosen:Clear()
-
-				for _, path in ipairs(picker.list) do
-					local icon = chosen:Add("SpawnIcon")
-					icon:SetSize(ICON, ICON)
-					icon:SetModel(path)
-					icon:SetTooltip(path .. "\nClick to remove")
-					icon.DoClick = function()
-						picker:Remove(path)
-					end
-				end
-
-				count:SetText(title .. " (" .. #picker.list .. " selected)" .. (note and "  -  " .. note or ""))
-				count:SizeToContentsY()
-				chosen:Layout()
-				chosenScroll:InvalidateLayout()
-			end
-
-			local function usable(path)
-				local pms = TIF.Rig and TIF.Rig.PMS
-				if not (pms and pms.Skeleton) then return true end
-
-				local ok, sk = pcall(pms.Skeleton, path)
-				return not ok or sk ~= nil
-			end
-
-			function picker:Add(path)
-				path = string.Trim(path or "")
-				local key = string.lower(path)
-				if path == "" or self.has[key] then return end
-
-				if not usable(path) then
-					note = string.GetFileFromFilename(path) .. " has no ValveBiped skeleton, soldiers can't wear it"
-					refresh()
-					return
-				end
-
-				note = nil
-				self.has[key] = true
-				self.list[#self.list + 1] = path
-				refresh()
-			end
-
-			function picker:Remove(path)
-				local key = string.lower(path)
-				if not self.has[key] then return end
-
-				self.has[key] = nil
-				for i, p in ipairs(self.list) do
-					if string.lower(p) == key then
-						table.remove(self.list, i)
-						break
-					end
-				end
-
-				note = nil
-				refresh()
-			end
-
-			function picker:SetValue(text)
-				self.list, self.has, note = {}, {}, nil
-
-				for path in string.gmatch(text or "", "[^\r\n,]+") do
-					path = string.Trim(path)
-					local key = string.lower(path)
-
-					if path ~= "" and not self.has[key] then
-						self.has[key] = true
-						self.list[#self.list + 1] = path
-					end
-				end
-
-				refresh()
-			end
-
-			function picker:GetValue()
-				return table.concat(self.list, "\n")
-			end
-
-			local function toggle(path)
-				if picker.has[string.lower(path)] then
-					picker:Remove(path)
-				else
-					picker:Add(path)
-				end
-			end
-
-			local grids = {}
-
-			local function add_grid(label, tabIcon, entries)
-				local scroll = vgui.Create("DScrollPanel", sheet)
-				scroll:SetPaintBackground(true)
-				scroll:SetBackgroundColor(Color(225, 225, 225))
-				local grid = vgui.Create("DIconLayout", scroll)
-				grid:Dock(FILL)
-				grid:SetSpaceX(2)
-				grid:SetSpaceY(2)
-
-				local icons = {}
-				for _, e in ipairs(entries) do
-					local path = e.path
-					local icon = grid:Add("SpawnIcon")
-					icon:SetSize(ICON, ICON)
-					icon:SetModel(path)
-					icon:SetTooltip(e.name .. "\n" .. path)
-					icon.tifFind = string.lower(e.name .. " " .. path)
-					icon.DoClick = function()
-						toggle(path)
-					end
-					icon.PaintOver = function(self, w, h)
-						if picker.has[string.lower(path)] then
-							local skin = self:GetSkin()
-							surface.SetDrawColor(skin and skin.colTextEntryTextHighlight or color_white)
-							surface.DrawOutlinedRect(0, 0, w, h, 3)
-						end
-					end
-					icons[#icons + 1] = icon
-				end
-
-				grids[#grids + 1] = { scroll = scroll, grid = grid, icons = icons }
-				sheet:AddSheet(label .. " (" .. #entries .. ")", scroll, tabIcon)
-			end
-
-			local players, seen = {}, {}
-			for name, path in SortedPairs(player_manager.AllValidModels()) do
-				players[#players + 1] = { name = name, path = path }
-				seen[string.lower(path)] = true
-			end
-
-			local npcs, npcSeen = {}, {}
-			for class, data in SortedPairs(list.Get("NPC")) do
-				local path = istable(data) and isstring(data.Model) and data.Model or nil
-				local key = path and string.lower(path)
-
-				if key and not npcSeen[key] and string.sub(key, -4) == ".mdl" then
-					npcSeen[key] = true
-					npcs[#npcs + 1] = { name = data.Name or class, path = path }
-				end
-			end
-
-			add_grid("Playermodels", "icon16/user.png", players)
-			add_grid("NPCs", "icon16/monkey.png", npcs)
-
-			local browser = vgui.Create("DFileBrowser", sheet)
-			browser:SetPath("GAME")
-			browser:SetBaseFolder("models")
-			browser:SetFileTypes("*.mdl")
-			browser:SetModels(true)
-			browser:SetOpen(true)
-			browser.OnSelect = function(_, path)
-				toggle(path)
-			end
-			sheet:AddSheet("All models", browser, "icon16/folder.png")
-
-			search.OnValueChange = function(_, text)
-				local want = string.lower(string.Trim(text or ""))
-
-				for _, g in ipairs(grids) do
-					for _, icon in ipairs(g.icons) do
-						icon:SetVisible(want == "" or string.find(icon.tifFind, want, 1, true) ~= nil)
-					end
-
-					g.grid:Layout()
-					g.scroll:InvalidateLayout()
-				end
-			end
-
-			search.OnEnter = function(self)
-				local text = string.Trim(self:GetValue())
-				if string.sub(string.lower(text), -4) ~= ".mdl" then return end
-
-				picker:Add(text)
-				self:SetValue("")
-			end
-
-			mine.DoClick = function()
-				picker:Add(LocalPlayer():GetModel())
-			end
-
-			clear.DoClick = function()
-				picker:SetValue("")
-			end
-
-			picker:SetValue(table.concat(initial, "\n"))
-			form:AddItem(box)
-			return picker
-		end
-
 		local function edit(def)
 			currentDef = def
 			right:Clear()
@@ -847,156 +1001,11 @@ if CLIENT then
 
 			local fields = {}
 
-			local packIds = {}
-			for k in SortedPairs((TIF.Voice and TIF.Voice.PACKS) or { mercenary = true }) do
-				packIds[#packIds + 1] = k
-			end
-
-			local alliesInit = {}
-			for k in pairs(def.allies or {}) do
-				alliesInit[#alliesInit + 1] = k
-			end
-			table.sort(alliesInit)
-
-			local facIds = {}
-			for k in pairs(TIF.Factions) do
-				facIds[#facIds + 1] = k
-			end
-			table.sort(facIds)
-
-			-- 1. General
-			local gen = make_form(right, "General", true)
-			fields.id = gen:TextEntry("Faction ID")
-			fields.id:SetValue(def.id or "")
-			fields.id:SetTooltip("Lowercase letters, numbers, and underscores")
-			if def.id ~= "" then
-				fields.id:SetEnabled(false)
-			end
-
-			fields.name = gen:TextEntry("Name")
-			fields.name:SetValue(def.name or "")
-
-			fields.side = gen:ComboBox("Side")
-			for _, s in ipairs({ "enemy", "ally", "neutral" }) do
-				fields.side:AddChoice(s, s, s == def.side)
-			end
-
-			fields.voices = list_field(gen, "Voice packs", packIds, def.voices or { def.voice })
-			fields.allies = list_field(gen, "Allied factions", facIds, alliesInit)
-			fields.allyOfAllies = gen:CheckBox("Also ally with their allies")
-			fields.allyOfAllies:SetChecked(def.allyOfAllies == true)
-			fields.allyOfAllies:SetTooltip("Treats every ally of the factions listed above as an ally too, so they don't each need listing")
-			add_reset_btn(gen, function()
-				if def.id == "" then fields.id:SetValue("") end
-				fields.name:SetValue(def.name or "")
-				select_choice(fields.side, def.side or "enemy")
-				fields.voices:SetValue(table.concat(def.voices or { def.voice }, ", "))
-				fields.allies:SetValue(table.concat(alliesInit, ", "))
-				fields.allyOfAllies:SetChecked(def.allyOfAllies == true)
-			end)
-
-			-- 2. Models & Camo
-			local mdl = make_form(right, "Models & Camo", true)
-			if def.variants then
-				fields.variantMode = mdl:ComboBox("Camo (" .. #def.variants .. " variants)")
-				local cur = def.variantMode or "squad"
-				fields.variantMode:AddChoice("One camo per squad", "squad", cur == "squad")
-				fields.variantMode:AddChoice("Mixed", "mixed", cur == "mixed")
-
-				for _, v in ipairs(def.variants) do
-					fields.variantMode:AddChoice("Only " .. v.name .. " (" .. #v.models .. ")", v.id, cur == v.id)
-				end
-			end
-
-			fields.models = model_picker(mdl, def.models or {}, def.variants and "Models (managed by camo variants)" or "Models")
-
-			add_reset_btn(mdl, function()
-				fields.models:SetValue(table.concat(def.models or {}, "\n"))
-				if fields.variantMode and def.variants then
-					select_choice(fields.variantMode, def.variantMode or "squad")
-				end
-			end)
-
-			-- 3. Weapons & Loadouts (one collapsible DForm per role, no nesting issues)
-			fields.loadouts = {}
-			for _, role in ipairs(FE.ROLES) do
-				local lo = (def.loadouts or {})[role] or {}
-				local hasAny = (istable(lo.primary) and #lo.primary > 0) or (istable(lo.secondary) and #lo.secondary > 0)
-				local roleLabel = "Weapons - " .. (ROLE_NAMES[role] or role)
-				local rf = make_form(right, roleLabel, role == "default" or hasAny)
-
-				fields.loadouts[role] = {
-					primary = list_field(rf, "Primary", guns, lo.primary),
-					secondary = list_field(rf, "Secondary", guns, lo.secondary, "Pistol or compact SMG"),
-				}
-				add_reset_btn(rf, function()
-					local fl = fields.loadouts[role]
-					fl.primary:SetValue(table.concat(lo.primary or {}, ", "))
-					fl.secondary:SetValue(table.concat(lo.secondary or {}, ", "))
-				end)
-			end
-
-			-- 4. Vehicles
-			local hasVeh = istable(def.vehicles) and #def.vehicles > 0
-			local veh = make_form(right, "Vehicles", hasVeh)
-			fields.vehicles = list_field(veh, "Glide vehicles", cars, def.vehicles)
-			add_reset_btn(veh, function()
-				fields.vehicles:SetValue(table.concat(def.vehicles or {}, ", "))
-			end)
-
-			-- Footer buttons
-			local save = vgui.Create("DButton", footer)
-			save:Dock(LEFT)
-			save:SetWide(130)
-			save:SetText("Save faction")
-			save.DoClick = function()
-				local out = {
-					id = fields.id:GetValue(),
-					name = fields.name:GetValue(),
-					side = fields.side:GetSelected() or def.side,
-					voices = split(fields.voices:GetValue()),
-					models = split(fields.models:GetValue()),
-					vehicles = split(fields.vehicles:GetValue()),
-					allies = split(fields.allies:GetValue()),
-					allyOfAllies = fields.allyOfAllies:GetChecked() == true,
-					loadouts = {},
-				}
-				out.bodygroups, out.bodyRules, out.noBlank = def.bodygroups, def.bodyRules, def.noBlank
-				out.modular = def.modular
-
-				if def.variants then
-					out.variants = def.variants
-					local _, mode = fields.variantMode:GetSelected()
-					out.variantMode = mode or def.variantMode
-				end
-
-				for role, fl in pairs(fields.loadouts) do
-					out.loadouts[role] = { primary = split(fl.primary:GetValue()), secondary = split(fl.secondary:GetValue()) }
-				end
-
-				rtxlib.net.SendLarge("tif_faction_save", util.TableToJSON(out))
-			end
-
-			local resetAll = vgui.Create("DButton", footer)
-			resetAll:Dock(LEFT)
-			resetAll:SetWide(100)
-			resetAll:DockMargin(6, 0, 0, 0)
-			resetAll:SetText("Reset all")
-			resetAll.DoClick = function()
-				edit(currentDef)
-			end
-
-			if def.custom then
-				local del = vgui.Create("DButton", footer)
-				del:Dock(RIGHT)
-				del:SetWide(140)
-				del:SetText(def.builtin and "Reset to default" or "Delete faction")
-				del.DoClick = function()
-					net.Start("tif_faction_delete")
-					net.WriteString(def.id)
-					net.SendToServer()
-				end
-			end
+			general_section(right, def, fields)
+			models_section(right, def, fields)
+			loadout_sections(right, def, fields, guns)
+			vehicle_section(right, def, fields, cars)
+			footer_buttons(footer, def, fields, function() edit(currentDef) end)
 		end
 
 		function f:Refresh()

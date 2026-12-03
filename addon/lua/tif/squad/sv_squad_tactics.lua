@@ -185,11 +185,13 @@ local function prune(list)
 	return out
 end
 
-local function plan(sq, now)
-	if TIF.GOAP and TIF.GOAP.SquadEnabled() then
-		return TIF.GOAP.PlanSquad(sq, now)
+local function all_base(members)
+	for _, m in ipairs(members) do
+		set_role(m, "base", nil)
 	end
+end
 
+local function end_withdraw_hold(sq, now)
 	if sq.withdrawHoldUntil and now > sq.withdrawHoldUntil then
 		local prev = sq.preWithdrawOrder
 		sq.withdrawHoldUntil, sq.preWithdrawOrder = nil, nil
@@ -206,10 +208,9 @@ local function plan(sq, now)
 			SQ.Log(sq, "hold after withdraw over: back to ", prev and prev.kind or "free")
 		end
 	end
+end
 
-	sq.groupA, sq.groupB = prune(sq.groupA), prune(sq.groupB)
-	local members = SQ.Members(sq)
-
+local function search_plan(sq, members, now)
 	local searching, fresh = {}, nil
 	for _, m in ipairs(members) do
 		if m.tifAware == AW.SEARCHING and m.tifSearch then
@@ -224,48 +225,9 @@ local function plan(sq, now)
 	if fresh and TIF.Search then
 		TIF.Search.Plan(sq, searching, fresh.pos, fresh.dir, now)
 	end
+end
 
-	if sq.cqb then return end
-	if TIF.Mounted and TIF.Mounted.Busy(sq) then return end
-
-	if #members < 2 or engaged_count(members) == 0 then
-		if sq.tactic then
-			clear_roles(sq, members)
-		end
-
-		return
-	end
-
-	sq.lastContact = now
-	local k = squad_threat(sq, now)
-
-	if not k then
-		if sq.tactic then
-			clear_roles(sq, members)
-		end
-
-		return
-	end
-
-	local threat = k.pos
-	local o = sq.order.kind
-	local playerLed = IsValid(sq.leader) and sq.leader:IsPlayer()
-
-	if not sq.threatAnchor or sq.threatAnchor:DistToSqr(threat) > 150 * 150 then
-		sq.threatAnchor, sq.threatStill = Vector(threat), now
-	end
-
-	if sq.static then
-		sq.tactic = { kind = "hold" }
-
-		for _, m in ipairs(members) do
-			set_role(m, "base", nil)
-		end
-
-		return
-	end
-
-	sq.peakSize = math.max(sq.peakSize or 0, #members)
+local function consider_withdraw(sq, members, threat, playerLed, now)
 	local t0 = sq.tactic
 
 	if not playerLed and (not t0 or t0.kind ~= "withdraw") and now > (sq.nextWithdraw or 0) then
@@ -302,7 +264,9 @@ local function plan(sq, now)
 			end
 		end
 	end
+end
 
+local function run_withdraw(sq, members, threat, now)
 	if sq.tactic and sq.tactic.kind == "withdraw" then
 		local w = sq.tactic
 		local arrived = 0
@@ -318,37 +282,18 @@ local function plan(sq, now)
 			sq.withdrawHoldUntil = now + 30
 			SQ.SetOrder(sq, "hold", w.goal, (threat - w.goal):Angle().y)
 			sq.tactic = { kind = "hold" }
-
-			for _, m in ipairs(members) do
-				set_role(m, "base", nil)
-			end
+			all_base(members)
 		else
 			for _, m in ipairs(members) do
 				set_role(m, "maneuver", w.goal)
 			end
 		end
 
-		return
+		return true
 	end
+end
 
-	if o == "hold" or playerLed or (#members < 3 and o ~= "advance") then
-		sq.tactic = { kind = "hold" }
-
-		for _, m in ipairs(members) do
-			set_role(m, "base", nil)
-		end
-
-		return
-	end
-
-	local from = centroid(members)
-	local dist = from:Distance(threat)
-	local minRange = 350
-
-	if IsValid(sq.leader) and sq.leader.tifArch then
-		minRange = sq.leader.tifArch.prefRange[1] + 100
-	end
-
+local function consider_flank(sq, members, from, threat, dist, now)
 	local t = sq.tactic
 
 	if (not t or t.kind ~= "flank") and #members >= 4 and now - (sq.threatStill or now) > ST.FLANK_STILL
@@ -365,57 +310,31 @@ local function plan(sq, now)
 		end
 	end
 
-	if t and t.kind == "flank" then
-		local arrived = 0
-		for _, m in ipairs(sq.groupB) do
-			if IsValid(m) and m:GetPos():DistToSqr(t.goal) < 250 * 250 then
-				arrived = arrived + 1
-			end
+	return t
+end
+
+local function run_flank(sq, members, t, now)
+	local arrived = 0
+	for _, m in ipairs(sq.groupB) do
+		if IsValid(m) and m:GetPos():DistToSqr(t.goal) < 250 * 250 then
+			arrived = arrived + 1
 		end
-
-		if arrived >= math.ceil(#sq.groupB / 2) or now - t.started > ST.BOUND_TIMEOUT * 1.5 then
-			sq.tactic = { kind = "engage", started = now }
-
-			for _, m in ipairs(members) do
-				set_role(m, "base", nil)
-			end
-
-			return
-		end
-
-		for _, m in ipairs(sq.groupA) do
-			set_role(m, "base", nil)
-		end
-
-		for _, m in ipairs(sq.groupB) do
-			set_role(m, "maneuver", t.goal)
-		end
-
-		return
 	end
 
-	local obj = o == "advance" and sq.order.pos or nil
-	if obj and from:DistToSqr(obj) < ST.PUSH_ARRIVED * ST.PUSH_ARRIVED then
-		obj = nil
-	end
-
-	local quiet = now - (k.time or now) > ST.PUSH_QUIET
-	local holdClose = not obj or (not quiet and flat(threat - from):Dot(flat(obj - from)) >= ST.PUSH_ON_WAY)
-
-	if t and t.kind == "engage" and now - t.started < 10 and holdClose then
-		return
-	end
-
-	if dist < minRange and holdClose then
+	if arrived >= math.ceil(#sq.groupB / 2) or now - t.started > ST.BOUND_TIMEOUT * 1.5 then
 		sq.tactic = { kind = "engage", started = now }
-
-		for _, m in ipairs(members) do
-			set_role(m, "base", nil)
-		end
-
+		all_base(members)
 		return
 	end
 
+	all_base(sq.groupA)
+
+	for _, m in ipairs(sq.groupB) do
+		set_role(m, "maneuver", t.goal)
+	end
+end
+
+local function run_bound(sq, members, t, threat, dist, obj, now)
 	if not t or t.kind ~= "bound" then
 		if not start_bound(sq, members, threat, now) then return end
 
@@ -468,6 +387,99 @@ local function plan(sq, now)
 	for _, m in ipairs(moving) do
 		set_role(m, "maneuver", t.goal)
 	end
+end
+
+local function plan(sq, now)
+	if TIF.GOAP and TIF.GOAP.SquadEnabled() then
+		return TIF.GOAP.PlanSquad(sq, now)
+	end
+
+	end_withdraw_hold(sq, now)
+
+	sq.groupA, sq.groupB = prune(sq.groupA), prune(sq.groupB)
+	local members = SQ.Members(sq)
+	search_plan(sq, members, now)
+
+	if sq.cqb then return end
+	if TIF.Mounted and TIF.Mounted.Busy(sq) then return end
+
+	if #members < 2 or engaged_count(members) == 0 then
+		if sq.tactic then
+			clear_roles(sq, members)
+		end
+
+		return
+	end
+
+	sq.lastContact = now
+	local k = squad_threat(sq, now)
+
+	if not k then
+		if sq.tactic then
+			clear_roles(sq, members)
+		end
+
+		return
+	end
+
+	local threat = k.pos
+	local o = sq.order.kind
+	local playerLed = IsValid(sq.leader) and sq.leader:IsPlayer()
+
+	if not sq.threatAnchor or sq.threatAnchor:DistToSqr(threat) > 150 * 150 then
+		sq.threatAnchor, sq.threatStill = Vector(threat), now
+	end
+
+	if sq.static then
+		sq.tactic = { kind = "hold" }
+		all_base(members)
+		return
+	end
+
+	sq.peakSize = math.max(sq.peakSize or 0, #members)
+
+	consider_withdraw(sq, members, threat, playerLed, now)
+	if run_withdraw(sq, members, threat, now) then return end
+
+	if o == "hold" or playerLed or (#members < 3 and o ~= "advance") then
+		sq.tactic = { kind = "hold" }
+		all_base(members)
+		return
+	end
+
+	local from = centroid(members)
+	local dist = from:Distance(threat)
+	local minRange = 350
+
+	if IsValid(sq.leader) and sq.leader.tifArch then
+		minRange = sq.leader.tifArch.prefRange[1] + 100
+	end
+
+	local t = consider_flank(sq, members, from, threat, dist, now)
+	if t and t.kind == "flank" then
+		run_flank(sq, members, t, now)
+		return
+	end
+
+	local obj = o == "advance" and sq.order.pos or nil
+	if obj and from:DistToSqr(obj) < ST.PUSH_ARRIVED * ST.PUSH_ARRIVED then
+		obj = nil
+	end
+
+	local quiet = now - (k.time or now) > ST.PUSH_QUIET
+	local holdClose = not obj or (not quiet and flat(threat - from):Dot(flat(obj - from)) >= ST.PUSH_ON_WAY)
+
+	if t and t.kind == "engage" and now - t.started < 10 and holdClose then
+		return
+	end
+
+	if dist < minRange and holdClose then
+		sq.tactic = { kind = "engage", started = now }
+		all_base(members)
+		return
+	end
+
+	run_bound(sq, members, t, threat, dist, obj, now)
 end
 
 timer.Create("tif_squad_tactics", 1, 0, function()

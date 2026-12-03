@@ -321,951 +321,955 @@ local function leave_cover_if_in(npc, reason)
 	end
 end
 
-local function make_actions()
-	return {
-		RGOAP.Action({
-			name = "TakeCover",
-			pre = {},
-			eff = { atCover = true, coverValid = true, exposed = false, inKillzone = false, aimedAt = false },
-			check = function(npc, w)
-				return not w.atCover and w.coverAvailable and not action_cooled(npc, "TakeCover", CurTime())
-			end,
-			cost = function(npc, w)
-				local c = 2.4 - w._coverUse * 1.1
-				local danger = w.underFire or w.aimedAt or w.inKillzone
-				if danger then
-					c = c * 0.6
-				elseif w.targetVisible and w._dist < 320 and w._hpFrac > 0.75 then
-					c = c + 2.5
-				end
-				c = math_max(0.5, c)
+local Actions = {}
 
-				if w._coverDist then
-					c = c + math_max(0, w._coverDist - G.COVER_NEAR) / (danger and G.COVER_RUN_DANGER or G.COVER_RUN_CALM)
-				end
-				return c
-			end,
-			enter = function(npc, ctx, now)
-				if not TIF.CoverBehave.In(npc) then
-					npc.tifNextCoverSearch = 0
-					local opts = {
-						radius = 750,
-						maxTravel = 1000,
-						requireShoot = ctx.goal and ctx.goal.name == "EliminateTarget" or false,
-						noManeuver = true,
-					}
-					if not TIF.CoverBehave.Seek(npc, ctx.c.pos, now, opts) then
-						G.Note(npc, "no cover found")
-						G.MarkActionFailed(npc, "TakeCover", 4.0, now)
-						return false
-					end
-				end
-				if npc.tifCov then npc.tifCov.goap = true end
-				return true
-			end,
-			tick = function(npc, ctx, now)
-				if not TIF.CoverBehave.In(npc) then
-					G.Note(npc, "cover left: " .. tostring(npc.tifCoverLeaveReason))
-					G.MarkActionFailed(npc, "TakeCover", 3.0, now)
-					return "fail"
-				end
+local function action(def)
+	Actions[#Actions + 1] = RGOAP.Action(def)
+end
 
-				local cov = npc.tifCov
-				if not ctx.world.hasAmmo then
-					npc.tifFire.want = false
-				end
+action({
+	name = "TakeCover",
+	pre = {},
+	eff = { atCover = true, coverValid = true, exposed = false, inKillzone = false, aimedAt = false },
+	check = function(npc, w)
+		return not w.atCover and w.coverAvailable and not action_cooled(npc, "TakeCover", CurTime())
+	end,
+	cost = function(npc, w)
+		local c = 2.4 - w._coverUse * 1.1
+		local danger = w.underFire or w.aimedAt or w.inKillzone
+		if danger then
+			c = c * 0.6
+		elseif w.targetVisible and w._dist < 320 and w._hpFrac > 0.75 then
+			c = c + 2.5
+		end
+		c = math_max(0.5, c)
 
-				TIF.CoverBehave.Update(npc, ctx.c, now)
-				if not TIF.CoverBehave.In(npc) then
-					G.Note(npc, "cover left: " .. tostring(npc.tifCoverLeaveReason))
-					G.MarkActionFailed(npc, "TakeCover", 3.0, now)
-					return "fail"
-				end
+		if w._coverDist then
+			c = c + math_max(0, w._coverDist - G.COVER_NEAR) / (danger and G.COVER_RUN_DANGER or G.COVER_RUN_CALM)
+		end
+		return c
+	end,
+	enter = function(npc, ctx, now)
+		if not TIF.CoverBehave.In(npc) then
+			npc.tifNextCoverSearch = 0
+			local opts = {
+				radius = 750,
+				maxTravel = 1000,
+				requireShoot = ctx.goal and ctx.goal.name == "EliminateTarget" or false,
+				noManeuver = true,
+			}
+			if not TIF.CoverBehave.Seek(npc, ctx.c.pos, now, opts) then
+				G.Note(npc, "no cover found")
+				G.MarkActionFailed(npc, "TakeCover", 4.0, now)
+				return false
+			end
+		end
+		if npc.tifCov then npc.tifCov.goap = true end
+		return true
+	end,
+	tick = function(npc, ctx, now)
+		if not TIF.CoverBehave.In(npc) then
+			G.Note(npc, "cover left: " .. tostring(npc.tifCoverLeaveReason))
+			G.MarkActionFailed(npc, "TakeCover", 3.0, now)
+			return "fail"
+		end
 
-				if npc.tifCov and npc.tifCov.phase ~= "move" and npc.tifCov.phase ~= "enter" then
-					return "done"
-				end
+		local cov = npc.tifCov
+		if not ctx.world.hasAmmo then
+			npc.tifFire.want = false
+		end
 
-				local c = ctx.c
-				local m = npc.tifMove
-				if npc.tifCov.phase == "move" and c.visible and ctx.world.hasAmmo and not ctx.world.underFire
-					and m and m.goal and npc:GetPos():DistToSqr(npc.tifCov.origin) > G.COVER_SPRINT_DIST * G.COVER_SPRINT_DIST then
-					Move.SetGoal(npc, npc.tifCov.origin, "tactical", "cover")
-					local aim = aim_point(npc, c, now)
-					npc.tifFace, npc.tifFire.aimPos, npc.tifFire.target, npc.tifFire.want = aim, aim, c.ent, true
-				end
+		TIF.CoverBehave.Update(npc, ctx.c, now)
+		if not TIF.CoverBehave.In(npc) then
+			G.Note(npc, "cover left: " .. tostring(npc.tifCoverLeaveReason))
+			G.MarkActionFailed(npc, "TakeCover", 3.0, now)
+			return "fail"
+		end
 
-				return "running"
-			end,
-		}),
+		if npc.tifCov and npc.tifCov.phase ~= "move" and npc.tifCov.phase ~= "enter" then
+			return "done"
+		end
 
-		RGOAP.Action({
-			name = "RelocateCover",
-			pre = { atCover = true },
-			eff = { coverValid = true, exposed = false, inKillzone = false, aimedAt = false, atSafePosition = true },
-			check = function(npc, w)
-				return not w.coverValid and w.coverAvailable and not action_cooled(npc, "RelocateCover", CurTime())
-			end,
-			cost = 2.2,
-			enter = function(npc, ctx, now)
-				leave_cover_if_in(npc, "goap relocate")
-				npc.tifNextCoverSearch = 0
-				if not TIF.CoverBehave.Seek(npc, ctx.c.pos, now, { radius = 850, maxTravel = 1100, noManeuver = true }) then
-					G.MarkActionFailed(npc, "RelocateCover", 4.0, now)
-					return false
-				end
-				if npc.tifCov then npc.tifCov.goap = true end
-				TIF.Say(npc, "cover_me", 0.5)
-				return true
-			end,
-			tick = function(npc, ctx, now)
-				if not TIF.CoverBehave.In(npc) then
-					return "fail"
-				end
-				TIF.CoverBehave.Update(npc, ctx.c, now)
-				if not TIF.CoverBehave.In(npc) then return "fail" end
-				if npc.tifCov and npc.tifCov.phase ~= "move" and npc.tifCov.phase ~= "enter" then
-					return "done"
-				end
-				return "running"
-			end,
-		}),
+		local c = ctx.c
+		local m = npc.tifMove
+		if npc.tifCov.phase == "move" and c.visible and ctx.world.hasAmmo and not ctx.world.underFire
+			and m and m.goal and npc:GetPos():DistToSqr(npc.tifCov.origin) > G.COVER_SPRINT_DIST * G.COVER_SPRINT_DIST then
+			Move.SetGoal(npc, npc.tifCov.origin, "tactical", "cover")
+			local aim = aim_point(npc, c, now)
+			npc.tifFace, npc.tifFire.aimPos, npc.tifFire.target, npc.tifFire.want = aim, aim, c.ent, true
+		end
 
-		RGOAP.Action({
-			name = "BreakLOS",
-			pre = { exposed = true },
-			eff = { exposed = false, inKillzone = false, aimedAt = false },
-			check = function(npc, w)
-				return not action_cooled(npc, "BreakLOS", CurTime())
-			end,
-			cost = 4.2,
-			enter = function(npc, ctx, now)
-				leave_cover_if_in(npc, "goap dodge")
-				local pt = evasive_point(npc, ctx.c.pos, ctx.world._faction, now)
-					or G.FindRetreatPoint(npc:GetPos(), ctx.c.pos, 260, ctx.world._faction, now)
-				if not pt or not Move.SetGoal(npc, pt, "sprint", "goap_dodge") then
-					G.MarkActionFailed(npc, "BreakLOS", 2.5, now)
-					return false
-				end
-				ctx.actionData.goal = pt
-				ctx.actionData.untilT = now + 2.5
-				npc.tifFace, npc.tifFire.want, npc.tifCoverFire = nil, false, nil
-				TIF.Say(npc, "cover_me", 0.35)
-				return true
-			end,
-			tick = function(npc, ctx, now)
-				local goal = ctx.actionData.goal
-				local m = npc.tifMove
-				npc.tifMode = A.MODE_AIM
-				npc.tifStance = A.STANCE_STAND
-				npc.tifFace, npc.tifFire.want, npc.tifCoverFire = nil, false, nil
+		return "running"
+	end,
+})
 
-				if not goal or npc:GetPos():DistToSqr(goal) < 60 * 60 or now >= ctx.actionData.untilT then
-					Move.Stop(npc)
-					return "done"
-				end
+action({
+	name = "RelocateCover",
+	pre = { atCover = true },
+	eff = { coverValid = true, exposed = false, inKillzone = false, aimedAt = false, atSafePosition = true },
+	check = function(npc, w)
+		return not w.coverValid and w.coverAvailable and not action_cooled(npc, "RelocateCover", CurTime())
+	end,
+	cost = 2.2,
+	enter = function(npc, ctx, now)
+		leave_cover_if_in(npc, "goap relocate")
+		npc.tifNextCoverSearch = 0
+		if not TIF.CoverBehave.Seek(npc, ctx.c.pos, now, { radius = 850, maxTravel = 1100, noManeuver = true }) then
+			G.MarkActionFailed(npc, "RelocateCover", 4.0, now)
+			return false
+		end
+		if npc.tifCov then npc.tifCov.goap = true end
+		TIF.Say(npc, "cover_me", 0.5)
+		return true
+	end,
+	tick = function(npc, ctx, now)
+		if not TIF.CoverBehave.In(npc) then
+			return "fail"
+		end
+		TIF.CoverBehave.Update(npc, ctx.c, now)
+		if not TIF.CoverBehave.In(npc) then return "fail" end
+		if npc.tifCov and npc.tifCov.phase ~= "move" and npc.tifCov.phase ~= "enter" then
+			return "done"
+		end
+		return "running"
+	end,
+})
 
-				if m and m.goal == nil and m.result ~= nil then
-					if m.result == "arrived" then return "done" end
-					G.MarkActionFailed(npc, "BreakLOS", 2.5, now)
-					return "fail"
-				end
+action({
+	name = "BreakLOS",
+	pre = { exposed = true },
+	eff = { exposed = false, inKillzone = false, aimedAt = false },
+	check = function(npc, w)
+		return not action_cooled(npc, "BreakLOS", CurTime())
+	end,
+	cost = 4.2,
+	enter = function(npc, ctx, now)
+		leave_cover_if_in(npc, "goap dodge")
+		local pt = evasive_point(npc, ctx.c.pos, ctx.world._faction, now)
+			or G.FindRetreatPoint(npc:GetPos(), ctx.c.pos, 260, ctx.world._faction, now)
+		if not pt or not Move.SetGoal(npc, pt, "sprint", "goap_dodge") then
+			G.MarkActionFailed(npc, "BreakLOS", 2.5, now)
+			return false
+		end
+		ctx.actionData.goal = pt
+		ctx.actionData.untilT = now + 2.5
+		npc.tifFace, npc.tifFire.want, npc.tifCoverFire = nil, false, nil
+		TIF.Say(npc, "cover_me", 0.35)
+		return true
+	end,
+	tick = function(npc, ctx, now)
+		local goal = ctx.actionData.goal
+		local m = npc.tifMove
+		npc.tifMode = A.MODE_AIM
+		npc.tifStance = A.STANCE_STAND
+		npc.tifFace, npc.tifFire.want, npc.tifCoverFire = nil, false, nil
 
-				if not Move.Moving(npc) and not Move.SetGoal(npc, goal, "sprint", "goap_dodge") then
-					G.MarkActionFailed(npc, "BreakLOS", 2.5, now)
-					return "fail"
-				end
-				return "running"
-			end,
-		}),
+		if not goal or npc:GetPos():DistToSqr(goal) < 60 * 60 or now >= ctx.actionData.untilT then
+			Move.Stop(npc)
+			return "done"
+		end
 
-		RGOAP.Action({
-			name = "ReloadInCover",
-			pre = { atCover = true, coverValid = true },
-			eff = { hasAmmo = true, ammoLow = false },
-			cost = 1.0,
-			enter = function(npc, ctx, now)
-				npc.tifFire.want = false
-				if not Weapon.Reloading(npc) then
-					Weapon.StartReload(npc)
-				end
-				return true
-			end,
-			tick = function(npc, ctx, now)
-				npc.tifFire.want = false
-				if TIF.CoverBehave.In(npc) then
-					TIF.CoverBehave.Update(npc, ctx.c, now)
-				end
-				if not Weapon.Reloading(npc) then
-					local w = npc.tifWep
-					if w and w.ammo > 0 then
-						return "done"
-					end
-					Weapon.StartReload(npc)
-				end
-				return "running"
-			end,
-		}),
+		if m and m.goal == nil and m.result ~= nil then
+			if m.result == "arrived" then return "done" end
+			G.MarkActionFailed(npc, "BreakLOS", 2.5, now)
+			return "fail"
+		end
 
-		RGOAP.Action({
-			name = "ReloadExposed",
-			pre = {},
-			eff = { hasAmmo = true, ammoLow = false },
-			cost = 8.5,
-			enter = function(npc, ctx, now)
-				npc.tifFire.want = false
-				if not Weapon.Reloading(npc) then
-					Weapon.StartReload(npc)
-				end
-				if ctx.world._dist < G.CLOSE_RELOAD then
-					Move.Stop(npc)
-					return true
-				end
-				local back = G.FindRetreatPoint(npc:GetPos(), ctx.c.pos, 260, ctx.world._faction, now)
-					or evasive_point(npc, ctx.c.pos, ctx.world._faction, now)
-				if back and Move.SetGoal(npc, back, "sprint", "goap_reload") then
-					ctx.actionData.goal = back
-					npc.tifFace, npc.tifCoverFire = nil, nil
-				end
-				return true
-			end,
-			tick = function(npc, ctx, now)
-				npc.tifFire.want = false
-				npc.tifMode = A.MODE_AIM
-				local moving = Move.Moving(npc)
-				npc.tifStance = moving and A.STANCE_STAND or A.STANCE_CROUCH
-				npc.tifFace = moving and nil or (ctx.c.pos + UP40)
-				if not Weapon.Reloading(npc) then
-					return "done"
-				end
-				return "running"
-			end,
-		}),
+		if not Move.Moving(npc) and not Move.SetGoal(npc, goal, "sprint", "goap_dodge") then
+			G.MarkActionFailed(npc, "BreakLOS", 2.5, now)
+			return "fail"
+		end
+		return "running"
+	end,
+})
 
-		RGOAP.Action({
-			name = "ReloadConcealed",
-			pre = {},
-			eff = { hasAmmo = true, ammoLow = false },
-			check = function(npc, w)
-				return not w.targetVisible and not w.underFire and not w.atCover
-			end,
-			cost = 1.3,
-			enter = function(npc, ctx, now)
-				npc.tifFire.want = false
-				Move.Stop(npc)
-				if not Weapon.Reloading(npc) then
-					Weapon.StartReload(npc)
-				end
-				return true
-			end,
-			tick = function(npc, ctx, now)
-				npc.tifFire.want = false
-				npc.tifMode = A.MODE_AIM
-				npc.tifStance = A.STANCE_CROUCH
-				npc.tifFace = ctx.c.pos + UP40
-				if not Weapon.Reloading(npc) then
-					return "done"
-				end
-				return "running"
-			end,
-		}),
+action({
+	name = "ReloadInCover",
+	pre = { atCover = true, coverValid = true },
+	eff = { hasAmmo = true, ammoLow = false },
+	cost = 1.0,
+	enter = function(npc, ctx, now)
+		npc.tifFire.want = false
+		if not Weapon.Reloading(npc) then
+			Weapon.StartReload(npc)
+		end
+		return true
+	end,
+	tick = function(npc, ctx, now)
+		npc.tifFire.want = false
+		if TIF.CoverBehave.In(npc) then
+			TIF.CoverBehave.Update(npc, ctx.c, now)
+		end
+		if not Weapon.Reloading(npc) then
+			local w = npc.tifWep
+			if w and w.ammo > 0 then
+				return "done"
+			end
+			Weapon.StartReload(npc)
+		end
+		return "running"
+	end,
+})
 
-		RGOAP.Action({
-			name = "PeekAttack",
-			pre = { atCover = true, coverValid = true, hasAmmo = true },
-			eff = { targetEliminated = true },
-			check = function(npc, w)
-				return not action_cooled(npc, "PeekAttack", CurTime())
-			end,
-			cost = function(npc, w)
-				return 1.2 + (w.targetVisible and 0 or 0.8)
-			end,
-			tick = function(npc, ctx, now)
-				if not TIF.CoverBehave.In(npc) then
-					G.Note(npc, "cover left: " .. tostring(npc.tifCoverLeaveReason))
-					G.MarkActionFailed(npc, "TakeCover", 3.5, now)
-					return "fail"
-				end
-				if not ctx.world.hasAmmo then
-					G.Note(npc, "empty")
-					return "fail"
-				end
-				if not ctx.world.coverValid then
-					G.Note(npc, "cover no longer protects")
-					leave_cover_if_in(npc, "goap cover compromised")
-					G.MarkActionFailed(npc, "TakeCover", 3.5, now)
-					return "fail"
-				end
-				local holdFor = ctx.world._squadCoordinated and 9.0 or 3.5
-				if not ctx.c.visible and ctx.world._lost > holdFor and not ctx.world.underFire and ctx.world.squadOrder ~= "suppress" then
-					G.Note(npc, "lost contact")
-					G.MarkActionFailed(npc, "PeekAttack", 4.0, now)
-					return "fail"
-				end
+action({
+	name = "ReloadExposed",
+	pre = {},
+	eff = { hasAmmo = true, ammoLow = false },
+	cost = 8.5,
+	enter = function(npc, ctx, now)
+		npc.tifFire.want = false
+		if not Weapon.Reloading(npc) then
+			Weapon.StartReload(npc)
+		end
+		if ctx.world._dist < G.CLOSE_RELOAD then
+			Move.Stop(npc)
+			return true
+		end
+		local back = G.FindRetreatPoint(npc:GetPos(), ctx.c.pos, 260, ctx.world._faction, now)
+			or evasive_point(npc, ctx.c.pos, ctx.world._faction, now)
+		if back and Move.SetGoal(npc, back, "sprint", "goap_reload") then
+			ctx.actionData.goal = back
+			npc.tifFace, npc.tifCoverFire = nil, nil
+		end
+		return true
+	end,
+	tick = function(npc, ctx, now)
+		npc.tifFire.want = false
+		npc.tifMode = A.MODE_AIM
+		local moving = Move.Moving(npc)
+		npc.tifStance = moving and A.STANCE_STAND or A.STANCE_CROUCH
+		npc.tifFace = moving and nil or (ctx.c.pos + UP40)
+		if not Weapon.Reloading(npc) then
+			return "done"
+		end
+		return "running"
+	end,
+})
 
-				TIF.CoverBehave.Update(npc, ctx.c, now)
-				return "running"
-			end,
-		}),
+action({
+	name = "ReloadConcealed",
+	pre = {},
+	eff = { hasAmmo = true, ammoLow = false },
+	check = function(npc, w)
+		return not w.targetVisible and not w.underFire and not w.atCover
+	end,
+	cost = 1.3,
+	enter = function(npc, ctx, now)
+		npc.tifFire.want = false
+		Move.Stop(npc)
+		if not Weapon.Reloading(npc) then
+			Weapon.StartReload(npc)
+		end
+		return true
+	end,
+	tick = function(npc, ctx, now)
+		npc.tifFire.want = false
+		npc.tifMode = A.MODE_AIM
+		npc.tifStance = A.STANCE_CROUCH
+		npc.tifFace = ctx.c.pos + UP40
+		if not Weapon.Reloading(npc) then
+			return "done"
+		end
+		return "running"
+	end,
+})
 
-		RGOAP.Action({
-			name = "SuppressFromCover",
-			pre = { atCover = true, coverValid = true, hasAmmo = true, hasFireLane = true },
-			eff = { targetSuppressed = true },
-			check = function(npc, w)
-				return not w._suppressFatigued and not action_cooled(npc, "SuppressFromCover", CurTime())
-			end,
-			cost = 1.1,
-			enter = function(npc, ctx, now)
-				TIF.Say(npc, "suppressing", 0.45)
-				ctx.actionData.untilT = now + 2.5
-				return true
-			end,
-			tick = function(npc, ctx, now)
-				if not TIF.CoverBehave.In(npc) or not ctx.world.hasAmmo or not ctx.world.coverValid then
-					return "fail"
-				end
-				if not ctx.world.hasFireLane then
-					G.MarkActionFailed(npc, "SuppressFromCover", 3.5, now)
-					return "fail"
-				end
-				TIF.CoverBehave.Update(npc, ctx.c, now)
-				if now >= ctx.actionData.untilT then
-					if npc.tifGoap then npc.tifGoap.lastSuppressEnd = now end
-					G.MarkActionFailed(npc, "SuppressFromCover", 4.0, now)
-					return "done"
-				end
-				return "running"
-			end,
-		}),
+action({
+	name = "PeekAttack",
+	pre = { atCover = true, coverValid = true, hasAmmo = true },
+	eff = { targetEliminated = true },
+	check = function(npc, w)
+		return not action_cooled(npc, "PeekAttack", CurTime())
+	end,
+	cost = function(npc, w)
+		return 1.2 + (w.targetVisible and 0 or 0.8)
+	end,
+	tick = function(npc, ctx, now)
+		if not TIF.CoverBehave.In(npc) then
+			G.Note(npc, "cover left: " .. tostring(npc.tifCoverLeaveReason))
+			G.MarkActionFailed(npc, "TakeCover", 3.5, now)
+			return "fail"
+		end
+		if not ctx.world.hasAmmo then
+			G.Note(npc, "empty")
+			return "fail"
+		end
+		if not ctx.world.coverValid then
+			G.Note(npc, "cover no longer protects")
+			leave_cover_if_in(npc, "goap cover compromised")
+			G.MarkActionFailed(npc, "TakeCover", 3.5, now)
+			return "fail"
+		end
+		local holdFor = ctx.world._squadCoordinated and 9.0 or 3.5
+		if not ctx.c.visible and ctx.world._lost > holdFor and not ctx.world.underFire and ctx.world.squadOrder ~= "suppress" then
+			G.Note(npc, "lost contact")
+			G.MarkActionFailed(npc, "PeekAttack", 4.0, now)
+			return "fail"
+		end
 
-		RGOAP.Action({
-			name = "SuppressOpen",
-			pre = { hasAmmo = true, hasFireLane = true },
-			eff = { targetSuppressed = true },
-			check = function(npc, w)
-				return not w._suppressFatigued and not action_cooled(npc, "SuppressOpen", CurTime())
-			end,
-			cost = function(npc, w)
-				return w.exposed and 3.6 or 1.8
-			end,
-			enter = function(npc, ctx, now)
-				if not ctx.world.hasFireLane then
-					G.MarkActionFailed(npc, "SuppressOpen", 4.0, now)
-					return false
-				end
-				TIF.Say(npc, "suppressing", 0.45)
-				ctx.actionData.untilT = now + 2.2
-				Move.Stop(npc)
-				return true
-			end,
-			tick = function(npc, ctx, now)
-				if not ctx.world.hasAmmo then return "fail" end
-				if not ctx.world.hasFireLane then
-					npc.tifFire.want = false
-					G.MarkActionFailed(npc, "SuppressOpen", 4.0, now)
-					return "fail"
-				end
+		TIF.CoverBehave.Update(npc, ctx.c, now)
+		return "running"
+	end,
+})
 
-				local c = ctx.c
-				local aim = c.visible and aim_point(npc, c, now) or (c.pos + UP40)
-				npc.tifMode = A.MODE_AIM
-				npc.tifStance = keep_moving_fire(npc, ctx, now, false) and A.STANCE_STAND or A.STANCE_CROUCH
-				npc.tifFace = aim
-				npc.tifFire.aimPos = aim
-				npc.tifFire.target = c.ent
-				npc.tifFire.want = true
+action({
+	name = "SuppressFromCover",
+	pre = { atCover = true, coverValid = true, hasAmmo = true, hasFireLane = true },
+	eff = { targetSuppressed = true },
+	check = function(npc, w)
+		return not w._suppressFatigued and not action_cooled(npc, "SuppressFromCover", CurTime())
+	end,
+	cost = 1.1,
+	enter = function(npc, ctx, now)
+		TIF.Say(npc, "suppressing", 0.45)
+		ctx.actionData.untilT = now + 2.5
+		return true
+	end,
+	tick = function(npc, ctx, now)
+		if not TIF.CoverBehave.In(npc) or not ctx.world.hasAmmo or not ctx.world.coverValid then
+			return "fail"
+		end
+		if not ctx.world.hasFireLane then
+			G.MarkActionFailed(npc, "SuppressFromCover", 3.5, now)
+			return "fail"
+		end
+		TIF.CoverBehave.Update(npc, ctx.c, now)
+		if now >= ctx.actionData.untilT then
+			if npc.tifGoap then npc.tifGoap.lastSuppressEnd = now end
+			G.MarkActionFailed(npc, "SuppressFromCover", 4.0, now)
+			return "done"
+		end
+		return "running"
+	end,
+})
 
-				if now >= ctx.actionData.untilT then
-					npc.tifFire.want = false
-					if npc.tifGoap then npc.tifGoap.lastSuppressEnd = now end
-					G.MarkActionFailed(npc, "SuppressOpen", 4.5, now)
-					return "done"
-				end
-				return "running"
-			end,
-		}),
+action({
+	name = "SuppressOpen",
+	pre = { hasAmmo = true, hasFireLane = true },
+	eff = { targetSuppressed = true },
+	check = function(npc, w)
+		return not w._suppressFatigued and not action_cooled(npc, "SuppressOpen", CurTime())
+	end,
+	cost = function(npc, w)
+		return w.exposed and 3.6 or 1.8
+	end,
+	enter = function(npc, ctx, now)
+		if not ctx.world.hasFireLane then
+			G.MarkActionFailed(npc, "SuppressOpen", 4.0, now)
+			return false
+		end
+		TIF.Say(npc, "suppressing", 0.45)
+		ctx.actionData.untilT = now + 2.2
+		Move.Stop(npc)
+		return true
+	end,
+	tick = function(npc, ctx, now)
+		if not ctx.world.hasAmmo then return "fail" end
+		if not ctx.world.hasFireLane then
+			npc.tifFire.want = false
+			G.MarkActionFailed(npc, "SuppressOpen", 4.0, now)
+			return "fail"
+		end
 
-		RGOAP.Action({
-			name = "ThrowGrenadeFlush",
-			pre = { hasGrenade = true, targetInCover = true },
-			eff = { targetInCover = false, targetSuppressed = true },
-			check = function(npc, w)
-				return TIF.GrenadeMW ~= nil and not action_cooled(npc, "ThrowGrenadeFlush", CurTime())
-			end,
-			cost = 1.4,
-			enter = function(npc, ctx, now)
-				local GRN = TIF.GrenadeMW
-				if not GRN then return false end
+		local c = ctx.c
+		local aim = c.visible and aim_point(npc, c, now) or (c.pos + UP40)
+		npc.tifMode = A.MODE_AIM
+		npc.tifStance = keep_moving_fire(npc, ctx, now, false) and A.STANCE_STAND or A.STANCE_CROUCH
+		npc.tifFace = aim
+		npc.tifFire.aimPos = aim
+		npc.tifFire.target = c.ent
+		npc.tifFire.want = true
 
-				local ad = ctx.actionData
-				ad.count = npc.tifGrenades or 0
-				ad.untilT = now + 3.0
-				npc.tifGrenadeAsk = now + 3.0
+		if now >= ctx.actionData.untilT then
+			npc.tifFire.want = false
+			if npc.tifGoap then npc.tifGoap.lastSuppressEnd = now end
+			G.MarkActionFailed(npc, "SuppressOpen", 4.5, now)
+			return "done"
+		end
+		return "running"
+	end,
+})
 
-				if TIF.CoverBehave.In(npc) then
-					ad.mode = "cover"
-					return true
-				end
+action({
+	name = "ThrowGrenadeFlush",
+	pre = { hasGrenade = true, targetInCover = true },
+	eff = { targetInCover = false, targetSuppressed = true },
+	check = function(npc, w)
+		return TIF.GrenadeMW ~= nil and not action_cooled(npc, "ThrowGrenadeFlush", CurTime())
+	end,
+	cost = 1.4,
+	enter = function(npc, ctx, now)
+		local GRN = TIF.GrenadeMW
+		if not GRN then return false end
 
-				if not GRN.OpenThrow then
-					npc.tifGrenadeAsk = nil
-					G.MarkActionFailed(npc, "ThrowGrenadeFlush", 6.0, now)
-					return false
-				end
+		local ad = ctx.actionData
+		ad.count = npc.tifGrenades or 0
+		ad.untilT = now + 3.0
+		npc.tifGrenadeAsk = now + 3.0
 
-				Move.Stop(npc)
-				npc.tifFire.want = false
-				ad.mode = "open"
-				ad.retryUntil = now + 1.5
-				local ok, why = GRN.OpenThrow(npc, ctx.c, now, math_max(ctx.world._lost, 3))
-				ad.opened, ad.why = ok or false, why
-				return true
-			end,
-			tick = function(npc, ctx, now)
-				local GRN = TIF.GrenadeMW
-				local ad = ctx.actionData
-				if not GRN then return "fail" end
+		if TIF.CoverBehave.In(npc) then
+			ad.mode = "cover"
+			return true
+		end
 
-				local thrown = (npc.tifGrenades or 0) < (ad.count or 0)
-				local ready = not GRN.Ready or GRN.Ready(npc, now)
+		if not GRN.OpenThrow then
+			npc.tifGrenadeAsk = nil
+			G.MarkActionFailed(npc, "ThrowGrenadeFlush", 6.0, now)
+			return false
+		end
 
-				if ad.mode == "cover" then
-					if not TIF.CoverBehave.In(npc) then
-						return thrown and "done" or "fail"
-					end
+		Move.Stop(npc)
+		npc.tifFire.want = false
+		ad.mode = "open"
+		ad.retryUntil = now + 1.5
+		local ok, why = GRN.OpenThrow(npc, ctx.c, now, math_max(ctx.world._lost, 3))
+		ad.opened, ad.why = ok or false, why
+		return true
+	end,
+	tick = function(npc, ctx, now)
+		local GRN = TIF.GrenadeMW
+		local ad = ctx.actionData
+		if not GRN then return "fail" end
 
-					TIF.CoverBehave.Update(npc, ctx.c, now)
-					local cov = npc.tifCov
-					if cov and cov.phase == "grenade" then return "running" end
+		local thrown = (npc.tifGrenades or 0) < (ad.count or 0)
+		local ready = not GRN.Ready or GRN.Ready(npc, now)
 
-					if thrown then
-						G.MarkActionFailed(npc, "ThrowGrenadeFlush", 12.0, now)
-						return "done"
-					end
+		if ad.mode == "cover" then
+			if not TIF.CoverBehave.In(npc) then
+				return thrown and "done" or "fail"
+			end
 
-					if now >= ad.untilT or not ready then
-						G.Note(npc, "cover throw: " .. tostring(npc.tifGrenadeWhy or (ready and "timed out" or "cooldown")))
-						G.MarkActionFailed(npc, "ThrowGrenadeFlush", 6.0, now)
-						return "fail"
-					end
+			TIF.CoverBehave.Update(npc, ctx.c, now)
+			local cov = npc.tifCov
+			if cov and cov.phase == "grenade" then return "running" end
 
-					return "running"
-				end
+			if thrown then
+				G.MarkActionFailed(npc, "ThrowGrenadeFlush", 12.0, now)
+				return "done"
+			end
 
-				if npc.tifThrow and GRN.OpenThink(npc, now) then
-					return "running"
-				end
-
-				if ad.opened or thrown then
-					G.MarkActionFailed(npc, "ThrowGrenadeFlush", 12.0, now)
-					return "done"
-				end
-
-				if now < (ad.retryUntil or 0) and ready then
-					Move.Stop(npc)
-					npc.tifFire.want = false
-					local ok, why = GRN.OpenThrow(npc, ctx.c, now, math_max(ctx.world._lost, 3))
-					ad.opened, ad.why = ok or false, why or ad.why
-					return "running"
-				end
-
-				G.Note(npc, tostring(ad.why or (ready and "timed out" or "cooldown")))
+			if now >= ad.untilT or not ready then
+				G.Note(npc, "cover throw: " .. tostring(npc.tifGrenadeWhy or (ready and "timed out" or "cooldown")))
 				G.MarkActionFailed(npc, "ThrowGrenadeFlush", 6.0, now)
 				return "fail"
-			end,
-			exit = function(npc)
-				npc.tifGrenadeAsk = nil
-			end,
-		}),
+			end
 
-		RGOAP.Action({
-			name = "FlankManeuver",
-			pre = { hasAmmo = true },
-			eff = { targetFlanked = true, targetInCover = false, targetVisible = true, hasFireLane = true },
-			check = function(npc, w)
-				local minD = w.squadOrder == "flank" and 260 or 340
-				return w._dist > minD and not action_cooled(npc, "FlankManeuver", CurTime())
-			end,
-			cost = function(npc, w)
-				local c = 3.2 - w._aggression * 1.2
-				if w.squadOrder == "flank" then c = c * 0.5 end
-				return math_max(0.8, c)
-			end,
-			enter = function(npc, ctx, now)
-				leave_cover_if_in(npc, "goap flank")
-				local dir = ctx.world._directive
-				local dest = (dir and dir.order == "flank" and dir.goal)
-					or G.FindFlankPoint(npc:GetPos(), ctx.c.pos, ctx.c.ent, ctx.world._faction, now)
-				if not dest then
-					G.Note(npc, "no flank point")
-					G.MarkActionFailed(npc, "FlankManeuver", 5.0, now)
-					return false
-				end
+			return "running"
+		end
 
-				ctx.actionData.goal = dest
-				ctx.actionData.untilT = now + 12.0
-				TIF.Say(npc, "moving", 0.5)
-				return true
-			end,
-			tick = function(npc, ctx, now)
-				local goal = ctx.actionData.goal
-				if not goal then return "fail" end
+		if npc.tifThrow and GRN.OpenThink(npc, now) then
+			return "running"
+		end
 
-				local pos = npc:GetPos()
-				if pos:DistToSqr(goal) < 120 * 120 then
-					Move.Stop(npc)
-					return "done"
-				end
+		if ad.opened or thrown then
+			G.MarkActionFailed(npc, "ThrowGrenadeFlush", 12.0, now)
+			return "done"
+		end
 
-				if now >= ctx.actionData.untilT then
-					G.Note(npc, "timed out")
-					G.MarkActionFailed(npc, "FlankManeuver", 5.0, now)
-					return "fail"
-				end
+		if now < (ad.retryUntil or 0) and ready then
+			Move.Stop(npc)
+			npc.tifFire.want = false
+			local ok, why = GRN.OpenThrow(npc, ctx.c, now, math_max(ctx.world._lost, 3))
+			ad.opened, ad.why = ok or false, why or ad.why
+			return "running"
+		end
 
-				local sp = Move.CombatGait and Move.CombatGait(npc, goal) or "sprint"
-				if not Move.SetGoal(npc, goal, sp, "maneuver") then
-					G.Note(npc, "no route (" .. tostring(npc.tifMove and (npc.tifMove.rejected or npc.tifMove.result)) .. ")")
-					G.MarkActionFailed(npc, "FlankManeuver", 5.0, now)
-					return "fail"
-				end
+		G.Note(npc, tostring(ad.why or (ready and "timed out" or "cooldown")))
+		G.MarkActionFailed(npc, "ThrowGrenadeFlush", 6.0, now)
+		return "fail"
+	end,
+	exit = function(npc)
+		npc.tifGrenadeAsk = nil
+	end,
+})
 
-				npc.tifMode = A.MODE_AIM
-				npc.tifStance = A.STANCE_STAND
-				if ctx.c.visible and sp ~= "sprint" then
-					local aim = aim_point(npc, ctx.c, now)
-					npc.tifFace, npc.tifFire.aimPos, npc.tifFire.want = aim, aim, true
-				else
-					npc.tifFace, npc.tifFire.want = nil, false
-				end
+action({
+	name = "FlankManeuver",
+	pre = { hasAmmo = true },
+	eff = { targetFlanked = true, targetInCover = false, targetVisible = true, hasFireLane = true },
+	check = function(npc, w)
+		local minD = w.squadOrder == "flank" and 260 or 340
+		return w._dist > minD and not action_cooled(npc, "FlankManeuver", CurTime())
+	end,
+	cost = function(npc, w)
+		local c = 3.2 - w._aggression * 1.2
+		if w.squadOrder == "flank" then c = c * 0.5 end
+		return math_max(0.8, c)
+	end,
+	enter = function(npc, ctx, now)
+		leave_cover_if_in(npc, "goap flank")
+		local dir = ctx.world._directive
+		local dest = (dir and dir.order == "flank" and dir.goal)
+			or G.FindFlankPoint(npc:GetPos(), ctx.c.pos, ctx.c.ent, ctx.world._faction, now)
+		if not dest then
+			G.Note(npc, "no flank point")
+			G.MarkActionFailed(npc, "FlankManeuver", 5.0, now)
+			return false
+		end
 
-				return "running"
-			end,
-		}),
+		ctx.actionData.goal = dest
+		ctx.actionData.untilT = now + 12.0
+		TIF.Say(npc, "moving", 0.5)
+		return true
+	end,
+	tick = function(npc, ctx, now)
+		local goal = ctx.actionData.goal
+		if not goal then return "fail" end
 
-		RGOAP.Action({
-			name = "PushAttack",
-			pre = { hasAmmo = true },
-			eff = { targetEliminated = true, targetPressed = true, targetVisible = true },
-			check = function(npc, w)
-				return w._reachable ~= false and not action_cooled(npc, "PushAttack", CurTime())
-					and not (TIF.Morale and TIF.Morale.Shaken(npc))
-			end,
-			cost = function(npc, w)
-				local c = 3.0 - w._aggression * 1.4
-				if w.targetVulnerable or w.squadOrder == "push" then
-					c = c * 0.55
-				else
-					if w._squadCoordinated then
-						c = c + 1.5
-					end
-					if w.targetVisible then
-						c = c + math_max(0, w._dist - G.PUSH_FREE_DIST) / G.PUSH_RUN_COST
-					end
-				end
-				return math_max(0.7, c)
-			end,
-			enter = function(npc, ctx, now)
-				leave_cover_if_in(npc, "goap push")
-				TIF.Say(npc, "advance", 0.45)
-				ctx.actionData.untilT = now + 6.0
-				return true
-			end,
-			tick = function(npc, ctx, now)
-				if not ctx.world.hasAmmo then return "fail" end
+		local pos = npc:GetPos()
+		if pos:DistToSqr(goal) < 120 * 120 then
+			Move.Stop(npc)
+			return "done"
+		end
 
-				local c = ctx.c
-				local dir = ctx.world._directive
-				local arch = npc.tifArch or {}
-				local prefMin = c.visible and math_max(160, (arch.prefRange and arch.prefRange[1]) or 200) or 85
-				local pushGoal = dir and dir.order == "push" and dir.goal
-				local rawGoal
-				if c.visible then
-					rawGoal = pushGoal or short_of(npc, c.pos, prefMin)
-				else
-					rawGoal = pushGoal or c.pos
-				end
-				local dist = npc:GetPos():Distance(rawGoal)
+		if now >= ctx.actionData.untilT then
+			G.Note(npc, "timed out")
+			G.MarkActionFailed(npc, "FlankManeuver", 5.0, now)
+			return "fail"
+		end
 
-				npc.tifMode = A.MODE_AIM
-				npc.tifStance = A.STANCE_STAND
+		local sp = Move.CombatGait and Move.CombatGait(npc, goal) or "sprint"
+		if not Move.SetGoal(npc, goal, sp, "maneuver") then
+			G.Note(npc, "no route (" .. tostring(npc.tifMove and (npc.tifMove.rejected or npc.tifMove.result)) .. ")")
+			G.MarkActionFailed(npc, "FlankManeuver", 5.0, now)
+			return "fail"
+		end
 
-				if dist > 100 then
-					local sp = dist > 220 and "sprint" or "tactical"
-					if c.visible and ctx.world._dist < G.PUSH_FIRE_RANGE then
-						sp = "tactical"
-					end
-					local okGoal = Move.SetGoal(npc, rawGoal, sp, "advance")
-					if not okGoal and not c.visible and not pushGoal then
-						okGoal = Move.SetGoal(npc, short_of(npc, c.pos, 85), sp, "advance")
-					end
-					if not okGoal then
-						G.Note(npc, "no route (" .. tostring(npc.tifMove and (npc.tifMove.rejected or npc.tifMove.result)) .. ")")
-						G.MarkActionFailed(npc, "PushAttack", 3.0, now)
-						return "fail"
-					end
-					if c.visible and sp ~= "sprint" then
-						local aim = aim_point(npc, c, now)
-						npc.tifFace, npc.tifFire.aimPos, npc.tifFire.want, npc.tifFire.target = aim, aim, true, c.ent
-					else
-						npc.tifFace, npc.tifFire.want = nil, false
-					end
-				else
-					Move.Stop(npc)
-					if c.visible then
-						local aim = aim_point(npc, c, now)
-						npc.tifFace, npc.tifFire.aimPos, npc.tifFire.want, npc.tifFire.target = aim, aim, true, c.ent
-						if now >= ctx.actionData.untilT then
-							return "done"
-						end
-					else
-						npc.tifFace, npc.tifFire.want = c.pos + UP40, false
-						return "done"
-					end
-				end
+		npc.tifMode = A.MODE_AIM
+		npc.tifStance = A.STANCE_STAND
+		if ctx.c.visible and sp ~= "sprint" then
+			local aim = aim_point(npc, ctx.c, now)
+			npc.tifFace, npc.tifFire.aimPos, npc.tifFire.want = aim, aim, true
+		else
+			npc.tifFace, npc.tifFire.want = nil, false
+		end
 
-				return "running"
-			end,
-		}),
+		return "running"
+	end,
+})
 
-		RGOAP.Action({
-			name = "ReacquireTarget",
-			pre = { hasAmmo = true },
-			eff = { targetVisible = true, hasFireLane = true },
-			check = function(npc, w)
-				return not w.targetVisible and w._reachable ~= false and not action_cooled(npc, "ReacquireTarget", CurTime())
-			end,
-			cost = function(npc, w)
-				return w._recentDanger and 7.0 or 2.6
-			end,
-			enter = function(npc, ctx, now)
-				leave_cover_if_in(npc, "goap reacquire")
-				ctx.actionData.untilT = now + 6.0
-				return true
-			end,
-			tick = function(npc, ctx, now)
-				if ctx.c.visible then return "done" end
-				if now >= ctx.actionData.untilT then
-					G.Note(npc, "timed out")
-					return "fail"
-				end
+action({
+	name = "PushAttack",
+	pre = { hasAmmo = true },
+	eff = { targetEliminated = true, targetPressed = true, targetVisible = true },
+	check = function(npc, w)
+		return w._reachable ~= false and not action_cooled(npc, "PushAttack", CurTime())
+			and not (TIF.Morale and TIF.Morale.Shaken(npc))
+	end,
+	cost = function(npc, w)
+		local c = 3.0 - w._aggression * 1.4
+		if w.targetVulnerable or w.squadOrder == "push" then
+			c = c * 0.55
+		else
+			if w._squadCoordinated then
+				c = c + 1.5
+			end
+			if w.targetVisible then
+				c = c + math_max(0, w._dist - G.PUSH_FREE_DIST) / G.PUSH_RUN_COST
+			end
+		end
+		return math_max(0.7, c)
+	end,
+	enter = function(npc, ctx, now)
+		leave_cover_if_in(npc, "goap push")
+		TIF.Say(npc, "advance", 0.45)
+		ctx.actionData.untilT = now + 6.0
+		return true
+	end,
+	tick = function(npc, ctx, now)
+		if not ctx.world.hasAmmo then return "fail" end
 
-				local goal = ctx.c.pos
-				if G.InKillzone(ctx.world._faction, goal, now) then
-					local flank = G.FindFlankPoint(npc:GetPos(), ctx.c.pos, ctx.c.ent, ctx.world._faction, now)
-					if flank then goal = flank end
-				end
+		local c = ctx.c
+		local dir = ctx.world._directive
+		local arch = npc.tifArch or {}
+		local prefMin = c.visible and math_max(160, (arch.prefRange and arch.prefRange[1]) or 200) or 85
+		local pushGoal = dir and dir.order == "push" and dir.goal
+		local rawGoal
+		if c.visible then
+			rawGoal = pushGoal or short_of(npc, c.pos, prefMin)
+		else
+			rawGoal = pushGoal or c.pos
+		end
+		local dist = npc:GetPos():Distance(rawGoal)
 
-				local dist = npc:GetPos():Distance(goal)
-				if dist < 95 then
-					Move.Stop(npc)
-					return "done"
-				end
+		npc.tifMode = A.MODE_AIM
+		npc.tifStance = A.STANCE_STAND
 
-				local sp = dist > 200 and "sprint" or "tactical"
-				npc.tifMode = A.MODE_AIM
-				npc.tifStance = A.STANCE_STAND
-				npc.tifFace = sp == "sprint" and nil or (ctx.c.pos + UP40)
-				npc.tifFire.want = false
-
-				if not Move.SetGoal(npc, goal, sp, "reacquire") and not Move.SetGoal(npc, short_of(npc, ctx.c.pos, 85), sp, "reacquire") then
-					G.Note(npc, "no route (" .. tostring(npc.tifMove and (npc.tifMove.rejected or npc.tifMove.result)) .. ")")
-					G.MarkActionFailed(npc, "ReacquireTarget", 3.0, now)
-					return "fail"
-				end
-
-				return "running"
-			end,
-		}),
-
-		RGOAP.Action({
-			name = "MeleeAssault",
-			pre = { targetClose = true },
-			eff = { targetEliminated = true },
-			check = function(npc, w)
-				return TIF.MeleeMW ~= nil and not action_cooled(npc, "MeleeAssault", CurTime())
-			end,
-			cost = 0.9,
-			enter = function(npc, ctx, now)
-				if TIF.MeleeMW and TIF.MeleeMW.Try(npc, ctx.c, now) then
-					return true
-				end
-				G.MarkActionFailed(npc, "MeleeAssault", 3.0, now)
-				return false
-			end,
-			tick = function(npc, ctx, now)
-				if TIF.MeleeMW and TIF.MeleeMW.Busy(npc, now) then
-					return "running"
-				end
-				return "done"
-			end,
-		}),
-
-		RGOAP.Action({
-			name = "OpenEngage",
-			pre = { hasAmmo = true, targetVisible = true },
-			eff = { targetEliminated = true },
-			cost = function(npc, w)
-				if w._dist < 320 and not w.underFire and not w.aimedAt then
-					return 1.4
-				end
-				if not w.atCover and (not w.coverAvailable or action_cooled(npc, "TakeCover", CurTime())) then
-					return 1.3
-				end
-				local c = 3.2 + w._coverUse * 1.1 - w._aggression * 1.0
-				if w.underFire or w.aimedAt then c = c + 2.2 end
-				return math_max(1.3, c)
-			end,
-			tick = function(npc, ctx, now)
-				if not ctx.world.hasAmmo or not ctx.c.visible then return "fail" end
-
-				local c = ctx.c
-				local arch = npc.tifArch or {}
+		if dist > 100 then
+			local sp = dist > 220 and "sprint" or "tactical"
+			if c.visible and ctx.world._dist < G.PUSH_FIRE_RANGE then
+				sp = "tactical"
+			end
+			local okGoal = Move.SetGoal(npc, rawGoal, sp, "advance")
+			if not okGoal and not c.visible and not pushGoal then
+				okGoal = Move.SetGoal(npc, short_of(npc, c.pos, 85), sp, "advance")
+			end
+			if not okGoal then
+				G.Note(npc, "no route (" .. tostring(npc.tifMove and (npc.tifMove.rejected or npc.tifMove.result)) .. ")")
+				G.MarkActionFailed(npc, "PushAttack", 3.0, now)
+				return "fail"
+			end
+			if c.visible and sp ~= "sprint" then
 				local aim = aim_point(npc, c, now)
-				local dist = ctx.world._dist
-
-				npc.tifMode = A.MODE_AIM
-				npc.tifFace = aim
-				npc.tifFire.aimPos = aim
-				npc.tifFire.target = c.ent
-				npc.tifFire.want = true
-
-				local prefLo = math_min(115, arch.prefRange and arch.prefRange[1] or 115)
-				local prefHi = arch.prefRange and arch.prefRange[2] or 1200
-
-				if dist < prefLo then
-					local ad = ctx.actionData
-					local m = npc.tifMove
-					local pos = npc:GetPos()
-					if ad.backGoal and (pos:DistToSqr(ad.backGoal) < 70 * 70 or (m and m.goal == nil and m.result ~= nil)) then
-						ad.backGoal = nil
-						if m and (m.result == "fail" or m.result == "stuck" or m.result == "timeout") then
-							ad.backBlockedUntil = now + 2.5
-						end
-					end
-
-					if not ad.backGoal and now >= (ad.backBlockedUntil or 0) then
-						ad.backGoal = G.FindRetreatPoint(pos, c.pos, 320, ctx.world._faction, now)
-						if not ad.backGoal then
-							ad.backBlockedUntil = now + 2.5
-						end
-					end
-
-					if ad.backGoal then
-						npc.tifStance = A.STANCE_STAND
-						if not Move.Moving(npc) and not Move.SetGoal(npc, ad.backGoal, "tactical", "back_off") then
-							ad.backGoal = nil
-							ad.backBlockedUntil = now + 2.5
-							Move.Stop(npc)
-						end
-					else
-						Move.Stop(npc)
-						npc.tifStance = A.STANCE_STAND
-					end
-				elseif dist > prefHi then
-					ctx.actionData.backGoal = nil
-					local sp = Move.CombatGait and Move.CombatGait(npc, c.pos) or "sprint"
-					Move.SetGoal(npc, short_of(npc, c.pos, prefHi * 0.8), sp, "advance")
-					if sp == "sprint" then
-						npc.tifFace, npc.tifFire.want = nil, false
-					end
-					npc.tifStance = A.STANCE_STAND
-				else
-					ctx.actionData.backGoal = nil
-					if keep_moving_fire(npc, ctx, now, true) then
-						return "running"
-					end
-					Move.Stop(npc)
-
-					local BP = TIF.BipodMW
-					if BP and not npc.tifBipod and arch.prefRange and dist >= arch.prefRange[1] and BP.Update(npc, c, now) then
-						return "running"
-					end
-
-					npc.tifStance = (dist > 450 and (arch.crouchChance or 0.4) > 0.25) and A.STANCE_CROUCH or A.STANCE_STAND
-				end
-
-				return "running"
-			end,
-		}),
-
-		RGOAP.Action({
-			name = "FallbackMove",
-			pre = {},
-			eff = { atSafePosition = true, exposed = false, inKillzone = false },
-			check = function(npc, w)
-				return not action_cooled(npc, "FallbackMove", CurTime())
-			end,
-			cost = function(npc, w)
-				if w.squadOrder == "fallback" then return 2.0 end
-				return w._hpFrac < 0.3 and 3.5 or 7.0
-			end,
-			enter = function(npc, ctx, now)
-				leave_cover_if_in(npc, "goap fallback")
-				local dir = ctx.world._directive
-				local pos = npc:GetPos()
-				local dest = dir and dir.order == "fallback" and dir.goal
-				if dest and pos:DistToSqr(dest) < 140 * 140 then
-					dest = nil
-				end
-				if not dest then
-					dest = G.FindRetreatPoint(pos, ctx.c.pos, 500, ctx.world._faction, now)
-				end
-				if not dest or not Move.SetGoal(npc, dest, "sprint", "fallback") then
-					G.MarkActionFailed(npc, "FallbackMove", 3.0, now)
-					return false
-				end
-
-				ctx.actionData.goal = dest
-				ctx.actionData.untilT = now + 7.0
-				npc.tifFace, npc.tifFire.want, npc.tifCoverFire = nil, false, nil
-				TIF.Say(npc, "retreat", 0.5)
-				return true
-			end,
-			tick = function(npc, ctx, now)
-				local goal = ctx.actionData.goal
-				local m = npc.tifMove
-				npc.tifMode = A.MODE_AIM
-				npc.tifStance = A.STANCE_STAND
-				npc.tifFire.want = false
-				npc.tifFace = nil
-				npc.tifCoverFire = nil
-
-				if not goal or npc:GetPos():DistToSqr(goal) < 140 * 140 or now >= ctx.actionData.untilT then
-					Move.Stop(npc)
+				npc.tifFace, npc.tifFire.aimPos, npc.tifFire.want, npc.tifFire.target = aim, aim, true, c.ent
+			else
+				npc.tifFace, npc.tifFire.want = nil, false
+			end
+		else
+			Move.Stop(npc)
+			if c.visible then
+				local aim = aim_point(npc, c, now)
+				npc.tifFace, npc.tifFire.aimPos, npc.tifFire.want, npc.tifFire.target = aim, aim, true, c.ent
+				if now >= ctx.actionData.untilT then
 					return "done"
 				end
+			else
+				npc.tifFace, npc.tifFire.want = c.pos + UP40, false
+				return "done"
+			end
+		end
 
-				if m and m.goal == nil and m.result ~= nil then
-					if m.result == "arrived" then return "done" end
-					G.MarkActionFailed(npc, "FallbackMove", 3.0, now)
-					return "fail"
+		return "running"
+	end,
+})
+
+action({
+	name = "ReacquireTarget",
+	pre = { hasAmmo = true },
+	eff = { targetVisible = true, hasFireLane = true },
+	check = function(npc, w)
+		return not w.targetVisible and w._reachable ~= false and not action_cooled(npc, "ReacquireTarget", CurTime())
+	end,
+	cost = function(npc, w)
+		return w._recentDanger and 7.0 or 2.6
+	end,
+	enter = function(npc, ctx, now)
+		leave_cover_if_in(npc, "goap reacquire")
+		ctx.actionData.untilT = now + 6.0
+		return true
+	end,
+	tick = function(npc, ctx, now)
+		if ctx.c.visible then return "done" end
+		if now >= ctx.actionData.untilT then
+			G.Note(npc, "timed out")
+			return "fail"
+		end
+
+		local goal = ctx.c.pos
+		if G.InKillzone(ctx.world._faction, goal, now) then
+			local flank = G.FindFlankPoint(npc:GetPos(), ctx.c.pos, ctx.c.ent, ctx.world._faction, now)
+			if flank then goal = flank end
+		end
+
+		local dist = npc:GetPos():Distance(goal)
+		if dist < 95 then
+			Move.Stop(npc)
+			return "done"
+		end
+
+		local sp = dist > 200 and "sprint" or "tactical"
+		npc.tifMode = A.MODE_AIM
+		npc.tifStance = A.STANCE_STAND
+		npc.tifFace = sp == "sprint" and nil or (ctx.c.pos + UP40)
+		npc.tifFire.want = false
+
+		if not Move.SetGoal(npc, goal, sp, "reacquire") and not Move.SetGoal(npc, short_of(npc, ctx.c.pos, 85), sp, "reacquire") then
+			G.Note(npc, "no route (" .. tostring(npc.tifMove and (npc.tifMove.rejected or npc.tifMove.result)) .. ")")
+			G.MarkActionFailed(npc, "ReacquireTarget", 3.0, now)
+			return "fail"
+		end
+
+		return "running"
+	end,
+})
+
+action({
+	name = "MeleeAssault",
+	pre = { targetClose = true },
+	eff = { targetEliminated = true },
+	check = function(npc, w)
+		return TIF.MeleeMW ~= nil and not action_cooled(npc, "MeleeAssault", CurTime())
+	end,
+	cost = 0.9,
+	enter = function(npc, ctx, now)
+		if TIF.MeleeMW and TIF.MeleeMW.Try(npc, ctx.c, now) then
+			return true
+		end
+		G.MarkActionFailed(npc, "MeleeAssault", 3.0, now)
+		return false
+	end,
+	tick = function(npc, ctx, now)
+		if TIF.MeleeMW and TIF.MeleeMW.Busy(npc, now) then
+			return "running"
+		end
+		return "done"
+	end,
+})
+
+action({
+	name = "OpenEngage",
+	pre = { hasAmmo = true, targetVisible = true },
+	eff = { targetEliminated = true },
+	cost = function(npc, w)
+		if w._dist < 320 and not w.underFire and not w.aimedAt then
+			return 1.4
+		end
+		if not w.atCover and (not w.coverAvailable or action_cooled(npc, "TakeCover", CurTime())) then
+			return 1.3
+		end
+		local c = 3.2 + w._coverUse * 1.1 - w._aggression * 1.0
+		if w.underFire or w.aimedAt then c = c + 2.2 end
+		return math_max(1.3, c)
+	end,
+	tick = function(npc, ctx, now)
+		if not ctx.world.hasAmmo or not ctx.c.visible then return "fail" end
+
+		local c = ctx.c
+		local arch = npc.tifArch or {}
+		local aim = aim_point(npc, c, now)
+		local dist = ctx.world._dist
+
+		npc.tifMode = A.MODE_AIM
+		npc.tifFace = aim
+		npc.tifFire.aimPos = aim
+		npc.tifFire.target = c.ent
+		npc.tifFire.want = true
+
+		local prefLo = math_min(115, arch.prefRange and arch.prefRange[1] or 115)
+		local prefHi = arch.prefRange and arch.prefRange[2] or 1200
+
+		if dist < prefLo then
+			local ad = ctx.actionData
+			local m = npc.tifMove
+			local pos = npc:GetPos()
+			if ad.backGoal and (pos:DistToSqr(ad.backGoal) < 70 * 70 or (m and m.goal == nil and m.result ~= nil)) then
+				ad.backGoal = nil
+				if m and (m.result == "fail" or m.result == "stuck" or m.result == "timeout") then
+					ad.backBlockedUntil = now + 2.5
 				end
+			end
 
-				if not Move.Moving(npc) and not Move.SetGoal(npc, goal, "sprint", "fallback") then
-					G.MarkActionFailed(npc, "FallbackMove", 3.0, now)
-					return "fail"
+			if not ad.backGoal and now >= (ad.backBlockedUntil or 0) then
+				ad.backGoal = G.FindRetreatPoint(pos, c.pos, 320, ctx.world._faction, now)
+				if not ad.backGoal then
+					ad.backBlockedUntil = now + 2.5
 				end
+			end
 
+			if ad.backGoal then
+				npc.tifStance = A.STANCE_STAND
+				if not Move.Moving(npc) and not Move.SetGoal(npc, ad.backGoal, "tactical", "back_off") then
+					ad.backGoal = nil
+					ad.backBlockedUntil = now + 2.5
+					Move.Stop(npc)
+				end
+			else
+				Move.Stop(npc)
+				npc.tifStance = A.STANCE_STAND
+			end
+		elseif dist > prefHi then
+			ctx.actionData.backGoal = nil
+			local sp = Move.CombatGait and Move.CombatGait(npc, c.pos) or "sprint"
+			Move.SetGoal(npc, short_of(npc, c.pos, prefHi * 0.8), sp, "advance")
+			if sp == "sprint" then
+				npc.tifFace, npc.tifFire.want = nil, false
+			end
+			npc.tifStance = A.STANCE_STAND
+		else
+			ctx.actionData.backGoal = nil
+			if keep_moving_fire(npc, ctx, now, true) then
 				return "running"
-			end,
-		}),
-	}
+			end
+			Move.Stop(npc)
+
+			local BP = TIF.BipodMW
+			if BP and not npc.tifBipod and arch.prefRange and dist >= arch.prefRange[1] and BP.Update(npc, c, now) then
+				return "running"
+			end
+
+			npc.tifStance = (dist > 450 and (arch.crouchChance or 0.4) > 0.25) and A.STANCE_CROUCH or A.STANCE_STAND
+		end
+
+		return "running"
+	end,
+})
+
+action({
+	name = "FallbackMove",
+	pre = {},
+	eff = { atSafePosition = true, exposed = false, inKillzone = false },
+	check = function(npc, w)
+		return not action_cooled(npc, "FallbackMove", CurTime())
+	end,
+	cost = function(npc, w)
+		if w.squadOrder == "fallback" then return 2.0 end
+		return w._hpFrac < 0.3 and 3.5 or 7.0
+	end,
+	enter = function(npc, ctx, now)
+		leave_cover_if_in(npc, "goap fallback")
+		local dir = ctx.world._directive
+		local pos = npc:GetPos()
+		local dest = dir and dir.order == "fallback" and dir.goal
+		if dest and pos:DistToSqr(dest) < 140 * 140 then
+			dest = nil
+		end
+		if not dest then
+			dest = G.FindRetreatPoint(pos, ctx.c.pos, 500, ctx.world._faction, now)
+		end
+		if not dest or not Move.SetGoal(npc, dest, "sprint", "fallback") then
+			G.MarkActionFailed(npc, "FallbackMove", 3.0, now)
+			return false
+		end
+
+		ctx.actionData.goal = dest
+		ctx.actionData.untilT = now + 7.0
+		npc.tifFace, npc.tifFire.want, npc.tifCoverFire = nil, false, nil
+		TIF.Say(npc, "retreat", 0.5)
+		return true
+	end,
+	tick = function(npc, ctx, now)
+		local goal = ctx.actionData.goal
+		local m = npc.tifMove
+		npc.tifMode = A.MODE_AIM
+		npc.tifStance = A.STANCE_STAND
+		npc.tifFire.want = false
+		npc.tifFace = nil
+		npc.tifCoverFire = nil
+
+		if not goal or npc:GetPos():DistToSqr(goal) < 140 * 140 or now >= ctx.actionData.untilT then
+			Move.Stop(npc)
+			return "done"
+		end
+
+		if m and m.goal == nil and m.result ~= nil then
+			if m.result == "arrived" then return "done" end
+			G.MarkActionFailed(npc, "FallbackMove", 3.0, now)
+			return "fail"
+		end
+
+		if not Move.Moving(npc) and not Move.SetGoal(npc, goal, "sprint", "fallback") then
+			G.MarkActionFailed(npc, "FallbackMove", 3.0, now)
+			return "fail"
+		end
+
+		return "running"
+	end,
+})
+
+local Goals = {}
+
+local function goal(def)
+	Goals[#Goals + 1] = RGOAP.Goal(def)
 end
 
-local function make_goals()
-	return {
-		RGOAP.Goal({
-			name = "EscapeDanger",
-			desired = { exposed = false, inKillzone = false },
-			priority = function(npc, w)
-				local pinned = w._supp > G.PINNED_SUPP
-				if w.inKillzone and (w.underFire or w.aimedAt) then
-					if w.coverAvailable or w.atCover then return 96 end
-					if pinned then return 90 end
-				end
-				local closeFight = w.targetVisible and w._dist < G.FIGHT_DIST and w.hasAmmo
-				if closeFight then
-					if w.atCover and not w.coverValid then return 86 end
-					return 0
-				end
-				if w.exposed and w.aimedAt and (w.underFire or w._hpFrac < 0.7) then
-					if w.coverAvailable then return 92 end
-					return pinned and 88 or 0
-				end
-				if w.exposed and pinned then return 88 end
-				if w.atCover and not w.coverValid then return 86 end
-				return 0
-			end,
-		}),
+goal({
+	name = "EscapeDanger",
+	desired = { exposed = false, inKillzone = false },
+	priority = function(npc, w)
+		local pinned = w._supp > G.PINNED_SUPP
+		if w.inKillzone and (w.underFire or w.aimedAt) then
+			if w.coverAvailable or w.atCover then return 96 end
+			if pinned then return 90 end
+		end
+		local closeFight = w.targetVisible and w._dist < G.FIGHT_DIST and w.hasAmmo
+		if closeFight then
+			if w.atCover and not w.coverValid then return 86 end
+			return 0
+		end
+		if w.exposed and w.aimedAt and (w.underFire or w._hpFrac < 0.7) then
+			if w.coverAvailable then return 92 end
+			return pinned and 88 or 0
+		end
+		if w.exposed and pinned then return 88 end
+		if w.atCover and not w.coverValid then return 86 end
+		return 0
+	end,
+})
 
-		RGOAP.Goal({
-			name = "ReloadSafely",
-			desired = { hasAmmo = true, ammoLow = false },
-			priority = function(npc, w)
-				if not w.hasAmmo then return 94 end
-				if w.ammoLow and not w.targetVisible and not w._mateReloading then return 68 end
-				return 0
-			end,
-		}),
+goal({
+	name = "ReloadSafely",
+	desired = { hasAmmo = true, ammoLow = false },
+	priority = function(npc, w)
+		if not w.hasAmmo then return 94 end
+		if w.ammoLow and not w.targetVisible and not w._mateReloading then return 68 end
+		return 0
+	end,
+})
 
-		RGOAP.Goal({
-			name = "Fallback",
-			desired = { atSafePosition = true },
-			priority = function(npc, w)
-				if w.squadOrder == "fallback" then return 90 end
-				if w._hpFrac < 0.18 and w.underFire and not w.atCover then return 84 end
-				return 0
-			end,
-		}),
+goal({
+	name = "Fallback",
+	desired = { atSafePosition = true },
+	priority = function(npc, w)
+		if w.squadOrder == "fallback" then return 90 end
+		if w._hpFrac < 0.18 and w.underFire and not w.atCover then return 84 end
+		return 0
+	end,
+})
 
-		RGOAP.Goal({
-			name = "FlushEnemy",
-			desired = { targetInCover = false },
-			priority = function(npc, w)
-				if not w.targetInCover then return 0 end
-				if w.squadOrder == "flush" then return 82 end
-				if w.hasGrenade and w._dist <= 850 and not action_cooled(npc, "ThrowGrenadeFlush", CurTime()) then
-					return 66
-				end
-				return 0
-			end,
-		}),
+goal({
+	name = "FlushEnemy",
+	desired = { targetInCover = false },
+	priority = function(npc, w)
+		if not w.targetInCover then return 0 end
+		if w.squadOrder == "flush" then return 82 end
+		if w.hasGrenade and w._dist <= 850 and not action_cooled(npc, "ThrowGrenadeFlush", CurTime()) then
+			return 66
+		end
+		return 0
+	end,
+})
 
-		RGOAP.Goal({
-			name = "ExecuteFlank",
-			desired = { targetFlanked = true },
-			priority = function(npc, w)
-				if w.targetFlanked then return 0 end
-				if w.squadOrder == "flank" then return 78 end
-				if w.targetInCover and not w.hasGrenade and w._aggression >= 0.6 and w._dist > 350 then return 58 end
-				return 0
-			end,
-		}),
+goal({
+	name = "ExecuteFlank",
+	desired = { targetFlanked = true },
+	priority = function(npc, w)
+		if w.targetFlanked then return 0 end
+		if w.squadOrder == "flank" then return 78 end
+		if w.targetInCover and not w.hasGrenade and w._aggression >= 0.6 and w._dist > 350 then return 58 end
+		return 0
+	end,
+})
 
-		RGOAP.Goal({
-			name = "ExploitPush",
-			desired = { targetEliminated = true, targetPressed = true },
-			priority = function(npc, w)
-				if w._reachable == false then return 0 end
-				if w.squadOrder == "push" then return 76 end
-				if w._recentDanger then return 0 end
-				if w.targetVulnerable and w._dist < 850 and not w.underFire then
-					return 64 + w._aggression * 14
-				end
-				if w._squadCoordinated then return 0 end
-				if not w.targetVisible and w._lost >= 2.5 and w._dist < 750 and not w.underFire and not w.inKillzone then
-					return 60 + w._aggression * 10
-				end
-				if w.targetInCover and not w.hasGrenade and w._dist < 550 and not w.underFire and not w.inKillzone then
-					return 60 + w._aggression * 10
-				end
-				return 0
-			end,
-		}),
+goal({
+	name = "ExploitPush",
+	desired = { targetEliminated = true, targetPressed = true },
+	priority = function(npc, w)
+		if w._reachable == false then return 0 end
+		if w.squadOrder == "push" then return 76 end
+		if w._recentDanger then return 0 end
+		if w.targetVulnerable and w._dist < 850 and not w.underFire then
+			return 64 + w._aggression * 14
+		end
+		if w._squadCoordinated then return 0 end
+		if not w.targetVisible and w._lost >= 2.5 and w._dist < 750 and not w.underFire and not w.inKillzone then
+			return 60 + w._aggression * 10
+		end
+		if w.targetInCover and not w.hasGrenade and w._dist < 550 and not w.underFire and not w.inKillzone then
+			return 60 + w._aggression * 10
+		end
+		return 0
+	end,
+})
 
-		RGOAP.Goal({
-			name = "SuppressEnemy",
-			desired = { targetSuppressed = true },
-			priority = function(npc, w)
-				if w.squadOrder ~= "suppress" then return 0 end
-				if w._suppressFatigued then return 0 end
-				if not w.hasFireLane and w._lost > 2.5 then return 0 end
-				return w.hasFireLane and 74 or 56
-			end,
-		}),
+goal({
+	name = "SuppressEnemy",
+	desired = { targetSuppressed = true },
+	priority = function(npc, w)
+		if w.squadOrder ~= "suppress" then return 0 end
+		if w._suppressFatigued then return 0 end
+		if not w.hasFireLane and w._lost > 2.5 then return 0 end
+		return w.hasFireLane and 74 or 56
+	end,
+})
 
-		RGOAP.Goal({
-			name = "EliminateTarget",
-			desired = { targetEliminated = true },
-			priority = function(npc, w)
-				return w.hasTarget and 52 or 0
-			end,
-		}),
-	}
-end
+goal({
+	name = "EliminateTarget",
+	desired = { targetEliminated = true },
+	priority = function(npc, w)
+		return w.hasTarget and 52 or 0
+	end,
+})
 
-G.Actions = make_actions()
-G.Goals = make_goals()
+G.Actions = Actions
+G.Goals = Goals
 G.Planner = RGOAP.Planner(G.Actions, 64)

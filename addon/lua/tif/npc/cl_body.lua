@@ -983,10 +983,7 @@ local function clip_driven(clip)
 	return (U and not U[src] and TIF.Rig.GunHold) and 1 or 0
 end
 
-local function compose(ent, st, dt, now)
-	local legs = st.legs
-	if not legs then return end
-
+local function track_velocity(ent, st, dt)
 	local pos = ent:GetPos()
 	local vx, vy, vz = 0, 0, 0
 
@@ -1019,11 +1016,11 @@ local function compose(ent, st, dt, now)
 	st.grade = st.grade and Damp(st.grade, g, 4, dt) or g
 	local lv = WorldToLocal(sv, angle_zero, vector_origin, ent:GetAngles())
 	local relAng = math_deg(math_atan2(lv.y, lv.x))
-	local mode, stance = ent:GetTIFMode(), ent:GetTIFStance()
-	st.idleT = st.idleT + dt
-	st.loopOffset = st.loopOffset or (ent:EntIndex() * 0.737) % 7
 
-	st.legCycle = st.legCycle or {}
+	return speed, relAng
+end
+
+local function read_act(ent, st, now)
 	local actName = ent:GetNW2String("tif_act", "")
 
 	if actName ~= (st.footAct or "") then
@@ -1075,189 +1072,188 @@ local function compose(ent, st, dt, now)
 	st.wasFullBody = st.fullBody
 	st.ubAct = nil
 	st.hipWant = 0
+
+	return actName, actClip, baseClip, caim
+end
+
+local function prone_targets(ent, st, PR, speed, relAng, now)
 	local LT
 
-	local proneAct = actClip and (string.sub(actName, 1, 10) == "mwg_throw_" or actName == "mwp_flash" or string.sub(actName, 1, 8) == "mwp_csta"
-		or string.sub(actName, 1, 8) == "mwp_csto" or string.sub(actName, 1, 9) == "mwp_dive_" or string.sub(actName, 1, 9) == "mwp_turn_"
-		or string.sub(actName, 1, 12) == "mwz_fire_pr_")
-	local PR = (st.vbProne and not proneAct) and legs.prone or nil
+	local t0 = ent:GetNW2Float("tif_prone_t", now)
+	local tr = st.vbProne == 1 and PR.down or (st.vbProne == 3 and PR.up or nil)
+	local PRp = st.pistol and PR.pistol or nil
 
-	if PR then
-		local t0 = ent:GetNW2Float("tif_prone_t", now)
-		local tr = st.vbProne == 1 and PR.down or (st.vbProne == 3 and PR.up or nil)
-		local PRp = st.pistol and PR.pistol or nil
-
-		if PRp and st.vbProne == 3 and PRp.up then
-			tr = PRp.up
-		end
-
-		local BPd = st.wkind == "lmg" and PR.bipod
-		if tr and BPd then
-			if st.vbProne == 1 then
-				if st.bipodDownT ~= t0 then
-					st.bipodDownT = t0
-					st.bipodDown = ent:GetTIFMode() == 1 and BPd.into ~= nil
-				end
-
-				if st.bipodDown then
-					tr = BPd.into
-				end
-			elseif st.vbProne == 3 then
-				if st.bipodUpT ~= t0 then
-					st.bipodUpT = t0
-					st.bipodUp = st.bipod == "set" and BPd.out ~= nil
-				end
-
-				if st.bipodUp then
-					tr = BPd.out
-				end
-			end
-		end
-
-		if tr then
-			local span = ((tr == (BPd and BPd.out) or tr == (PRp and PRp.up)) and PR.up) and PR.up.dur or tr.dur
-			st.legCycle[tr] = math.Clamp((now - t0) / math.max(0.05, span), 0, 1)
-			LT = { [tr] = 1 }
-			st.bipod = nil
-
-			if st.bipodDown and st.vbProne == 1 then
-				st.bipodWantT = now
-			end
-		else
-			LT = {}
-			local moveK = PR.crawl and math.Clamp(speed / 12, 0, 1) or 0
-
-			local rs = ent:GetTIFReloadStart()
-			local RL = st.pistol and PR.reloadPistol or PR.reload
-			local ru = rs > 0 and (now - rs) / math.max(0.3, st.mwReloadTime or 2.2) or 1
-
-			local BP = st.wkind == "lmg" and PR.bipod
-			local still = PR.aim and ent:GetTIFMode() == 1 and moveK < 0.5
-
-			if BP then
-				local want = still and ru >= 1
-
-				if want then
-					st.bipodWantT = now
-				elseif ru >= 1 and moveK < 0.5 and st.bipodWantT and now - st.bipodWantT < Bd.BIPOD_HOLD then
-					want = true
-				end
-
-				if st.bipodDown then
-					st.bipodDown = nil
-
-					if want then
-						st.bipod, st.bipodT = "set", now
-					end
-				end
-
-				if want and st.bipod ~= "set" then
-					st.bipod, st.bipodT = "set", now
-				elseif not want and st.bipod then
-					st.bipod = nil
-				end
-			else
-				st.bipod = nil
-			end
-
-			if RL and ru < 1 and not st.bipod then
-				st.legCycle[RL] = math.Clamp(ru, 0, 1)
-				st.magClip, st.magU, st.magKey = RL, st.legCycle[RL], rs
-				add(LT, RL, 1)
-				st.aim9 = nil
-			elseif st.bipod == "set" then
-				st.aim9 = BP.aim.aim9
-				add(LT, BP.aim, 1)
-			else
-				local AIMc = (PRp and PRp.aim) or PR.aim
-				local IDLEc = (PRp and PRp.idle) or PR.idle
-				st.aim9 = still and AIMc.aim9 or nil
-
-				local tw = st.proneTw
-				if tw and (still or moveK > 0.05 or now - st.proneTwT >= tw.dur) then
-					st.proneTw, tw = nil, nil
-				end
-
-				if not tw and not still and moveK < 0.05 and PR.twitches and now >= (st.proneTwNext or 0) then
-					if st.proneTwNext then
-						tw = PR.twitches[math.random(#PR.twitches)]
-						st.proneTw, st.proneTwT = tw, now
-					end
-
-					st.proneTwNext = now + math.Rand(8, 16)
-				end
-
-				if tw then
-					st.legCycle[tw] = math.Clamp((now - st.proneTwT) / tw.dur, 0, 1)
-					add(LT, tw, 1 - moveK)
-				else
-					add(LT, still and AIMc or IDLEc, 1 - moveK)
-				end
-
-				if moveK > 0 then
-					if PRp and PRp.crawl8 and math.abs(relAng) < 35 then
-						add(LT, PRp.crawl8, moveK)
-					else
-						local a, b, k = A.PickDir(PR.crawl, relAng)
-						add(LT, a, moveK * (1 - k))
-						add(LT, b, moveK * k)
-					end
-				end
-			end
-		end
-
-		st.fullBody = true
-		actClip = nil
-	elseif actClip then
-		local rate = ent:GetNW2Float("tif_act_rate", 1)
-		local t = (now - ent:GetNW2Float("tif_act_t", now)) * math.abs(rate)
-		local u
-
-		if actClip.loop and (actClip.speed or 0) < 1 then
-			if not st.actLoopT0 then
-				st.actLoopT0 = ent:GetNW2Float("tif_act_t", now)
-			end
-
-			u = ((now - st.actLoopT0) / actClip.dur) % 1
-		else
-			st.actLoopT0 = nil
-			u = actClip.loop and (t / actClip.dur) % 1 or math.Clamp(t / actClip.dur, 0, 1)
-
-			if rate < 0 then
-				u = 1 - u
-			end
-		end
-
-		local fixed = ent:GetNW2Float("tif_act_cycle", -1)
-		if fixed >= 0 then
-			st.cycleSm = st.cycleSm and Damp(st.cycleSm, fixed, 12, dt) or fixed
-			u = st.cycleSm
-		else
-			st.cycleSm = nil
-		end
-
-		st.actClipCur, st.actU = actClip, u
-
-		if string.find(actName, "reload", 1, true) then
-			st.magClip, st.magU, st.magKey = actClip, u, ent:GetNW2Float("tif_act_t", 0)
-		end
-
-		if baseClip then
-			st.legCycle[baseClip] = ((now + st.loopOffset) / baseClip.dur) % 1
-			LT = { [baseClip] = 1 }
-			st.ubAct, st.ubActCycle = actClip, u
-		else
-			st.legCycle[actClip] = u
-			LT = { [actClip] = 1 }
-		end
-
-		if caim then
-			mode = 1
-		end
-	else
-		LT = (TIF.BomberCl and TIF.BomberCl.Legs(ent, st, speed)) or leg_targets(st, legs, mode, stance, speed, relAng)
+	if PRp and st.vbProne == 3 and PRp.up then
+		tr = PRp.up
 	end
 
+	local BPd = st.wkind == "lmg" and PR.bipod
+	if tr and BPd then
+		if st.vbProne == 1 then
+			if st.bipodDownT ~= t0 then
+				st.bipodDownT = t0
+				st.bipodDown = ent:GetTIFMode() == 1 and BPd.into ~= nil
+			end
+
+			if st.bipodDown then
+				tr = BPd.into
+			end
+		elseif st.vbProne == 3 then
+			if st.bipodUpT ~= t0 then
+				st.bipodUpT = t0
+				st.bipodUp = st.bipod == "set" and BPd.out ~= nil
+			end
+
+			if st.bipodUp then
+				tr = BPd.out
+			end
+		end
+	end
+
+	if tr then
+		local span = ((tr == (BPd and BPd.out) or tr == (PRp and PRp.up)) and PR.up) and PR.up.dur or tr.dur
+		st.legCycle[tr] = math.Clamp((now - t0) / math.max(0.05, span), 0, 1)
+		LT = { [tr] = 1 }
+		st.bipod = nil
+
+		if st.bipodDown and st.vbProne == 1 then
+			st.bipodWantT = now
+		end
+	else
+		LT = {}
+		local moveK = PR.crawl and math.Clamp(speed / 12, 0, 1) or 0
+
+		local rs = ent:GetTIFReloadStart()
+		local RL = st.pistol and PR.reloadPistol or PR.reload
+		local ru = rs > 0 and (now - rs) / math.max(0.3, st.mwReloadTime or 2.2) or 1
+
+		local BP = st.wkind == "lmg" and PR.bipod
+		local still = PR.aim and ent:GetTIFMode() == 1 and moveK < 0.5
+
+		if BP then
+			local want = still and ru >= 1
+
+			if want then
+				st.bipodWantT = now
+			elseif ru >= 1 and moveK < 0.5 and st.bipodWantT and now - st.bipodWantT < Bd.BIPOD_HOLD then
+				want = true
+			end
+
+			if st.bipodDown then
+				st.bipodDown = nil
+
+				if want then
+					st.bipod, st.bipodT = "set", now
+				end
+			end
+
+			if want and st.bipod ~= "set" then
+				st.bipod, st.bipodT = "set", now
+			elseif not want and st.bipod then
+				st.bipod = nil
+			end
+		else
+			st.bipod = nil
+		end
+
+		if RL and ru < 1 and not st.bipod then
+			st.legCycle[RL] = math.Clamp(ru, 0, 1)
+			st.magClip, st.magU, st.magKey = RL, st.legCycle[RL], rs
+			add(LT, RL, 1)
+			st.aim9 = nil
+		elseif st.bipod == "set" then
+			st.aim9 = BP.aim.aim9
+			add(LT, BP.aim, 1)
+		else
+			local AIMc = (PRp and PRp.aim) or PR.aim
+			local IDLEc = (PRp and PRp.idle) or PR.idle
+			st.aim9 = still and AIMc.aim9 or nil
+
+			local tw = st.proneTw
+			if tw and (still or moveK > 0.05 or now - st.proneTwT >= tw.dur) then
+				st.proneTw, tw = nil, nil
+			end
+
+			if not tw and not still and moveK < 0.05 and PR.twitches and now >= (st.proneTwNext or 0) then
+				if st.proneTwNext then
+					tw = PR.twitches[math.random(#PR.twitches)]
+					st.proneTw, st.proneTwT = tw, now
+				end
+
+				st.proneTwNext = now + math.Rand(8, 16)
+			end
+
+			if tw then
+				st.legCycle[tw] = math.Clamp((now - st.proneTwT) / tw.dur, 0, 1)
+				add(LT, tw, 1 - moveK)
+			else
+				add(LT, still and AIMc or IDLEc, 1 - moveK)
+			end
+
+			if moveK > 0 then
+				if PRp and PRp.crawl8 and math.abs(relAng) < 35 then
+					add(LT, PRp.crawl8, moveK)
+				else
+					local a, b, k = A.PickDir(PR.crawl, relAng)
+					add(LT, a, moveK * (1 - k))
+					add(LT, b, moveK * k)
+				end
+			end
+		end
+	end
+
+	return LT
+end
+
+local function act_targets(ent, st, actClip, baseClip, actName, dt, now)
+	local LT
+
+	local rate = ent:GetNW2Float("tif_act_rate", 1)
+	local t = (now - ent:GetNW2Float("tif_act_t", now)) * math.abs(rate)
+	local u
+
+	if actClip.loop and (actClip.speed or 0) < 1 then
+		if not st.actLoopT0 then
+			st.actLoopT0 = ent:GetNW2Float("tif_act_t", now)
+		end
+
+		u = ((now - st.actLoopT0) / actClip.dur) % 1
+	else
+		st.actLoopT0 = nil
+		u = actClip.loop and (t / actClip.dur) % 1 or math.Clamp(t / actClip.dur, 0, 1)
+
+		if rate < 0 then
+			u = 1 - u
+		end
+	end
+
+	local fixed = ent:GetNW2Float("tif_act_cycle", -1)
+	if fixed >= 0 then
+		st.cycleSm = st.cycleSm and Damp(st.cycleSm, fixed, 12, dt) or fixed
+		u = st.cycleSm
+	else
+		st.cycleSm = nil
+	end
+
+	st.actClipCur, st.actU = actClip, u
+
+	if string.find(actName, "reload", 1, true) then
+		st.magClip, st.magU, st.magKey = actClip, u, ent:GetNW2Float("tif_act_t", 0)
+	end
+
+	if baseClip then
+		st.legCycle[baseClip] = ((now + st.loopOffset) / baseClip.dur) % 1
+		LT = { [baseClip] = 1 }
+		st.ubAct, st.ubActCycle = actClip, u
+	else
+		st.legCycle[actClip] = u
+		LT = { [actClip] = 1 }
+	end
+
+	return LT
+end
+
+local function blend_legs(ent, st, LT, actClip, speed, dt, now)
 	st.loopStart = st.loopStart or {}
 
 	for clip, t in pairs(LT) do
@@ -1345,6 +1341,10 @@ local function compose(ent, st, dt, now)
 		end
 	end
 
+	return legTop, total, moving
+end
+
+local function blend_upper(ent, st, mode, speed, moving, dt, now)
 	st.ubCycle = st.ubCycle or {}
 	local UT, rate = ub_targets(ent, st, mode, speed, now)
 	rate = rate or UB_RATE
@@ -1383,13 +1383,10 @@ local function compose(ent, st, dt, now)
 		ent:SetLayerWeight(i, IDLE_WEIGHT)
 	end
 
-	recoil_kicks(ent, st, legs, now)
+	return ubTop, utotal
+end
 
-	if not (TIF.Rig.GunUndriven and TIF.Rig.GunHold) and not Bd.WarnedJgun then
-		Bd.WarnedJgun = true
-		MsgC(Color(255, 120, 80), "[TIF] gun tables missing from the tif_mw models on this client: guns follow the hand, not the gun bone\n")
-	end
-
+local function gun_bone_weights(st, legTop, total, ubTop, utotal, moving)
 	local lj, uj, best, bestW = 0, 0, nil, 0
 	local ld, ud = 0, 0
 	local bestO
@@ -1450,7 +1447,9 @@ local function compose(ent, st, dt, now)
 	end
 
 	st.rikW = 0
+end
 
+local function aim_pose(ent, st, dt)
 	local a9 = st.aim9
 	local yaw = a9 and math.Clamp(ent:GetNW2Float("tif_aim_yaw", 0), -a9.yaw, a9.yaw) or 0
 	local pitch = a9 and math.Clamp(ent:GetTIFAimPitch(), -a9.pitch, a9.pitch) or 0
@@ -1458,7 +1457,51 @@ local function compose(ent, st, dt, now)
 	st.a9p = approach(st.a9p or 0, pitch, 180, dt)
 	ent:SetPoseParameter("mw_aim_yaw", st.a9y)
 	ent:SetPoseParameter("mw_aim_pitch", st.a9p)
+end
 
+local function compose(ent, st, dt, now)
+	local legs = st.legs
+	if not legs then return end
+
+	local speed, relAng = track_velocity(ent, st, dt)
+	local mode, stance = ent:GetTIFMode(), ent:GetTIFStance()
+	st.idleT = st.idleT + dt
+	st.loopOffset = st.loopOffset or (ent:EntIndex() * 0.737) % 7
+	st.legCycle = st.legCycle or {}
+
+	local actName, actClip, baseClip, caim = read_act(ent, st, now)
+	local proneAct = actClip and (string.sub(actName, 1, 10) == "mwg_throw_" or actName == "mwp_flash" or string.sub(actName, 1, 8) == "mwp_csta"
+		or string.sub(actName, 1, 8) == "mwp_csto" or string.sub(actName, 1, 9) == "mwp_dive_" or string.sub(actName, 1, 9) == "mwp_turn_"
+		or string.sub(actName, 1, 12) == "mwz_fire_pr_")
+	local PR = (st.vbProne and not proneAct) and legs.prone or nil
+	local LT
+
+	if PR then
+		LT = prone_targets(ent, st, PR, speed, relAng, now)
+		st.fullBody = true
+		actClip = nil
+	elseif actClip then
+		LT = act_targets(ent, st, actClip, baseClip, actName, dt, now)
+
+		if caim then
+			mode = 1
+		end
+	else
+		LT = (TIF.BomberCl and TIF.BomberCl.Legs(ent, st, speed)) or leg_targets(st, legs, mode, stance, speed, relAng)
+	end
+
+	local legTop, total, moving = blend_legs(ent, st, LT, actClip, speed, dt, now)
+	local ubTop, utotal = blend_upper(ent, st, mode, speed, moving, dt, now)
+
+	recoil_kicks(ent, st, legs, now)
+
+	if not (TIF.Rig.GunUndriven and TIF.Rig.GunHold) and not Bd.WarnedJgun then
+		Bd.WarnedJgun = true
+		MsgC(Color(255, 120, 80), "[TIF] gun tables missing from the tif_mw models on this client: guns follow the hand, not the gun bone\n")
+	end
+
+	gun_bone_weights(st, legTop, total, ubTop, utotal, moving)
+	aim_pose(ent, st, dt)
 	Bd.Stats.composed = Bd.Stats.composed + 1
 end
 

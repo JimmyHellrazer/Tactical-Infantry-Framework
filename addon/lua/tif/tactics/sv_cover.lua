@@ -396,87 +396,78 @@ local function evaluate_baked(spot, threat, threatEye, traces)
 	return pt
 end
 
-function C.Find(npc, threat, opts)
-	opts = opts or {}
-	Prof.Begin("cover")
-	local now = CurTime()
-	local center = opts.center or npc:GetPos()
-	local radius = opts.radius or 700
-	local threatEye = threat + Vector(0, 0, 60)
-	local traces = { n = 0 }
-	local stats = {}
-
-	local best, bestScore
-	local tested = 0
-	local npcPos = npc:GetPos()
-	local maxTravel2 = opts.maxTravel and (opts.maxTravel * opts.maxTravel) or nil
-	local avoid = opts.avoid or {}
-
-	local function is_avoided(pos)
+local function is_avoided(avoid, pos)
 		for i = 1, #avoid do
 			if avoid[i]:DistToSqr(pos) < 64 * 64 then return true end
 		end
 		return false
-	end
+end
 
-	local bakedUsable = 0
+local function rank_baked(npc, threat, center, radius, npcPos, maxTravel2, avoid)
 	local CM = TIF.CoverMap
-	if CM and CM.Enabled and CM.Enabled() and CM.Query then
-		local found, count = CM.Query(center, radius, octreeScratch)
-		local ranked = {}
-		local arch = npc.tifArch
-		local lo, hi = arch.prefRange[1], arch.prefRange[2]
+	local found, count = CM.Query(center, radius, octreeScratch)
+	local ranked = {}
+	local arch = npc.tifArch
+	local lo, hi = arch.prefRange[1], arch.prefRange[2]
 
-		for i = 1, count do
-			local spot = found[i]
-			found[i] = nil
+	for i = 1, count do
+		local spot = found[i]
+		found[i] = nil
 
-			if spot and spot.pos:DistToSqr(threat) > 120 * 120
-				and (not maxTravel2 or npcPos:DistToSqr(spot.pos) <= maxTravel2)
-				and not is_avoided(spot.pos)
-				and not too_close_to_reserved(spot.pos, npc) then
-				local dir = flat(threat - spot.pos)
-				local dot = spot.normal:Dot(-dir)
-				if dot >= 0.35 then
-					local d = spot.pos:Distance(threat)
-					local off = d < lo and (lo - d) or (d > hi and (d - hi) or 0)
-					local travel = npcPos:Distance(spot.pos)
-					local pre = dot * 1.5 - off / 400 - travel / 350
-						+ ((not spot.high or spot.edgeL or spot.edgeR) and 1.2 or 0)
-						+ (spot.source == "ain_hint" and 0.6 or (spot.source == "ain" and 0.2 or 0))
-					ranked[#ranked + 1] = { spot = spot, pre = pre }
-				end
-			end
-		end
-
-		table.sort(ranked, function(a, b) return a.pre > b.pre end)
-		stats.baked = #ranked
-
-		local limit = math_min(#ranked, 14)
-		for i = 1, limit do
-			if traces.n >= C.MAX_TRACES then break end
-			tested = tested + 1
-			local pt = evaluate_baked(ranked[i].spot, threat, threatEye, traces)
-			record(pt)
-
-			local why = pt.reject or "usable"
-			stats[why] = (stats[why] or 0) + 1
-
-			if not pt.reject and (not opts.requireShoot or pt.canShoot) then
-				bakedUsable = bakedUsable + 1
-				local s, sw = score(pt, npc, threat)
-				pt.score, pt.why = s, sw
-				if not bestScore or s > bestScore then
-					best, bestScore = pt, s
-				end
-			elseif not pt.reject and opts.requireShoot and not pt.canShoot then
-				stats.no_shoot = (stats.no_shoot or 0) + 1
+		if spot and spot.pos:DistToSqr(threat) > 120 * 120
+			and (not maxTravel2 or npcPos:DistToSqr(spot.pos) <= maxTravel2)
+			and not is_avoided(avoid, spot.pos)
+			and not too_close_to_reserved(spot.pos, npc) then
+			local dir = flat(threat - spot.pos)
+			local dot = spot.normal:Dot(-dir)
+			if dot >= 0.35 then
+				local d = spot.pos:Distance(threat)
+				local off = d < lo and (lo - d) or (d > hi and (d - hi) or 0)
+				local travel = npcPos:Distance(spot.pos)
+				local pre = dot * 1.5 - off / 400 - travel / 350
+					+ ((not spot.high or spot.edgeL or spot.edgeR) and 1.2 or 0)
+					+ (spot.source == "ain_hint" and 0.6 or (spot.source == "ain" and 0.2 or 0))
+				ranked[#ranked + 1] = { spot = spot, pre = pre }
 			end
 		end
 	end
 
+	table.sort(ranked, function(a, b) return a.pre > b.pre end)
+
+	return ranked
+end
+
+local function search_baked(npc, threat, threatEye, ranked, traces, stats, opts)
+	local best, bestScore, tested, bakedUsable = nil, nil, 0, 0
+	stats.baked = #ranked
+
+	local limit = math_min(#ranked, 14)
+	for i = 1, limit do
+		if traces.n >= C.MAX_TRACES then break end
+		tested = tested + 1
+		local pt = evaluate_baked(ranked[i].spot, threat, threatEye, traces)
+		record(pt)
+
+		local why = pt.reject or "usable"
+		stats[why] = (stats[why] or 0) + 1
+
+		if not pt.reject and (not opts.requireShoot or pt.canShoot) then
+			bakedUsable = bakedUsable + 1
+			local s, sw = score(pt, npc, threat)
+			pt.score, pt.why = s, sw
+			if not bestScore or s > bestScore then
+				best, bestScore = pt, s
+			end
+		elseif not pt.reject and opts.requireShoot and not pt.canShoot then
+			stats.no_shoot = (stats.no_shoot or 0) + 1
+		end
+	end
+
+	return best, bestScore, tested, bakedUsable
+end
+
+local function wall_probes(threat, center, radius, traces, now, seen)
 	local probes = {}
-	local seen = {}
 	local function add_probe(p, z)
 		p.z = z
 		local k = math.floor(p.x / 32) .. ":" .. math.floor(p.y / 32)
@@ -487,56 +478,58 @@ function C.Find(npc, threat, opts)
 		end
 	end
 
-	if not best or not best.canShoot or bakedUsable < 3 then
-		local function fan(origin, yawCenter, spread, count, len)
-			local low, high = origin + Vector(0, 0, C.WAIST), origin + Vector(0, 0, C.CHEST)
+	local function fan(origin, yawCenter, spread, count, len)
+		local low, high = origin + Vector(0, 0, C.WAIST), origin + Vector(0, 0, C.CHEST)
 
-			len = math.min(len, math.max(80, origin:Distance(threat) - 40))
+		len = math.min(len, math.max(80, origin:Distance(threat) - 40))
 
-			for i = 0, count - 1 do
-				if traces.n >= C.MAX_TRACES * 0.45 then return end
+		for i = 0, count - 1 do
+			if traces.n >= C.MAX_TRACES * 0.45 then return end
 
-				local yaw = yawCenter + (count == 1 and 0 or (i / (count - 1) - 0.5) * spread)
-				local dir = Vector(math.cos(math.rad(yaw)), math.sin(math.rad(yaw)), 0)
+			local yaw = yawCenter + (count == 1 and 0 or (i / (count - 1) - 0.5) * spread)
+			local dir = Vector(math.cos(math.rad(yaw)), math.sin(math.rad(yaw)), 0)
 
-				local start = (i % 2 == 0) and low or high
-				traces.n = traces.n + 1
-				if not Budget.Take("cover_trace", 1) then return end
+			local start = (i % 2 == 0) and low or high
+			traces.n = traces.n + 1
+			if not Budget.Take("cover_trace", 1) then return end
 
-				local h = line(start, start + dir * len)
-				local hit = Vector(h.HitPos)
-				local face = flat(h.HitNormal)
-				local toThreatHere = flat(threat - hit)
-				local solid = h.Hit and not h.StartSolid and not h.HitSky and math_abs(h.HitNormal.z) < 0.55 and h.Fraction > 0.02
-				local ok = solid and face:Dot(toThreatHere) <= 0.1
+			local h = line(start, start + dir * len)
+			local hit = Vector(h.HitPos)
+			local face = flat(h.HitNormal)
+			local toThreatHere = flat(threat - hit)
+			local solid = h.Hit and not h.StartSolid and not h.HitSky and math_abs(h.HitNormal.z) < 0.55 and h.Fraction > 0.02
+			local ok = solid and face:Dot(toThreatHere) <= 0.1
 
-				if TIF.Dev then
-					C.RecentRays:Push({ a = Vector(start), b = hit, kind = ok and 1 or (solid and 2 or 0), time = now })
-				end
+			if TIF.Dev then
+				C.RecentRays:Push({ a = Vector(start), b = hit, kind = ok and 1 or (solid and 2 or 0), time = now })
+			end
 
-				if ok then
-					add_probe(hit - toThreatHere * (C.HUG - 4), origin.z)
-				end
+			if ok then
+				add_probe(hit - toThreatHere * (C.HUG - 4), origin.z)
 			end
 		end
-
-		local toThreat = (threat - center):Angle().y
-
-		fan(center, toThreat, 200, 18, radius)
-		local fwd, side = yaw_dir(toThreat), yaw_dir(toThreat + 90)
-
-		for _, off in ipairs({ side * radius * 0.45, -side * radius * 0.45, fwd * radius * 0.35 }) do
-			local o = center + off
-			local g = line(o + Vector(0, 0, 40), o - Vector(0, 0, 120))
-
-			if g.Hit and not g.StartSolid then
-				fan(Vector(g.HitPos), toThreat, 110, 6, radius * 0.6)
-			end
-		end
-
-		table.sort(probes, function(a, b) return a:DistToSqr(center) < b:DistToSqr(center) end)
 	end
 
+	local toThreat = (threat - center):Angle().y
+
+	fan(center, toThreat, 200, 18, radius)
+	local fwd, side = yaw_dir(toThreat), yaw_dir(toThreat + 90)
+
+	for _, off in ipairs({ side * radius * 0.45, -side * radius * 0.45, fwd * radius * 0.35 }) do
+		local o = center + off
+		local g = line(o + Vector(0, 0, 40), o - Vector(0, 0, 120))
+
+		if g.Hit and not g.StartSolid then
+			fan(Vector(g.HitPos), toThreat, 110, 6, radius * 0.6)
+		end
+	end
+
+	table.sort(probes, function(a, b) return a:DistToSqr(center) < b:DistToSqr(center) end)
+
+	return probes
+end
+
+local function prop_probes(threat, threatEye, center, radius, npcPos, maxTravel2, traces, seen)
 	local toT = flat(threat - center)
 	local propProbes = {}
 
@@ -577,13 +570,13 @@ function C.Find(npc, threat, opts)
 	end
 
 	table.sort(propProbes, function(a, b) return a:DistToSqr(center) < b:DistToSqr(center) end)
-	stats.props = #propProbes
 
-	for _, p in ipairs(probes) do
-		propProbes[#propProbes + 1] = p
-	end
+	return propProbes
+end
 
-	probes = propProbes
+local function test_probes(npc, threat, threatEye, probes, traces, stats, opts, q)
+	local best, bestScore, tested = q.best, q.bestScore, q.tested
+	local npcPos, maxTravel2, avoid, now = q.npcPos, q.maxTravel2, q.avoid, q.now
 
 	for _, p in ipairs(probes) do
 		if tested >= C.MAX_CANDIDATES or traces.n >= C.MAX_TRACES then break end
@@ -618,7 +611,7 @@ function C.Find(npc, threat, opts)
 			if opts.requireShoot and not pt.canShoot then
 				pt.lastReject = "no_shoot"
 				stats.no_shoot = (stats.no_shoot or 0) + 1
-			elseif is_avoided(pt.pos) then
+			elseif is_avoided(avoid, pt.pos) then
 				pt.lastReject = "unreachable"
 				stats.unreachable = (stats.unreachable or 0) + 1
 			elseif too_close_to_reserved(pt.pos, npc) then
@@ -635,6 +628,50 @@ function C.Find(npc, threat, opts)
 			end
 		end
 	end
+
+	return best, bestScore, tested
+end
+
+function C.Find(npc, threat, opts)
+	opts = opts or {}
+	Prof.Begin("cover")
+	local now = CurTime()
+	local center = opts.center or npc:GetPos()
+	local radius = opts.radius or 700
+	local threatEye = threat + Vector(0, 0, 60)
+	local traces = { n = 0 }
+	local stats = {}
+
+	local best, bestScore
+	local tested = 0
+	local npcPos = npc:GetPos()
+	local maxTravel2 = opts.maxTravel and (opts.maxTravel * opts.maxTravel) or nil
+	local avoid = opts.avoid or {}
+
+	local bakedUsable = 0
+	local CM = TIF.CoverMap
+	if CM and CM.Enabled and CM.Enabled() and CM.Query then
+		local ranked = rank_baked(npc, threat, center, radius, npcPos, maxTravel2, avoid)
+		best, bestScore, tested, bakedUsable = search_baked(npc, threat, threatEye, ranked, traces, stats, opts)
+	end
+
+	local seen = {}
+	local probes = {}
+	if not best or not best.canShoot or bakedUsable < 3 then
+		probes = wall_probes(threat, center, radius, traces, now, seen)
+	end
+
+	local propProbes = prop_probes(threat, threatEye, center, radius, npcPos, maxTravel2, traces, seen)
+	stats.props = #propProbes
+
+	for _, p in ipairs(probes) do
+		propProbes[#propProbes + 1] = p
+	end
+
+	probes = propProbes
+
+	local q = { best = best, bestScore = bestScore, tested = tested, npcPos = npcPos, maxTravel2 = maxTravel2, avoid = avoid, now = now }
+	best, bestScore, tested = test_probes(npc, threat, threatEye, probes, traces, stats, opts, q)
 
 	Prof.Count("cover_searches", 1)
 	Prof.Count("cover_traces", traces.n)

@@ -494,13 +494,34 @@ function G.DirectiveOf(npc)
 	return board and board.directives and board.directives[npc] or nil
 end
 
-function G.PlanSquad(sq, now)
-	local members = SQ.Members(sq)
-	local board = sq.goap
-	if not board then
-		board = { directives = {}, lastFlank = 0, lastWithdraw = 0, lastFlush = 0, lastPush = 0 }
-		sq.goap = board
+local function pick_grenadier(active, threat, now, maxSupp)
+	local GRN = TIF.GrenadeMW
+	for i = 1, #active do
+		local m = active[i]
+		local d = m:GetPos():Distance(threat)
+		local ready
+		if GRN and GRN.Ready then ready = GRN.Ready(m, now) else ready = (m.tifGrenades or 0) > 0 end
+		if ready and d >= (GRN and GRN.SafeMin and GRN.SafeMin() or 220) and d <= 850 and (m.tifSupp or 0) < maxSupp then
+			return m
+		end
 	end
+end
+
+local function push_with_overwatch(board, active, threat, k, now, why)
+		local overwatchGiven = false
+		for i = 1, #active do
+			local m = active[i]
+			if not overwatchGiven and ALWAYS_BASE[m.tifArchId] and #active >= 3 and G.CanSuppress(m, threat, k.time, now) then
+				overwatchGiven = true
+				set_directive(board, m, "suppress", nil, "cover push")
+			else
+				set_directive(board, m, "push", threat, why)
+			end
+		end
+end
+
+local function plan_search(s)
+	local sq, members, now = s.sq, s.members, s.now
 
 	local searching, fresh = {}, nil
 	for i = 1, #members do
@@ -516,49 +537,10 @@ function G.PlanSquad(sq, now)
 	if fresh and TIF.Search then
 		TIF.Search.Plan(sq, searching, fresh.pos, fresh.dir, now)
 	end
+end
 
-	if sq.cqb or (TIF.Mounted and TIF.Mounted.Busy(sq)) then return end
-
-	local active = {}
-	for i = 1, #members do
-		local m = members[i]
-		if m.tifAware == AW.ENGAGED or m.tifAware == AW.ALERTED then
-			active[#active + 1] = m
-		end
-	end
-
-	local k, threatEnt = squad_threat(sq, now)
-	if #active == 0 or not k then
-		for i = 1, #members do
-			set_directive(board, members[i], "none", nil, nil)
-		end
-		sq.tactic = nil
-		board.tactic = nil
-		return
-	end
-
-	sq.lastContact = now
-	sq.peakSize = math_max(sq.peakSize or 0, #members)
-
-	local threat = k.pos
-	local from = centroid(active)
-	local dist = from:Distance(threat)
-	local orderKind = sq.order and sq.order.kind or "free"
-	local playerLed = IsValid(sq.leader) and sq.leader:IsPlayer()
-	local enemyInfo = G.ReadEnemy(threatEnt, active[1], { pos = threat, visible = (now - (k.time or 0)) < 1.5, seenAt = k.time or 0, heardAt = k.time or 0 }, now)
-
-	board.threatEnt = threatEnt
-	board.threatPos = threat
-	board.enemyInfo = enemyInfo
-
-	local avgSupp, inKZ = 0, 0
-	for i = 1, #active do
-		avgSupp = avgSupp + (active[i].tifSupp or 0)
-		if G.InKillzone(sq.faction, active[i]:GetPos(), now) then
-			inKZ = inKZ + 1
-		end
-	end
-	avgSupp = avgSupp / #active
+local function consider_withdraw(s)
+	local sq, board, members, active, threat, from, playerLed, avgSupp, inKZ, now = s.sq, s.board, s.members, s.active, s.threat, s.from, s.playerLed, s.avgSupp, s.inKZ, s.now
 
 	if not playerLed and not sq.static and now > board.lastWithdraw then
 		local lostHalf = sq.peakSize >= 3 and #members <= sq.peakSize * 0.5
@@ -581,6 +563,10 @@ function G.PlanSquad(sq, now)
 			end
 		end
 	end
+end
+
+local function run_withdraw(s)
+	local board, active, now = s.board, s.active, s.now
 
 	if board.tactic == "withdraw" and now < (board.untilT or 0) and board.rally then
 		local arrived = 0
@@ -598,11 +584,15 @@ function G.PlanSquad(sq, now)
 					set_directive(board, active[i], "fallback", board.rally, "withdraw")
 				end
 			end
-			return
+			return true
 		end
 
 		board.tactic = nil
 	end
+end
+
+local function run_hold(s)
+	local sq, board, active, orderKind, playerLed = s.sq, s.board, s.active, s.orderKind, s.playerLed
 
 	if sq.static or orderKind == "hold" or playerLed then
 		sq.tactic = { kind = "hold" }
@@ -610,13 +600,12 @@ function G.PlanSquad(sq, now)
 		for i = 1, #active do
 			set_directive(board, active[i], "none", nil, "hold")
 		end
-		return
+		return true
 	end
+end
 
-	local cas = sq.goapCasualty
-	if cas and now - cas.time > G.CASUALTY_WINDOW then
-		sq.goapCasualty, cas = nil, nil
-	end
+local function casualty_response(s)
+	local sq, board, active, threat, cas, now = s.sq, s.board, s.active, s.threat, s.cas, s.now
 
 	if cas and not cas.stage then
 		local near = cas.pos:DistToSqr(threat) < G.CASUALTY_NEAR * G.CASUALTY_NEAR
@@ -625,19 +614,7 @@ function G.PlanSquad(sq, now)
 		if not near then
 			cas.stage = "done"
 		else
-			local GRN = TIF.GrenadeMW
-			local grenadier
-
-			for i = 1, #active do
-				local m = active[i]
-				local d = m:GetPos():Distance(threat)
-				local ready
-				if GRN and GRN.Ready then ready = GRN.Ready(m, now) else ready = (m.tifGrenades or 0) > 0 end
-				if ready and d >= (GRN and GRN.SafeMin and GRN.SafeMin() or 220) and d <= 850 and (m.tifSupp or 0) < 0.8 then
-					grenadier = m
-					break
-				end
-			end
+			local grenadier = pick_grenadier(active, threat, now, 0.8)
 
 			if grenadier then
 				cas.stage = "flush"
@@ -654,6 +631,10 @@ function G.PlanSquad(sq, now)
 			end
 		end
 	end
+end
+
+local function consider_push(s)
+	local sq, board, active, dist, enemyInfo, avgSupp, now = s.sq, s.board, s.active, s.dist, s.enemyInfo, s.avgSupp, s.now
 
 	if enemyInfo.vulnerable and dist < 950 and avgSupp < 0.5 and now > board.lastPush then
 		board.tactic = "push"
@@ -662,34 +643,22 @@ function G.PlanSquad(sq, now)
 		sq.tactic = { kind = "push", started = now }
 		TIF.Say(active[1], "advance", 0.8)
 	end
+end
+
+local function run_push(s)
+	local board, active, k, threat, now = s.board, s.active, s.k, s.threat, s.now
 
 	if board.tactic == "push" and now < (board.untilT or 0) then
-		local overwatchGiven = false
-		for i = 1, #active do
-			local m = active[i]
-			if not overwatchGiven and ALWAYS_BASE[m.tifArchId] and #active >= 3 and G.CanSuppress(m, threat, k.time, now) then
-				overwatchGiven = true
-				set_directive(board, m, "suppress", nil, "cover push")
-			else
-				set_directive(board, m, "push", threat, "exploit opening")
-			end
-		end
-		return
+		push_with_overwatch(board, active, threat, k, now, "exploit opening")
+		return true
 	end
+end
+
+local function consider_flush(s)
+	local sq, board, active, threat, dist, enemyInfo, now = s.sq, s.board, s.active, s.threat, s.dist, s.enemyInfo, s.now
 
 	if enemyInfo.entrenched and dist >= 220 and dist <= 900 and now > board.lastFlush then
-		local grenadier
-		for i = 1, #active do
-			local m = active[i]
-			local d = m:GetPos():Distance(threat)
-			local GRN = TIF.GrenadeMW
-			local ready
-			if GRN and GRN.Ready then ready = GRN.Ready(m, now) else ready = (m.tifGrenades or 0) > 0 end
-			if ready and d >= (GRN and GRN.SafeMin and GRN.SafeMin() or 220) and d <= 850 and (m.tifSupp or 0) < 0.7 then
-				grenadier = m
-				break
-			end
-		end
+		local grenadier = pick_grenadier(active, threat, now, 0.7)
 
 		if grenadier then
 			board.tactic = "flush"
@@ -702,6 +671,10 @@ function G.PlanSquad(sq, now)
 			TIF.Say(grenadier, "grenade", 0.85)
 		end
 	end
+end
+
+local function run_flush(s)
+	local sq, board, active, k, threat, cas, now = s.sq, s.board, s.active, s.k, s.threat, s.cas, s.now
 
 	if board.tactic == "flush" and now < (board.untilT or 0) and IsValid(board.flusher) and not board.flusher.tifDead then
 		local thrown = (board.flusher.tifGrenades or 0) < (board.flusherGrenades or 0)
@@ -723,7 +696,7 @@ function G.PlanSquad(sq, now)
 					set_directive(board, m, "push", threat, "press flush")
 				end
 			end
-			return
+			return true
 		end
 
 		board.tactic = nil
@@ -738,9 +711,13 @@ function G.PlanSquad(sq, now)
 			for i = 1, #active do
 				set_directive(board, active[i], "push", threat, "follow the grenade")
 			end
-			return
+			return true
 		end
 	end
+end
+
+local function consider_flank(s)
+	local sq, board, active, threatEnt, threat, from, dist, enemyInfo, now = s.sq, s.board, s.active, s.threatEnt, s.threat, s.from, s.dist, s.enemyInfo, s.now
 
 	if #active >= 2 and dist > 380 and (enemyInfo.entrenched or enemyInfo.dwell >= 3.0) and now > board.lastFlank then
 		local baseCount, flankers = 0, {}
@@ -788,6 +765,10 @@ function G.PlanSquad(sq, now)
 			end
 		end
 	end
+end
+
+local function run_flank(s)
+	local board, active, k, threat, now = s.board, s.active, s.k, s.threat, s.now
 
 	if board.tactic == "flank" and now < (board.untilT or 0) and board.flankPos then
 		local arrived, aliveFlankers, activeFlankers = 0, 0, 0
@@ -819,11 +800,15 @@ function G.PlanSquad(sq, now)
 					set_directive(board, m, "push", threat, "close angle")
 				end
 			end
-			return
+			return true
 		end
 
 		board.tactic = nil
 	end
+end
+
+local function break_stalemate(s)
+	local sq, board, active, k, threat, dist, enemyInfo, avgSupp, now = s.sq, s.board, s.active, s.k, s.threat, s.dist, s.enemyInfo, s.avgSupp, s.now
 
 	local lostTime = now - (k.time or 0)
 	if dist < 900 and (enemyInfo.entrenched or lostTime >= 3.0) and avgSupp < 0.55 and now > board.lastPush then
@@ -833,18 +818,13 @@ function G.PlanSquad(sq, now)
 		sq.tactic = { kind = "push", started = now }
 		TIF.Say(active[1], "advance", 0.8)
 
-		local overwatchGiven = false
-		for i = 1, #active do
-			local m = active[i]
-			if not overwatchGiven and ALWAYS_BASE[m.tifArchId] and #active >= 3 and G.CanSuppress(m, threat, k.time, now) then
-				overwatchGiven = true
-				set_directive(board, m, "suppress", nil, "cover push")
-			else
-				set_directive(board, m, "push", threat, "break stalemate")
-			end
-		end
-		return
+		push_with_overwatch(board, active, threat, k, now, "break stalemate")
+		return true
 	end
+end
+
+local function run_bound(s)
+	local sq, board, active, k, threat, from, dist, orderKind, now = s.sq, s.board, s.active, s.k, s.threat, s.from, s.dist, s.orderKind, s.now
 
 	local obj = orderKind == "advance" and sq.order.pos or nil
 	if obj and from:DistToSqr(obj) < 350 * 350 then
@@ -868,12 +848,95 @@ function G.PlanSquad(sq, now)
 				set_directive(board, m, "suppress", nil, "overwatch")
 			end
 		end
-		return
+		return true
 	end
+end
+
+local function run_engage(s)
+	local sq, board, active, now = s.sq, s.board, s.active, s.now
 
 	sq.tactic = { kind = "engage", started = now }
 	board.tactic = "engage"
 	for i = 1, #active do
 		set_directive(board, active[i], "none", nil, "engage")
 	end
+end
+
+function G.PlanSquad(sq, now)
+	local members = SQ.Members(sq)
+	local board = sq.goap
+	if not board then
+		board = { directives = {}, lastFlank = 0, lastWithdraw = 0, lastFlush = 0, lastPush = 0 }
+		sq.goap = board
+	end
+
+	local s = { sq = sq, board = board, members = members, now = now }
+	plan_search(s)
+
+	if sq.cqb or (TIF.Mounted and TIF.Mounted.Busy(sq)) then return end
+
+	local active = {}
+	for i = 1, #members do
+		local m = members[i]
+		if m.tifAware == AW.ENGAGED or m.tifAware == AW.ALERTED then
+			active[#active + 1] = m
+		end
+	end
+
+	local k, threatEnt = squad_threat(sq, now)
+	if #active == 0 or not k then
+		for i = 1, #members do
+			set_directive(board, members[i], "none", nil, nil)
+		end
+		sq.tactic = nil
+		board.tactic = nil
+		return
+	end
+
+	sq.lastContact = now
+	sq.peakSize = math_max(sq.peakSize or 0, #members)
+
+	local threat = k.pos
+	local from = centroid(active)
+	local dist = from:Distance(threat)
+	local orderKind = sq.order and sq.order.kind or "free"
+	local playerLed = IsValid(sq.leader) and sq.leader:IsPlayer()
+	local enemyInfo = G.ReadEnemy(threatEnt, active[1], { pos = threat, visible = (now - (k.time or 0)) < 1.5, seenAt = k.time or 0, heardAt = k.time or 0 }, now)
+
+	board.threatEnt = threatEnt
+	board.threatPos = threat
+	board.enemyInfo = enemyInfo
+
+	local avgSupp, inKZ = 0, 0
+	for i = 1, #active do
+		avgSupp = avgSupp + (active[i].tifSupp or 0)
+		if G.InKillzone(sq.faction, active[i]:GetPos(), now) then
+			inKZ = inKZ + 1
+		end
+	end
+	avgSupp = avgSupp / #active
+
+	s.active, s.k, s.threatEnt, s.threat, s.from, s.dist = active, k, threatEnt, threat, from, dist
+	s.orderKind, s.playerLed, s.enemyInfo, s.avgSupp, s.inKZ = orderKind, playerLed, enemyInfo, avgSupp, inKZ
+
+	consider_withdraw(s)
+	if run_withdraw(s) or run_hold(s) then return end
+
+	local cas = sq.goapCasualty
+	if cas and now - cas.time > G.CASUALTY_WINDOW then
+		sq.goapCasualty, cas = nil, nil
+	end
+	s.cas = cas
+	casualty_response(s)
+
+	consider_push(s)
+	if run_push(s) then return end
+
+	consider_flush(s)
+	if run_flush(s) then return end
+
+	consider_flank(s)
+	if run_flank(s) or break_stalemate(s) or run_bound(s) then return end
+
+	run_engage(s)
 end
