@@ -43,7 +43,8 @@ if SERVER then
 
 		if IsValid(ph) then
 			ph:Wake()
-			ph:SetDamping(0.2, 1.5)
+			ph:EnableDrag(false)
+			ph:SetDamping(0, 1.5)
 		end
 
 		self.tifFuseAt = self.tifFuseAt or (CurTime() + 3)

@@ -150,6 +150,27 @@ cvars.AddChangeCallback("tif_player_faction", function() TIF.NPCRefresh() vjCach
 TIF.DRG_PRIO = 10
 
 local DISP = { [TIF.REL_HOSTILE] = D_HT, [TIF.REL_ALLY] = D_LI, [TIF.REL_NEUTRAL] = D_NU }
+local NOTICE_RANGE = 4000
+
+local function notice_soldiers(npc)
+	local enemy = npc:GetEnemy()
+	if IsValid(enemy) and enemy:Health() > 0 then return end
+
+	local pos, best, bestD = npc:GetPos(), nil, NOTICE_RANGE * NOTICE_RANGE
+	for s, d in pairs(npc.tifRelTo) do
+		if d == D_HT and IsValid(s) and not s.tifDead then
+			local dist = pos:DistToSqr(s:GetPos())
+			if dist < bestD and npc:Visible(s) then
+				best, bestD = s, dist
+			end
+		end
+	end
+
+	if best then
+		npc:UpdateEnemyMemory(best, best:GetPos())
+		npc:SetEnemy(best, true)
+	end
+end
 
 local function sync()
 	if not enabled() then return end
@@ -182,6 +203,8 @@ local function sync()
 					end
 				end
 			end
+
+			notice_soldiers(npc)
 		elseif npc.IsDrGNextbot and isfunction(npc.SetEntityRelationship) and npc:Health() > 0 and TIF.FactionOf(npc) then
 			npc.tifRelTo = npc.tifRelTo or {}
 

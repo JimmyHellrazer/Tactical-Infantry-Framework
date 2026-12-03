@@ -121,6 +121,18 @@ end
 
 W.SWITCH_TIME = 0.65
 
+local function stop_reload_clip(npc)
+	local a = npc.tifAct
+	if not (a and string.find(a.name, "reload", 1, true)) then return end
+
+	TIF.Action.Clear(npc, true)
+
+	local cov = npc.tifCov
+	if cov and cov.phase == "reload" then
+		cov.phaseEnd = CurTime()
+	end
+end
+
 local function full_body(npc)
 	return npc.tifAct ~= nil and not npc:GetNW2Bool("tif_caim", false) and npc:GetNW2String("tif_act_base", "") == ""
 end
@@ -144,6 +156,7 @@ function W.Switch(npc, slot, now, opts)
 		npc:SetTIFReloadStart(0)
 	end
 
+	stop_reload_clip(npc)
 	w.burstLeft = 0
 	npc.tifSwitch = { to = slot, swapAt = now + W.SWITCH_TIME * 0.5, done = now + W.SWITCH_TIME,
 		drop = opts and opts.drop or nil }
@@ -232,6 +245,12 @@ function W.ForcePistol(npc)
 		arms.secondary = w
 	end
 
+	if npc.tifWep then
+		npc.tifWep.reloadEnd = 0
+	end
+
+	stop_reload_clip(npc)
+	npc:SetTIFReloadStart(0)
 	npc.tifSwitch = nil
 	npc.tifSlot, npc.tifWep = "secondary", arms.secondary
 	npc:SetTIFWeapon(npc.tifWep.class)
@@ -299,6 +318,7 @@ local function switch_tick(npc, now)
 
 	if not s.swapped and now >= s.swapAt then
 		s.swapped = true
+		stop_reload_clip(npc)
 		npc.tifSlot = s.to
 		npc.tifWep = npc.tifArms[s.to]
 		npc:SetTIFWeapon(npc.tifWep.class)

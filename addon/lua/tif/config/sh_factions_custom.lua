@@ -269,7 +269,13 @@ if SERVER then
 	end
 
 	rtxlib.net.ReceiveLarge("tif_faction_save", function(raw, ply)
-		if not admin(ply) then return end
+		if not admin(ply) then
+			if IsValid(ply) then
+				ply:ChatPrint("[TIF] Faction not saved: only superadmins can save factions on this server")
+			end
+
+			return
+		end
 
 		local def, err = FE.Sanitize(util.JSONToTable(raw) or {})
 

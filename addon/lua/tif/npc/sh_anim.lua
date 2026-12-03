@@ -271,13 +271,13 @@ local function add_flashlight(L, clips)
 	if clips.mwf_calm_idle and clips.mwf_calm_walk then
 		local R = L.relaxed
 		L.relaxedFlash = { idle = clips.mwf_calm_idle, walk = clips.mwf_calm_walk, run = R.run, sprint = R.sprint,
-			variants = variants(clips.mwf_calm_idle, "mwf_calm_idle_"), walkVariants = variants(clips.mwf_calm_walk, "mwf_calm_walk_"),
+			variants = variants(clips, clips.mwf_calm_idle, "mwf_calm_idle_"), walkVariants = variants(clips, clips.mwf_calm_walk, "mwf_calm_walk_"),
 			walkSpeed = clips.mwf_calm_walk.speed or R.walkSpeed, runSpeed = R.runSpeed, sprintSpeed = R.sprintSpeed }
 	end
 
 	if L.alert and clips.mwf_alert_idle and clips.mwf_alert_walk then
 		L.alertFlash = { idle = clips.mwf_alert_idle, walk = clips.mwf_alert_walk, handLight = true,
-			variants = variants(clips.mwf_alert_idle, "mwf_alert_idle_"), walkVariants = variants(clips.mwf_alert_walk, "mwf_alert_walk_"),
+			variants = variants(clips, clips.mwf_alert_idle, "mwf_alert_idle_"), walkVariants = variants(clips, clips.mwf_alert_walk, "mwf_alert_walk_"),
 			walkSpeed = clips.mwf_alert_walk.speed or L.alert.walkSpeed }
 	end
 end

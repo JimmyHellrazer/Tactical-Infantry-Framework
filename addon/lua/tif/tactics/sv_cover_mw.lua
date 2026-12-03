@@ -1186,9 +1186,23 @@ local function try_cover_reload(npc, cov, now, phase)
 		end
 
 		local kind = TIF.Rig.WeaponKind(w.class)
-		local r = (kind ~= "rifle" and clip(npc, cov, "reload_" .. kind)) and ("reload_" .. kind) or "reload"
+		local own = kind == "rifle" or clip(npc, cov, "reload_" .. kind)
+		local played
 
-		if one_shot(npc, cov, r, "reload", now) then
+		if own then
+			played = one_shot(npc, cov, kind == "rifle" and "reload" or ("reload_" .. kind), "reload", now)
+		else
+			local generic = "mw_reload_" .. kind .. (CROUCHED[cov.t] and "_cr" or "")
+			local d = clip_on_body(npc, generic) and Act.Play(npc, generic, { base = clip(npc, cov, "hide") })
+
+			if d then
+				cov.phaseEnd = now + d
+				set_phase(npc, cov, "reload", now)
+				played = true
+			end
+		end
+
+		if played then
 			Weapon.StartReload(npc)
 			return true
 		end
@@ -1667,6 +1681,9 @@ GR.ALLY_PAD = 100
 GR.ARC_SCALE = { 1, 1.35, 0.8, 0.55, 1.7 }
 GR.MIN_T = 0.35
 GR.MAX_SPEED = 1500
+GR.THROW_SPEED = 650
+GR.TOSS_HEIGHT_MAX = 300
+GR.TOSS_HEADROOM = 64
 GR.AIM_RINGS = { 110, 220 }
 GR.AIM_MAX = 6
 GR.STEP = 0.06
@@ -1835,16 +1852,120 @@ function GR.Aims(npc, target)
 	return out
 end
 
+local MASK_NO_GRATE = bit.band(MASK_SOLID, bit.bnot(CONTENTS_GRATE))
+local BRUSH_NO_GRATE = bit.band(MASK_SOLID_BRUSHONLY, bit.bnot(CONTENTS_GRATE))
+local THROW_MINS, THROW_MAXS = Vector(-4, -4, -4), Vector(4, 4, 4)
+local checkTr = {}
+
+local function clear_line(npc, a, b, mask)
+	checkTr.start, checkTr.endpos, checkTr.mask, checkTr.filter = a, b, mask, npc
+	checkTr.mins, checkTr.maxs = nil, nil
+	return not util.TraceLine(checkTr).Hit
+end
+
+local function clear_hull(npc, a, b, mask)
+	checkTr.start, checkTr.endpos, checkTr.mask, checkTr.filter = a, b, mask, npc
+	checkTr.mins, checkTr.maxs = THROW_MINS, THROW_MAXS
+	return not util.TraceHull(checkTr).Hit
+end
+
+function GR.CheckThrow(npc, src, target, speed, gravAdj)
+	local grav = gravity() * (gravAdj or 1)
+	local vel = target - src
+	local T = vel:Length() / speed
+	if T <= 0 then return nil end
+
+	vel:Mul(1 / T)
+	vel.z = vel.z + grav * T * 0.5
+
+	local apex = src + (target - src) * 0.5
+	apex.z = apex.z + 0.5 * grav * (T * 0.5) ^ 2
+
+	if not clear_line(npc, src, apex, MASK_SOLID) then return nil end
+	if not clear_line(npc, target, apex, MASK_SOLID_BRUSHONLY) then return nil end
+	if not clear_hull(npc, src, apex, MASK_SOLID) then return nil end
+
+	return vel, T, grav
+end
+
+function GR.CheckToss(npc, src, target, heightRatio, gravAdj, randomize)
+	local grav = gravity() * (gravAdj or 1)
+	if target.z - src.z > 500 then return nil end
+
+	target = Vector(target)
+	if randomize then
+		local ang = npc:GetAngles()
+		target:Add(ang:Right() * (math.Rand(-8, 8) + math.Rand(-16, 16)))
+		target:Add(ang:Forward() * (math.Rand(-8, 8) + math.Rand(-16, 16)))
+	end
+
+	local mid = src + (target - src) * 0.5
+	checkTr.start, checkTr.endpos, checkTr.mask, checkTr.filter = mid, mid + Vector(0, 0, GR.TOSS_HEIGHT_MAX), MASK_SOLID_BRUSHONLY, npc
+	checkTr.mins, checkTr.maxs = nil, nil
+	local up = util.TraceLine(checkTr)
+	mid = Vector(up.HitPos)
+
+	if up.Hit then
+		mid.z = mid.z - 15
+	end
+
+	if heightRatio and heightRatio ~= -1 then
+		local maxH = heightRatio * (target - src):Length()
+		local top = math.max(src.z, target.z)
+		if mid.z - top > maxH then
+			mid.z = top + maxH
+		end
+	end
+
+	if mid.z < src.z or mid.z < target.z then return nil end
+
+	local t1 = math.sqrt((mid.z - src.z) / (0.5 * grav))
+	local t2 = math.sqrt((mid.z - target.z) / (0.5 * grav))
+	if t1 < 0.1 then return nil end
+
+	local vel = (target - src) * (1 / (t1 + t2))
+	vel.z = grav * t1
+
+	local apex = src + vel * t1
+	apex.z = mid.z
+
+	if not clear_line(npc, src, apex, MASK_NO_GRATE) then return nil end
+	if not clear_line(npc, target, apex, BRUSH_NO_GRATE) then return nil end
+	if not clear_hull(npc, src, apex, MASK_NO_GRATE) then return nil end
+
+	return vel, t1 + t2, grav
+end
+
+local function throw_options(npc, src, aim)
+	local out = {}
+
+	if clear_line(npc, src, aim, MASK_SOLID_BRUSHONLY) then
+		local vel, T, grav = GR.CheckThrow(npc, src, aim, GR.THROW_SPEED, 1)
+		if vel then out[#out + 1] = { vel, T, grav } end
+	end
+
+	if clear_line(npc, src, src + Vector(0, 0, GR.TOSS_HEADROOM), MASK_SHOT) then
+		local vel, T, grav = GR.CheckToss(npc, src, aim, -1, 1, true)
+		if vel then out[#out + 1] = { vel, T, grav } end
+	end
+
+	local base = GR.BaseT(src, aim)
+	for _, k in ipairs(GR.ARC_SCALE) do
+		local T = math.Clamp(base * k, GR.MIN_T, 2.6)
+		local vel, grav = GR.Velocity(src, aim, T)
+		out[#out + 1] = { vel, T, grav }
+	end
+
+	return out
+end
+
 local function plan_at(npc, aim, srcs, want)
 	local why = "no source"
 
 	for _, src in ipairs(srcs) do
 		if hand_free(npc, src) then
-			local base = GR.BaseT(src, aim)
-
-			for _, k in ipairs(GR.ARC_SCALE) do
-				local T = math.Clamp(base * k, GR.MIN_T, 2.6)
-				local vel, grav = GR.Velocity(src, aim, T)
+			for _, opt in ipairs(throw_options(npc, src, aim)) do
+				local vel, T, grav = opt[1], opt[2], opt[3]
 
 				if vel:Length() > GR.MAX_SPEED then
 					why = "too far for a flat throw"
