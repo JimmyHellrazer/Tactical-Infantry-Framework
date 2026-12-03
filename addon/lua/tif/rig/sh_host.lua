@@ -1,4 +1,5 @@
 local TIF = TIF
+TIF.Rig = TIF.Rig or {}
 local Rig = TIF.Rig
 
 Rig.MW_HOST = "mw_male"

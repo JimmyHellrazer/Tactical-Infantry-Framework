@@ -1,6 +1,8 @@
 local TIF = TIF
 local AW = TIF.AWARE
+TIF.Budget = TIF.Budget or {}
 local Budget = TIF.Budget
+TIF.Prof = TIF.Prof or {}
 local Prof = TIF.Prof
 
 local CurTime, IsValid, Vector = CurTime, IsValid, Vector

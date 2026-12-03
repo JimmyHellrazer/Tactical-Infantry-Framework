@@ -1,6 +1,7 @@
 local TIF = TIF
 TIF.Crowd = TIF.Crowd or {}
 local Crowd = TIF.Crowd
+TIF.Prof = TIF.Prof or {}
 local Prof = TIF.Prof
 local RSPATIAL = rtxlib.spatial
 

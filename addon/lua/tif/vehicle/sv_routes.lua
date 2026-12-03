@@ -1,4 +1,5 @@
 local TIF = TIF
+TIF.Building = TIF.Building or {}
 local BLD = TIF.Building
 
 TIF.Routes = TIF.Routes or {}

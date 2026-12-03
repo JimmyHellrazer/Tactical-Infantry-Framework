@@ -1,8 +1,13 @@
 local TIF = TIF
+TIF.Squad = TIF.Squad or {}
 local SQ = TIF.Squad
+TIF.Mounted = TIF.Mounted or {}
 local MT = TIF.Mounted
+TIF.Driver = TIF.Driver or {}
 local D = TIF.Driver
+TIF.Routes = TIF.Routes or {}
 local R = TIF.Routes
+TIF.Glide = TIF.Glide or {}
 local GL = TIF.Glide
 
 TIF.Convoy = TIF.Convoy or {}

@@ -1,4 +1,5 @@
 local TIF = TIF
+TIF.Action = TIF.Action or {}
 local Act = TIF.Action
 
 TIF.TransMW = TIF.TransMW or {}

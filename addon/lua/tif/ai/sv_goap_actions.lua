@@ -1,7 +1,11 @@
 local TIF = TIF
+TIF.GOAP = TIF.GOAP or {}
 local G = TIF.GOAP
+TIF.Move = TIF.Move or {}
 local Move = TIF.Move
+TIF.Weapon = TIF.Weapon or {}
 local Weapon = TIF.Weapon
+TIF.Anim = TIF.Anim or {}
 local A = TIF.Anim
 
 local RGOAP = rtxlib.goap

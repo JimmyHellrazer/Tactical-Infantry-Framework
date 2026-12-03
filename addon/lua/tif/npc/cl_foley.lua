@@ -1,5 +1,6 @@
 TIF.FoleyCL = TIF.FoleyCL or {}
 local C = TIF.FoleyCL
+TIF.Foley = TIF.Foley or {}
 local F = TIF.Foley
 
 local cvOn = CreateClientConVar("tif_foley", "1", true, false, "MW19 movement sounds on soldiers: footsteps, gear, body falls (1/0)")

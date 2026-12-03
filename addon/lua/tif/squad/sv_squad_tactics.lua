@@ -2,7 +2,9 @@
 
 local TIF = TIF
 local AW = TIF.AWARE
+TIF.Squad = TIF.Squad or {}
 local SQ = TIF.Squad
+TIF.Move = TIF.Move or {}
 local Move = TIF.Move
 
 TIF.SquadTactics = TIF.SquadTactics or {}

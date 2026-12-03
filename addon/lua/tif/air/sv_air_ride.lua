@@ -1,5 +1,7 @@
 local TIF = TIF
+TIF.Air = TIF.Air or {}
 local Air = TIF.Air
+TIF.Action = TIF.Action or {}
 local Act = TIF.Action
 
 TIF.AirRide = TIF.AirRide or {}

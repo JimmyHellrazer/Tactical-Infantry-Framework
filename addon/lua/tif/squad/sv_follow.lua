@@ -1,5 +1,7 @@
 local TIF = TIF
+TIF.Move = TIF.Move or {}
 local Move = TIF.Move
+TIF.Squad = TIF.Squad or {}
 local SQ = TIF.Squad
 
 TIF.Follow = TIF.Follow or {}

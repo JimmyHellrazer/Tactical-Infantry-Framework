@@ -1,4 +1,5 @@
 local TIF = TIF
+TIF.Rig = TIF.Rig or {}
 local Rig = TIF.Rig
 
 TIF.Action = TIF.Action or {}

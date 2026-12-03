@@ -1,5 +1,7 @@
 local TIF = TIF
+TIF.Budget = TIF.Budget or {}
 local Budget = TIF.Budget
+TIF.Prof = TIF.Prof or {}
 local Prof = TIF.Prof
 
 TIF.Move = TIF.Move or {}

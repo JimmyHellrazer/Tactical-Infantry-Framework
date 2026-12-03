@@ -1,4 +1,5 @@
 local TIF = TIF
+TIF.Prof = TIF.Prof or {}
 local Prof = TIF.Prof
 
 TIF.Soldiers = TIF.Soldiers or {}

@@ -1,4 +1,5 @@
 local TIF = TIF
+TIF.Base = TIF.Base or {}
 local B = TIF.Base
 
 local function dev(name, fn, help)

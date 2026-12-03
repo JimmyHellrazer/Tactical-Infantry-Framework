@@ -1,4 +1,5 @@
 local TIF = TIF
+TIF.GOAP = TIF.GOAP or {}
 local G = TIF.GOAP
 
 local BG_COLOR = Color(12, 16, 22, 200)

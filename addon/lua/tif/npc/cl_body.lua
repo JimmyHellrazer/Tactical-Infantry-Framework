@@ -1,6 +1,9 @@
 local TIF = TIF
+TIF.Rig = TIF.Rig or {}
 local Rig = TIF.Rig
+TIF.Anim = TIF.Anim or {}
 local A = TIF.Anim
+TIF.Prof = TIF.Prof or {}
 local Prof = TIF.Prof
 
 local CurTime, RealTime, FrameTime, FrameNumber, SysTime = CurTime, RealTime, FrameTime, FrameNumber, SysTime

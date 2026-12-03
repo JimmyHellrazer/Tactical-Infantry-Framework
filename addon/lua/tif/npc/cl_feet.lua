@@ -1,6 +1,7 @@
 local TIF = TIF
 TIF.Feet = TIF.Feet or {}
 local Feet = TIF.Feet
+TIF.Body = TIF.Body or {}
 local Body = TIF.Body
 
 local RMATH, REASE, RBONE, RIK = rtxlib.math, rtxlib.ease, rtxlib.bone, rtxlib.ik

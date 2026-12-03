@@ -1,10 +1,16 @@
 local TIF = TIF
 local AW = TIF.AWARE
+TIF.Perception = TIF.Perception or {}
 local Per = TIF.Perception
+TIF.Move = TIF.Move or {}
 local Move = TIF.Move
+TIF.Weapon = TIF.Weapon or {}
 local Weapon = TIF.Weapon
+TIF.Anim = TIF.Anim or {}
 local A = TIF.Anim
+TIF.Prof = TIF.Prof or {}
 local Prof = TIF.Prof
+TIF.Action = TIF.Action or {}
 local Act = TIF.Action
 
 TIF.Brain = TIF.Brain or {}

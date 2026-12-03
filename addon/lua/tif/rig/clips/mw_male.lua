@@ -1,3 +1,4 @@
+TIF.Rig = TIF.Rig or {}
 local Rig = TIF.Rig
 local MDL = rtxlib.mdl
 

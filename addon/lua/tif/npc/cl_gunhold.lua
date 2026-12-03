@@ -1,6 +1,8 @@
 TIF.GunHold = TIF.GunHold or {}
 local M = TIF.GunHold
+TIF.Body = TIF.Body or {}
 local Bd = TIF.Body
+TIF.Rig = TIF.Rig or {}
 local Rig = TIF.Rig
 
 local cvIK = CreateClientConVar("tif_hand_ik", "1", true, false, "Soldiers' left hand holds the gun's handguard / foregrip (0 = off)")

@@ -1,4 +1,5 @@
 local TIF = TIF
+TIF.DV = TIF.DV or {}
 local DV = TIF.DV
 
 TIF.DVRoads = TIF.DVRoads or {}

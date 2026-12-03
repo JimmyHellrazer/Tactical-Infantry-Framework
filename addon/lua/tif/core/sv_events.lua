@@ -1,4 +1,5 @@
 local TIF = TIF
+TIF.Prof = TIF.Prof or {}
 local Prof = TIF.Prof
 TIF.Events = TIF.Events or {}
 local E = TIF.Events

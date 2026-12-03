@@ -1,6 +1,9 @@
 local TIF = TIF
+TIF.GOAP = TIF.GOAP or {}
 local G = TIF.GOAP
+TIF.Prof = TIF.Prof or {}
 local Prof = TIF.Prof
+TIF.Anim = TIF.Anim or {}
 local A = TIF.Anim
 
 local RGOAP = rtxlib.goap

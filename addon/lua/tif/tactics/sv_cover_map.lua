@@ -1,5 +1,7 @@
 local TIF = TIF
+TIF.Cover = TIF.Cover or {}
 local C = TIF.Cover
+TIF.Prof = TIF.Prof or {}
 local Prof = TIF.Prof
 
 TIF.CoverMap = TIF.CoverMap or {}

@@ -1,4 +1,5 @@
 local TIF = TIF
+TIF.Move = TIF.Move or {}
 local Move = TIF.Move
 
 TIF.Building = TIF.Building or {}

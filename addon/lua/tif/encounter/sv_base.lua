@@ -1,5 +1,6 @@
 local TIF = TIF
 local AW = TIF.AWARE
+TIF.Squad = TIF.Squad or {}
 local SQ = TIF.Squad
 
 TIF.Base = TIF.Base or {}

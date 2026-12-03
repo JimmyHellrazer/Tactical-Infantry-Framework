@@ -1,6 +1,7 @@
 ﻿
 
 local TIF = TIF
+TIF.Anim = TIF.Anim or {}
 local A = TIF.Anim
 
 TIF.ProneB = TIF.ProneB or {}

@@ -1,7 +1,11 @@
 local TIF = TIF
+TIF.Glide = TIF.Glide or {}
 local GL = TIF.Glide
+TIF.Rig = TIF.Rig or {}
 local Rig = TIF.Rig
+TIF.Action = TIF.Action or {}
 local Act = TIF.Action
+TIF.Move = TIF.Move or {}
 local Move = TIF.Move
 
 TIF.Vehicle = TIF.Vehicle or {}

@@ -1,9 +1,15 @@
 local TIF = TIF
+TIF.Action = TIF.Action or {}
 local Act = TIF.Action
+TIF.Cover = TIF.Cover or {}
 local Cover = TIF.Cover
+TIF.Move = TIF.Move or {}
 local Move = TIF.Move
+TIF.Weapon = TIF.Weapon or {}
 local Weapon = TIF.Weapon
+TIF.Anim = TIF.Anim or {}
 local A = TIF.Anim
+TIF.Prof = TIF.Prof or {}
 local Prof = TIF.Prof
 
 TIF.CoverBehave = TIF.CoverBehave or {}
