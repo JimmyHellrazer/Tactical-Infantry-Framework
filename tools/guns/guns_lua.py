@@ -65,7 +65,7 @@ def load():
 def save(guns):
     guns = sorted(guns, key=lambda g: g["id"])
     with open(GUNS_JSON, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(guns, f, indent=1, sort_keys=True)
+        f.write("[\n" + ",\n".join(json.dumps(g, sort_keys=True) for g in guns) + "\n]\n")
     rows = []
     for g in guns:
         head = ", ".join("%s = %s" % (k, lua(g[k])) for k in ORDER[:10] if k in g)
