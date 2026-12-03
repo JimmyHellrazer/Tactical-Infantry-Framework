@@ -145,7 +145,33 @@ local function build_clip(row, seq, longNames)
 	return clip
 end
 
-local function read_model(path, clips)
+local function joined(row, key)
+	local parts, i = {}, 1
+	while true do
+		local v = row[i == 1 and key or key .. i]
+		if v == nil then break end
+
+		parts[i] = tostring(v)
+		i = i + 1
+	end
+
+	return i > 1 and numbers(table.concat(parts, " ")) or nil
+end
+
+local function read_guns(rows, guns)
+	for src, row in pairs(rows) do
+		if flag(row.undriven) then
+			guns.undriven[src] = true
+		end
+
+		local hold = { a = joined(row, "a"), r = joined(row, "r"), o = joined(row, "o") }
+		if hold.a or hold.r or hold.o then
+			guns.hold[src] = hold
+		end
+	end
+end
+
+local function read_model(path, clips, guns)
 	local model = MDL.Read(path)
 	if not model then
 		ErrorNoHalt("[TIF] animation model missing: " .. path .. "\n")
@@ -158,10 +184,18 @@ local function read_model(path, clips)
 
 	local longNames = kv.tif_events or {}
 
+	if kv.tif_guns then
+		read_guns(kv.tif_guns, guns)
+	end
+
 	for name, row in pairs(rows) do
 		local seq = row.seq and model.sequences[string_lower(tostring(row.seq))]
 		if seq then
 			clips[name] = build_clip(row, seq, longNames)
+
+			if row.gunlow then
+				guns.low[name] = numbers(row.gunlow)
+			end
 		else
 			ErrorNoHalt("[TIF] " .. path .. ": clip " .. name .. " names a missing sequence " .. tostring(row.seq) .. "\n")
 		end
@@ -172,10 +206,11 @@ end
 
 local function load_pack()
 	local clips, queue, seen = {}, { HOST }, { [HOST] = true }
+	local guns = { hold = {}, undriven = {}, low = {} }
 
 	while #queue > 0 do
 		local path = table.remove(queue, 1)
-		for _, inc in ipairs(read_model(path, clips)) do
+		for _, inc in ipairs(read_model(path, clips, guns)) do
 			inc = string_lower(string.gsub(inc, "\\", "/"))
 			if not seen[inc] then
 				seen[inc] = true
@@ -184,7 +219,9 @@ local function load_pack()
 		end
 	end
 
-	return clips
+	return clips, guns
 end
 
-Rig.RegisterClips(PACK, load_pack())
+local clips, guns = load_pack()
+Rig.GunHold, Rig.GunUndriven, Rig.GunLow = guns.hold, guns.undriven, guns.low
+Rig.RegisterClips(PACK, clips)

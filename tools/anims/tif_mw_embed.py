@@ -177,8 +177,44 @@ def num(v):
     return ("%.4f" % v).rstrip("0").rstrip(".")
 
 
-def main(src_root, cat_path, dst_root):
+GUN_CHUNK = 800
+
+
+def gnum(v):
+    return "%.10g" % v
+
+
+def chunked(key, values):
+    out, cur = [], []
+    for v in values:
+        s = gnum(v)
+        if cur and len(" ".join(cur)) + 1 + len(s) > GUN_CHUNK:
+            out.append(cur)
+            cur = []
+        cur.append(s)
+    if cur:
+        out.append(cur)
+    return [(key if i == 0 else "%s%d" % (key, i + 1), " ".join(c)) for i, c in enumerate(out)]
+
+
+def gun_row(src, guns):
+    pairs = []
+    if guns["undriven"].get(src):
+        pairs.append(("undriven", "1"))
+    h = guns["hold"].get(src)
+    if h:
+        if "a" in h:
+            pairs.append(("a", " ".join(gnum(v) for v in h["a"])))
+        for key in ("r", "o"):
+            if key in h:
+                pairs += chunked(key, h[key])
+    return "\t\t%s { %s }" % (kv_quote(src), " ".join("%s %s" % (kv_quote(k), kv_quote(v)) for k, v in pairs))
+
+
+def main(src_root, cat_path, dst_root, guns_path=None):
     clips = json.load(open(cat_path))
+    guns = json.load(open(guns_path)) if guns_path else {"hold": {}, "undriven": {}, "low": {}}
+    gun_placed = set()
     by_seq = {}
     for name in sorted(clips):
         by_seq.setdefault(clips[name]["seq"], []).append(name)
@@ -192,7 +228,7 @@ def main(src_root, cat_path, dst_root):
         if not os.path.exists(qc_path):
             continue
         text = open(qc_path, "r", errors="replace").read()
-        long_events, kv_clips, tracks = [], [], {}
+        long_events, kv_clips, tracks, kv_guns = [], [], {}, []
 
         def rewrite(m):
             name, body = m.group(1), m.group(2)
@@ -272,6 +308,12 @@ def main(src_root, cat_path, dst_root):
                     row += [kv_quote("aim9"), kv_quote("%s %s" % (num(c["aim9"]["pitch"]), num(c["aim9"]["yaw"])))]
                 if c.get("kick"):
                     row += [kv_quote("kick"), kv_quote("1")]
+                if n in guns["low"]:
+                    row += [kv_quote("gunlow"), kv_quote(" ".join(gnum(v) for v in guns["low"][n]))]
+                src = c.get("from") or name
+                if src not in gun_placed and (src in guns["hold"] or guns["undriven"].get(src)):
+                    gun_placed.add(src)
+                    kv_guns.append(gun_row(src, guns))
                 kv_clips.append("\t\t%s { %s }" % (kv_quote(n), " ".join(row)))
                 placed.add(n)
                 report["clips"] += 1
@@ -293,6 +335,8 @@ def main(src_root, cat_path, dst_root):
             kv = ["", "$keyvalues", "{", "\ttif_clips", "\t{"] + kv_clips + ["\t}"]
             if long_events:
                 kv += ["\ttif_events", "\t{"] + ["\t\t%s %s" % (kv_quote(i + 1), kv_quote(e)) for i, e in enumerate(long_events)] + ["\t}"]
+            if kv_guns:
+                kv += ["\ttif_guns", "\t{"] + kv_guns + ["\t}"]
             text += "\n".join(kv + ["}", ""])
         open(qc_path + ".tmp", "w").write(text)
         os.replace(qc_path + ".tmp", qc_path)
@@ -300,8 +344,10 @@ def main(src_root, cat_path, dst_root):
     report["frame_mismatch_count"] = len(report["frame_mismatch"])
     report["frame_mismatch"] = report["frame_mismatch"][:8]
     report["unplaced_count"] = len(report["unplaced_clips"])
+    report["guns_placed"] = len(gun_placed)
+    report["guns_unplaced"] = len((set(guns["hold"]) | {s for s, v in guns["undriven"].items() if v}) - gun_placed)
     report["unplaced_clips"] = report["unplaced_clips"][:12]
     print(json.dumps(report, indent=1))
 
 
-main(sys.argv[1], sys.argv[2], sys.argv[3])
+main(sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] if len(sys.argv) > 4 else None)

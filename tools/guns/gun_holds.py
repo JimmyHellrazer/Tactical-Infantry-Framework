@@ -53,7 +53,7 @@ def read_clips():
     return "\n".join(rows)
 
 
-JGUN_LUA = os.path.join(ADDONS, r"tactical_infantry_framework\lua\tif\rig\clips\zz_jgun.lua")
+GUN_TABLES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "anims", "gun_tables.json")
 C = np.array([[1, 0, 0], [0, -1, 0], [0, 0, -1]], float)
 L_FINGERS = ["ValveBiped.Bip01_L_Finger0", "ValveBiped.Bip01_L_Finger01", "ValveBiped.Bip01_L_Finger02",
              "ValveBiped.Bip01_L_Finger1", "ValveBiped.Bip01_L_Finger11", "ValveBiped.Bip01_L_Finger12",
@@ -120,9 +120,7 @@ def classify_names(froms, stored=None):
 
 
 def hold_line(n, e):
-    return 'H["%s"] = { a = { %s }, r = { %s }, o = { %s } }\n' % (
-        n, ", ".join("%.4f" % x for x in e["a"]), ", ".join("%.2f" % x for x in e["r"]),
-        ", ".join("%.2f" % x for x in e.get("o", [])))
+    return {"a": [round(x, 4) for x in e["a"]], "r": [round(x, 2) for x in e["r"]], "o": [round(x, 2) for x in e.get("o", [])]}
 
 
 def write_atomic(path, text):
@@ -132,39 +130,26 @@ def write_atomic(path, text):
     os.replace(tmp, path)
 
 
+def load_gun_tables():
+    if not os.path.exists(GUN_TABLES):
+        return {"hold": {}, "undriven": {}, "low": {}}
+    return json.load(open(GUN_TABLES, encoding="utf-8"))
+
+
+def save_gun_tables(tables):
+    write_atomic(GUN_TABLES, json.dumps(tables, sort_keys=True))
+
+
 def write_tables(undriven, lines):
-    head = "TIF.Rig.GunUndriven = {\n"
-    body = "".join('\t["%s"] = true,\n' % n for n in sorted(undriven))
-    tail = ("}\n"
-            "TIF.Rig.GunHold = {}\n")
-    folder = os.path.dirname(JGUN_LUA)
-    names = sorted(lines)
-    parts = []
-    for p in range(0, len(names), HOLD_PART):
-        text = ("TIF.Rig.GunHold = TIF.Rig.GunHold or {}\n"
-                "local H = TIF.Rig.GunHold\n") + "".join(lines[n] for n in names[p:p + HOLD_PART])
-        parts.append(text)
-    write_atomic(JGUN_LUA, head + body + tail)
-    keep = set()
-    for i, text in enumerate(parts, start=1):
-        path = os.path.join(folder, "zz_jgun_h%02d.lua" % i)
-        keep.add(os.path.normcase(path))
-        write_atomic(path, text)
-    for old in glob.glob(os.path.join(folder, "zz_jgun_h*.lua")):
-        if os.path.normcase(old) not in keep:
-            os.remove(old)
+    tables = load_gun_tables()
+    tables["undriven"] = {n: True for n in sorted(undriven)}
+    tables["hold"] = {n: lines[n] for n in sorted(lines)}
+    save_gun_tables(tables)
 
 
 def read_tables():
-    undriven = re.findall(r'^\t\["([^"]+)"\] = true,$', open(JGUN_LUA, encoding="utf-8").read(), re.M)
-    lines = {}
-    folder = os.path.dirname(JGUN_LUA)
-    for path in sorted(glob.glob(os.path.join(folder, "zz_jgun_h*.lua"))):
-        for line in open(path, encoding="utf-8").read().splitlines():
-            m = re.match(r'^H\["([^"]+)"\] = ', line)
-            if m:
-                lines[m.group(1)] = line + "\n"
-    return undriven, lines
+    tables = load_gun_tables()
+    return [n for n, v in tables["undriven"].items() if v], dict(tables["hold"])
 
 
 def classify():
@@ -194,7 +179,6 @@ def classify_clips(patterns):
     return len(roles), len(srcs), len(new_und), len(hold), low
 
 
-HOLD_PART = 60
 RIGID_SPREAD = 1.5
 RIGID_KEEP = {"rpg"}
 
@@ -598,7 +582,6 @@ def finger_rotations(pose):
 GRIP_L_FALLBACK = {"rpg7": [7.0, 7.7, 0.3]}
 
 
-GUNLOW_LUA = os.path.join(os.path.dirname(JGUN_LUA), "zz_gunlow.lua")
 GUNLOW_PITCH = -30.0
 GUNLOW_ROLES = re.compile(r"^mwt_(?:stop|start)_")
 
@@ -623,9 +606,9 @@ def gun_low():
         if low:
             n = len(mats) - 1
             out[role] = (max(0.0, (low[0] - 1) / n), min(1.0, (low[-1] + 2) / n))
-    text = "TIF.Rig.GunLow = {\n" + "".join('\t["%s"] = { %.3f, %.3f },\n' % (role, out[role][0], out[role][1])
-                                        for role in sorted(out)) + "}\n"
-    write_atomic(GUNLOW_LUA, text)
+    tables = load_gun_tables()
+    tables["low"] = {role: [round(out[role][0], 3), round(out[role][1], 3)] for role in sorted(out)}
+    save_gun_tables(tables)
     return len(out)
 
 
@@ -650,15 +633,15 @@ def main():
             print("usage: gun_holds.py --clips <role pattern>[,<pattern>...]")
             return
         n, ns, u, h, low = classify_clips(pats)
-        print("clips: %d roles from %d sources, %d with an unusable gun bone, %d where the hand lets go -> %s" % (n, ns, u, h, JGUN_LUA))
+        print("clips: %d roles from %d sources, %d with an unusable gun bone, %d where the hand lets go -> %s" % (n, ns, u, h, GUN_TABLES))
         if low:
-            print("start / stop clips with the gun lowered: %d -> %s" % (gun_low(), GUNLOW_LUA))
+            print("start / stop clips with the gun lowered: %d -> %s" % (gun_low(), GUN_TABLES))
         return
     only = [a for a in sys.argv[1:] if not a.startswith("-")]
     if not only:
         n, u, rl = classify()
-        print("clips: %d sources, %d with an unusable gun bone, %d where the right hand lets go -> %s" % (n, u, rl, JGUN_LUA))
-        print("start / stop clips with the gun lowered: %d -> %s" % (gun_low(), GUNLOW_LUA))
+        print("clips: %d sources, %d with an unusable gun bone, %d where the right hand lets go -> %s" % (n, u, rl, GUN_TABLES))
+        print("start / stop clips with the gun lowered: %d -> %s" % (gun_low(), GUN_TABLES))
     samples = hand_samples()
     print("campaign frames for the grip:", len(samples))
     cache = {}

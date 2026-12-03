@@ -1384,7 +1384,7 @@ local function compose(ent, st, dt, now)
 
 	if not (TIF.Rig.GunUndriven and TIF.Rig.GunHold) and not Bd.WarnedJgun then
 		Bd.WarnedJgun = true
-		MsgC(Color(255, 120, 80), "[TIF] tif_mw_anims gun tables (zz_jgun.lua) not loaded on this client: guns follow the hand, not the gun bone\n")
+		MsgC(Color(255, 120, 80), "[TIF] gun tables missing from the tif_mw models on this client: guns follow the hand, not the gun bone\n")
 	end
 
 	local lj, uj, best, bestW = 0, 0, nil, 0
