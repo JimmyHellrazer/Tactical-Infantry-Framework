@@ -213,13 +213,13 @@ local function update_awareness(npc, c, now)
 		if c.visible then
 			if st ~= AW.ENGAGED then
 				local urgent = now - (npc.tifHurtAt or -99) < 1 or (npc.tifSupp or 0) > 0.3 or (npc.tifExpectEnemy or 0) > now
-				npc.tifReactUntil = now + math.Rand(arch.reaction[1], arch.reaction[2]) * (urgent and 0.35 or 1) * TIF.ReactionScale()
+				npc.tifReactUntil = now + math.Rand(arch.reaction[1], arch.reaction[2]) * (urgent and 0.35 or 1) * TIF.ReactionScale() * TIF.Difficulty.Get(npc, "reaction")
 				npc.tifEngagedAt = now
 				TIF.Say(npc, TIF.Chatter and TIF.Chatter.ContactEvent(c.ent) or "contact", 0.9)
 				Per.Share(npc, c)
 			elseif c.reacquired and c.reacquired > (npc.tifLastReacq or 0) then
 				npc.tifLastReacq = c.reacquired
-				npc.tifReactUntil = now + math.Rand(arch.reaction[1], arch.reaction[2]) * ((npc.tifExpectEnemy or 0) > now and 0.2 or 0.5) * TIF.ReactionScale()
+				npc.tifReactUntil = now + math.Rand(arch.reaction[1], arch.reaction[2]) * ((npc.tifExpectEnemy or 0) > now and 0.2 or 0.5) * TIF.ReactionScale() * TIF.Difficulty.Get(npc, "reaction")
 				npc.tifEngagedAt = now
 			end
 

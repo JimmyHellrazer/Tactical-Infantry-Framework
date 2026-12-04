@@ -6,6 +6,7 @@ local CopyBone = TIF.CopyBone or RBONE.Copy
 
 local cvMaxLights = CreateClientConVar("tif_flashlight_max", "4", true, false, "Soldier flashlights drawn as real lights (nearest first)")
 local cvMaxDist = CreateClientConVar("tif_flashlight_dist", "3000", true, false, "How far soldier flashlights are drawn")
+local cvShadows = CreateClientConVar("tif_flashlight_shadows", "1", true, false, "Soldier flashlights cast shadows so they stop at walls (1/0)")
 
 local GLOW_MAT = Material("sprites/light_glow02_add")
 local LIGHT_COLOR = Color(255, 244, 225)
@@ -27,6 +28,20 @@ local function get_hand_light_matrix(ent, state)
 	return bone and CopyBone(ent, bone, HAND_MAT) or nil
 end
 
+local wallOut = {}
+local wallTr = { mask = MASK_SOLID_BRUSHONLY, output = wallOut }
+local CHEST = Vector()
+
+local function keep_inside(ent, pos, ang)
+	local base = ent:GetPos()
+	CHEST.x, CHEST.y, CHEST.z = base.x, base.y, pos.z
+	wallTr.start, wallTr.endpos = CHEST, pos
+	util.TraceLine(wallTr)
+	if not wallOut.Hit then return pos, ang end
+
+	return wallOut.HitPos - ang:Forward() * 2 + wallOut.HitNormal * 2, ang
+end
+
 local function compute_beam(ent, state)
 	local crouching = ent:GetTIFStance() == 1
 	local aiming = ent:GetTIFMode() == 1
@@ -36,16 +51,16 @@ local function compute_beam(ent, state)
 	local handMat = get_hand_light_matrix(ent, state)
 
 	if handMat then
-		return handMat:GetTranslation() + BEAM_ANG:Forward() * 6, BEAM_ANG
+		return keep_inside(ent, handMat:GetTranslation() + BEAM_ANG:Forward() * 6, BEAM_ANG)
 	end
 
 	local pos = ent:GetPos()
 	local forward, right = BEAM_ANG:Forward(), BEAM_ANG:Right()
-	return Vector(
+	return keep_inside(ent, Vector(
 		pos.x + forward.x * 16 + right.x * 4,
 		pos.y + forward.y * 16 + right.y * 4,
 		pos.z + (crouching and 40 or 54) + forward.z * 16 + right.z * 4
-	), BEAM_ANG
+	), BEAM_ANG)
 end
 
 local TORCH_MODELS = { "models/lamps/torch.mdl", "models/maxofs2d/lamp_flashlight.mdl" }
@@ -146,8 +161,12 @@ hook.Add("Think", "tif_flashlights", function()
 				projTex:SetNearZ(8)
 				projTex:SetBrightness(2.2)
 				projTex:SetColor(LIGHT_COLOR)
-				projTex:SetEnableShadows(false)
 				lightPool[i] = projTex
+			end
+
+			local shadows = cvShadows:GetBool()
+			if projTex:GetEnableShadows() ~= shadows then
+				projTex:SetEnableShadows(shadows)
 			end
 
 			local pos, ang = compute_beam(entry.ent, entry.state)

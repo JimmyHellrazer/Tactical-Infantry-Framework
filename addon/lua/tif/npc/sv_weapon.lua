@@ -7,7 +7,7 @@ local Prof = TIF.Prof
 TIF.Weapon = TIF.Weapon or {}
 local W = TIF.Weapon
 
-W.DAMAGE_BASE = 0.75
+W.DAMAGE_BASE = 0.6
 
 local cvDamage = GetConVar("tif_damage_scale")
 
@@ -712,7 +712,7 @@ local function spread_deg(npc, now)
 		deg = deg * (1.8 + math.min(2, veh:GetVelocity():Length() / 400))
 	end
 
-	return deg / math.max(0.1, cvAccuracy:GetFloat())
+	return deg / math.max(0.1, cvAccuracy:GetFloat() * TIF.Difficulty.Get(npc, "accuracy"))
 end
 
 local skyStart, skyEnd, skyOut = Vector(), Vector(), {}

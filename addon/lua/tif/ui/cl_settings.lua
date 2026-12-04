@@ -220,6 +220,11 @@ local function server_general(ui)
 	ui.Check("Freeze all soldiers", "tif_ai_disabled")
 	ui.Check("Ignore players", "ai_ignoreplayers")
 	ui.FactionChoice("Players' side", "tif_player_faction")
+	ui.Choice("Difficulty", "tif_difficulty", { { "Recruit", "1" }, { "Regular", "2" }, { "Veteran", "3" }, { "Elite", "4" } },
+		"Aim, reaction time, spotting, how fast they rethink, how often squads flank and flush, and dodging")
+	ui.Choice("Combat style", "tif_combat_style", { { "Classic", "classic" }, { "Tactical", "tactical" } },
+		"Classic: hold cover, peek and shoot, steady pushes. Tactical: dodging, breaking line of sight, frequent flanks and flushes")
+	ui.Choice("Allied difficulty", "tif_difficulty_allies", { { "Same as enemies", "0" }, { "Recruit", "1" }, { "Regular", "2" }, { "Veteran", "3" }, { "Elite", "4" } })
 	ui.Slider("Friendly kills before allies turn on you", "tif_teamkill_limit", 0, 10, 0, "0 turns this off. Lasts until the player dies")
 	ui.Slider("Friendly kill forgotten after (seconds)", "tif_teamkill_forgive", 10, 1800, 0)
 	ui.Check("HL2 & addon NPC relations", "tif_hl2_npcs")
@@ -299,8 +304,9 @@ local function ServerPanel(panel)
 		ui.Choice("Weapon flashlights", "tif_flashlights", {
 			{ "Off", "0" },
 			{ "Always on", "1" },
-			{ "Dark maps only", "2" },
-		})
+			{ "Dark spots only", "2" },
+		}, "Dark spots are read from the map's baked lighting")
+		ui.Slider("Flashlight darkness threshold", "tif_flashlight_dark", 0.25, 4, 2, "Higher switches lights on in brighter places")
 		ui.Slider("Glide seat drop", "tif_mw_seat_drop", 10, 60, 0)
 		ui.Check("Unseen soldiers warp to seats", "tif_board_unseen")
 		ui.Check("Unseen followers rejoin leader", "tif_follow_teleport")

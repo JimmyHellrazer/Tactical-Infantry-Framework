@@ -201,13 +201,15 @@ local function is_enemy_reloading(ent)
 	return false
 end
 
+G.AIM_AT_RANGE = 1800
+
 local function is_enemy_aiming_at(ent, npc)
 	if not (IsValid(ent) and IsValid(npc)) then return false end
 
 	local ePos = ent.EyePos and ent:EyePos() or (ent:GetPos() + UP56)
 	local nPos = npc:GetPos() + UP56
 	local ux, uy, uz, dist = Unit(nPos.x - ePos.x, nPos.y - ePos.y, nPos.z - ePos.z)
-	if dist < 1 or dist > 1800 then return false end
+	if dist < 1 or dist > G.AIM_AT_RANGE then return false end
 
 	local fwd
 	if ent.GetAimVector then
@@ -1092,20 +1094,28 @@ end
 
 local STAGES = {
 	{ consider_get_cover, run_get_cover },
-	{ consider_push, run_push },
-	{ consider_flush, run_flush },
-	{ consider_flank, run_flank },
-	{ consider_advance, run_advance },
+	{ consider_push, run_push, "push" },
+	{ consider_flush, run_flush, "flush" },
+	{ consider_flank, run_flank, "flank" },
+	{ consider_advance, run_advance, "advance" },
 }
+
+local function tactic_allowed(s, name)
+	if not name then return true end
+	local who = IsValid(s.sq.leader) and s.sq.leader or s.active[1]
+	return TIF.Difficulty.Roll(s.board, name, TIF.Difficulty.Get(who, "tactics") * TIF.Style.Tactic(name), s.now)
+end
 
 local function run_tactics(s)
 	for i = 1, #STAGES do
 		local stage = STAGES[i]
-		stage[1](s)
-		if stage[2](s) then return true end
+		if tactic_allowed(s, stage[3]) then
+			stage[1](s)
+			if stage[2](s) then return true end
+		end
 	end
 
-	return break_stalemate(s) or run_bound(s)
+	return (tactic_allowed(s, "stalemate") and break_stalemate(s)) or run_bound(s)
 end
 
 function G.PlanSquad(sq, now)
@@ -1165,7 +1175,7 @@ function G.PlanSquad(sq, now)
 	s.active, s.k, s.threatEnt, s.threat, s.from, s.dist = active, k, threatEnt, threat, from, dist
 	s.orderKind, s.playerLed, s.enemyInfo, s.avgSupp, s.inKZ = orderKind, playerLed, enemyInfo, avgSupp, inKZ
 
-	consider_withdraw(s)
+	if tactic_allowed(s, "withdraw") then consider_withdraw(s) end
 	if run_withdraw(s) or run_hold(s) then return end
 
 	local cas = sq.goapCasualty

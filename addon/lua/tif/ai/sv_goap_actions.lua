@@ -112,7 +112,7 @@ local function keep_moving_fire(npc, ctx, now, voluntary)
 	local w = ctx.world
 	local wants = blocked
 	if not wants and voluntary and now >= ad.nextShift then
-		ad.nextShift = now + math.Rand(G.SHIFT_EVERY[1], G.SHIFT_EVERY[2])
+		ad.nextShift = now + math.Rand(G.SHIFT_EVERY[1], G.SHIFT_EVERY[2]) * TIF.Style.Get("shift")
 		wants = ctx.c.visible and w._supp < G.SHIFT_MAX_SUPP and w._dist > G.SHIFT_MIN_DIST and not npc.tifBipod
 			and not npc.tifProne and math.random() < 0.35 + w._aggression * 0.4
 	end
@@ -549,9 +549,15 @@ action({
 G.DODGE_DIST = { 120, 190 }
 G.DODGE_TIME = 1.1
 G.DODGE_REST = { 3, 5 }
+G.DODGE_RANGE = 1000
 
 local dodgeOut = {}
 local dodgeTr = { mins = Vector(-14, -14, 8), maxs = Vector(14, 14, 60), mask = MASK_NPCSOLID, output = dodgeOut }
+
+local function can_dodge(npc, w, now)
+	if w._dist > G.DODGE_RANGE * TIF.Difficulty.Get(npc, "dodgeRange") then return false end
+	return TIF.Difficulty.Chance(npc, npc, "dodge", now, 4)
+end
 
 local function dodge_point(npc, threat)
 	local pos = npc:GetPos()
@@ -574,7 +580,8 @@ action({
 	pre = {},
 	eff = { aimedAt = false },
 	check = function(npc, w)
-		return w.aimedAt and not w.atCover and not action_cooled(npc, "DodgeShuffle", CurTime())
+		local now = CurTime()
+		return w.aimedAt and not w.atCover and not action_cooled(npc, "DodgeShuffle", now) and can_dodge(npc, w, now)
 	end,
 	cost = 1.5,
 	enter = function(npc, ctx, now)
@@ -611,7 +618,7 @@ action({
 	pre = { exposed = true },
 	eff = { exposed = false, inKillzone = false, aimedAt = false },
 	check = function(npc, w)
-		return not action_cooled(npc, "BreakLOS", CurTime())
+		return w._hpFrac < TIF.Style.Get("evadeHp") and not action_cooled(npc, "BreakLOS", CurTime())
 	end,
 	cost = 4.2,
 	enter = function(npc, ctx, now)
@@ -1342,6 +1349,13 @@ action({
 local Goals = {}
 
 local function goal(def)
+	local prio, name = def.priority, def.name
+	if type(prio) == "function" then
+		def.priority = function(npc, w)
+			if TIF.Style.GoalOff(name) then return 0 end
+			return prio(npc, w)
+		end
+	end
 	Goals[#Goals + 1] = RGOAP.Goal(def)
 end
 
@@ -1359,7 +1373,7 @@ goal({
 			if w.atCover and not w.coverValid then return 86 end
 			return 0
 		end
-		if w.exposed and w.aimedAt and (w.underFire or w._hpFrac < 0.7) then
+		if w.exposed and w.aimedAt and w._hpFrac < TIF.Style.Get("evadeHp") and (w.underFire or w._hpFrac < 0.7) then
 			if w.coverAvailable then return 92 end
 			return pinned and 88 or 0
 		end
@@ -1394,7 +1408,8 @@ goal({
 	desired = { aimedAt = false },
 	priority = function(npc, w)
 		if not (w.aimedAt and w.targetVisible and not w.atCover) then return 0 end
-		if w._dist < G.FIGHT_DIST or action_cooled(npc, "DodgeShuffle", CurTime()) then return 0 end
+		local now = CurTime()
+		if w._dist < G.FIGHT_DIST or action_cooled(npc, "DodgeShuffle", now) or not can_dodge(npc, w, now) then return 0 end
 		return 80
 	end,
 })
@@ -1434,7 +1449,7 @@ goal({
 	priority = function(npc, w)
 		if w.targetFlanked then return 0 end
 		if w.squadOrder == "flank" then return 78 end
-		if w.targetInCover and not w.hasGrenade and w._aggression >= 0.6 and w._dist > 350 then return 58 end
+		if TIF.Style.Get("selfFlank") and w.targetInCover and not w.hasGrenade and w._aggression >= 0.6 and w._dist > 350 then return 58 end
 		return 0
 	end,
 })

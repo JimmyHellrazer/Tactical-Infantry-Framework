@@ -244,7 +244,7 @@ function G.Think(npc, c, awareState, now)
 	local periodic = now >= (st.nextReplan or 0)
 
 	if urgent or periodic then
-		st.nextReplan = now + G.REPLAN_INTERVAL
+		st.nextReplan = now + G.REPLAN_INTERVAL * TIF.Difficulty.Get(npc, "replan") * TIF.Style.Get("replan")
 		local bestGoal, bestPlan, _, bestPrio = choose(world, npc)
 
 		local curPrio = 0
@@ -252,8 +252,8 @@ function G.Think(npc, c, awareState, now)
 			curPrio = type(st.goal.priority) == "function" and st.goal.priority(npc, world) or st.goal.priority
 		end
 
-		local committed = st.goal and st.plan and curPrio > 0 and now - (st.goalSince or 0) < G.MIN_COMMIT
-		local better = bestGoal and bestGoal ~= st.goal and bestPrio >= curPrio + G.GOAL_HYSTERESIS
+		local committed = st.goal and st.plan and curPrio > 0 and now - (st.goalSince or 0) < G.MIN_COMMIT * TIF.Style.Get("commit")
+		local better = bestGoal and bestGoal ~= st.goal and bestPrio >= curPrio + G.GOAL_HYSTERESIS * TIF.Style.Get("hysteresis")
 		local shouldSwitch
 		if not st.plan or not st.goal or curPrio <= 0 then
 			shouldSwitch = true
@@ -356,7 +356,7 @@ function G.Think(npc, c, awareState, now)
 				st.goal, st.priority, st.plan, st.step = g2, pr2, p2, 1
 				st.lastOrder = world.squadOrder
 				if start_step(npc, st, ctx, now) then
-					st.nextReplan = now + G.REPLAN_INTERVAL
+					st.nextReplan = now + G.REPLAN_INTERVAL * TIF.Difficulty.Get(npc, "replan") * TIF.Style.Get("replan")
 				end
 			end
 		end

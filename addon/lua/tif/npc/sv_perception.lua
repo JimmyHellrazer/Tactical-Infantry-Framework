@@ -197,7 +197,7 @@ function P.Update(npc, dt, now)
 	local heightened = (npc.tifHeightenedUntil or 0) > now
 	local blind = (npc.tifBlindUntil or 0) > now
 	local vd = arch.viewDist * TIF.ViewScale() * prof.view
-	local detectK = math_max(0.05, cvDetect:GetFloat()) * prof.detect
+	local detectK = math_max(0.05, cvDetect:GetFloat()) * prof.detect * TIF.Difficulty.Get(npc, "detect")
 	local cand, candN
 
 	if blind then
