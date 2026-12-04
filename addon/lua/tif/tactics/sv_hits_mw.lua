@@ -58,7 +58,7 @@ H.Recent = H.Recent or {}
 local RBONE, RGEOM = rtxlib and rtxlib.bone, rtxlib and rtxlib.geom
 local BoneId = RBONE and RBONE.Id
 local RaySphere = RGEOM and RGEOM.RaySphere
-local HIT_BONE_M = Matrix and Matrix()
+local HIT_BONE_M = Matrix()
 local CopyBone = TIF.CopyBone or (RBONE and RBONE.Copy) or function(ent, bone)
 	return bone and ent:GetBoneMatrix(bone)
 end
@@ -89,10 +89,6 @@ local function pools(host)
 end
 
 H.Pools = pools
-
-function H.Use(npc)
-	return npc.tifHostId ~= nil
-end
 
 local REGION = { [HITGROUP_HEAD or 1] = "head", [HITGROUP_LEFTLEG or 6] = "legs", [HITGROUP_RIGHTLEG or 7] = "legs" }
 
@@ -318,7 +314,7 @@ end
 H.LongChain = long_chain
 
 function H.Death(npc, dmg)
-	if not H.Use(npc) or npc.tifVeh or npc.tifDowned or npc.tifNoDeathClip then
+	if npc.tifVeh or npc.tifDowned or npc.tifNoDeathClip then
 		return false
 	end
 
@@ -568,7 +564,7 @@ end
 H.MOVE_PAIN_MIN = 40
 
 function H.Pain(npc, dmg)
-	if not H.Use(npc) or npc.tifDead then return false end
+	if npc.tifDead then return false end
 
 	if npc.tifKnock then return true end
 
@@ -770,7 +766,7 @@ function H.LieOf(rag)
 end
 
 function H.Knockdown(npc, dmg)
-	if not cvKnock:GetBool() or not H.Use(npc) or npc.tifVeh or npc.tifProne or npc.tifDowned or npc.tifKnock
+	if not cvKnock:GetBool() or npc.tifVeh or npc.tifProne or npc.tifDowned or npc.tifKnock
 		or npc.tifDying or npc.tifDead or not npc.TIFMakeCorpse then
 			return false
 		end

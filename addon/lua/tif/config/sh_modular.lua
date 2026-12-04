@@ -623,24 +623,22 @@ if CLIENT then
 	M.SwaySettings = M.SwaySettings or { gravity = 386, stiffness = 120, drag = 6, limit = 70, dist = 800, on = true }
 	M.SwayModels = M.SwayModels or {}
 
-	if CreateClientConVar then
-		local function cv(name, key, def)
-			local c = CreateClientConVar(name, tostring(def), true, false)
-			local function apply()
-				M.SwaySettings[key] = key == "on" and c:GetBool() or c:GetFloat()
-			end
-
-			apply()
-			cvars.AddChangeCallback(name, apply, "tif_sway")
+	local function sway_cv(name, key, def)
+		local c = CreateClientConVar(name, tostring(def), true, false)
+		local function apply()
+			M.SwaySettings[key] = key == "on" and c:GetBool() or c:GetFloat()
 		end
 
-		cv("tif_sway", "on", 1)
-		cv("tif_sway_gravity", "gravity", 386)
-		cv("tif_sway_stiffness", "stiffness", 120)
-		cv("tif_sway_drag", "drag", 6)
-		cv("tif_sway_limit", "limit", 70)
-		cv("tif_sway_dist", "dist", 800)
+		apply()
+		cvars.AddChangeCallback(name, apply, "tif_sway")
 	end
+
+	sway_cv("tif_sway", "on", 1)
+	sway_cv("tif_sway_gravity", "gravity", 386)
+	sway_cv("tif_sway_stiffness", "stiffness", 120)
+	sway_cv("tif_sway_drag", "drag", 6)
+	sway_cv("tif_sway_limit", "limit", 70)
+	sway_cv("tif_sway_dist", "dist", 800)
 
 	local function swing_rot_into(out, ax, ay, az, bx, by, bz)
 		local qx, qy, qz, qw = QuatFromTo(ax, ay, az, bx, by, bz)

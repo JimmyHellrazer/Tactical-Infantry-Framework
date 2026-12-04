@@ -1493,8 +1493,6 @@ local function gun_bone_weights(st, legTop, total, ubTop, utotal, moving)
 	else
 		st.jgunO = nil
 	end
-
-	st.rikW = 0
 end
 
 local function aim_pose(ent, st, dt)
@@ -1739,7 +1737,7 @@ end
 
 Bd.ALIGN_REF = "models/tif_guns/akm.mdl"
 Bd.ALIGN_MIN = 0.5
-local ALIGN_M = Matrix and Matrix()
+local ALIGN_M = Matrix()
 
 local function align_of(gi)
 	if gi.align ~= nil then return gi.align or nil end

@@ -388,7 +388,7 @@ end
 
 local shotOut = {}
 local shotTr = { mask = MASK_SHOT, output = shotOut }
-local SH_BONE_M = Matrix and Matrix()
+local SH_BONE_M = Matrix()
 
 function SH.AIShot(sc, now)
 	sc.nextAIShot = now + SH.AI_SHOT_RETRY

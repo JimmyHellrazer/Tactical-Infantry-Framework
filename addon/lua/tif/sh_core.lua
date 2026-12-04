@@ -154,14 +154,11 @@ function TIF.CopyBone(ent, bone, out)
 	return ent:GetBoneMatrix(bone)
 end
 
-local cvNoBlankBg
-if CreateConVar then
-	cvNoBlankBg = CreateConVar("tif_no_blank_bodygroups", "1", bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED),
-		"Avoid blank/empty bodygroups when randomizing NPC appearances (reads .mdl files, 1/0)", 0, 1)
-end
+local cvNoBlankBg = CreateConVar("tif_no_blank_bodygroups", "1", bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED),
+	"Avoid blank/empty bodygroups when randomizing NPC appearances (reads .mdl files, 1/0)", 0, 1)
 
 function TIF.NoBlankBodygroups()
-	return not cvNoBlankBg or cvNoBlankBg:GetBool()
+	return cvNoBlankBg:GetBool()
 end
 
 function TIF.SpotInFront(ply, dist)

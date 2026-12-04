@@ -14,13 +14,10 @@ local sbyte, bor, lshift = string.byte, bit.bor, bit.lshift
 local math_floor, math_abs, math_rad, math_cos, math_sin, math_min, math_max =
 	math.floor, math.abs, math.rad, math.cos, math.sin, math.min, math.max
 
-local cvOn
-if CreateConVar then
-	cvOn = GetConVar("tif_cover_precompute")
-end
+local cvOn = GetConVar("tif_cover_precompute")
 
 function CM.Enabled()
-	return not cvOn or cvOn:GetBool()
+	return cvOn:GetBool()
 end
 
 CM.SEED_GRID = 112

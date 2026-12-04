@@ -12,30 +12,6 @@ P.HULL = Vector(13, 13, 22)
 P.CRAWL_SPEED = 34
 P.TURN_RATE = 80
 
-local durations = {}
-
-local function durs(model)
-	local d = durations[model]
-	if d then return d end
-
-	d = { down = 1.4, up = 1.6, ok = false }
-	local e = ents.Create("prop_dynamic")
-
-	if IsValid(e) then
-		e:SetModel(model)
-		local sd, su = e:LookupSequence("pronedown_stand"), e:LookupSequence("proneup_stand")
-
-		if sd and sd >= 0 and su and su >= 0 then
-			d.down, d.up, d.ok = e:SequenceDuration(sd), e:SequenceDuration(su), true
-		end
-
-		e:Remove()
-	end
-
-	durations[model] = d
-	return d
-end
-
 local function mw_durs(npc)
 	local id = npc.tifHomeHost
 	if not id then return nil end
@@ -46,14 +22,14 @@ local function mw_durs(npc)
 	return { down = d.dur, up = u.dur, ok = true }
 end
 
+P.DEFAULT_DURATIONS = { down = 1.4, up = 1.6, ok = false }
+
 local function durations_of(npc)
-	return mw_durs(npc) or durs(npc:GetTIFVisual())
+	return mw_durs(npc) or P.DEFAULT_DURATIONS
 end
 
 function P.Available(npc)
-	if mw_durs(npc) then return true end
-
-	return TIF.Prone.Present() and durs(npc:GetTIFVisual()).ok
+	return mw_durs(npc) ~= nil
 end
 
 function P.Is(npc)

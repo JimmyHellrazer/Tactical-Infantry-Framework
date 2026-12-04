@@ -14,7 +14,7 @@ local coneRad = math.rad(Eyes.CONE)
 local cosCone, sinCone = math.cos(coneRad), math.sin(coneRad)
 local RBONE = rtxlib.bone
 local BoneId = RBONE.Id
-local HEAD_MAT = Matrix and Matrix()
+local HEAD_MAT = Matrix()
 local CopyBone = TIF.CopyBone or RBONE.Copy
 
 local function get_eye_offset(follower, ent, headBone)

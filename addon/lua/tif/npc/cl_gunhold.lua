@@ -262,8 +262,7 @@ local TURN_LH = TURN * LH
 local VERT_OFF = Vector(2.0, -2.05, -0.8)
 
 M.FINGER_RANGE = 700
-local R_NEAR, R_FAR = 12, 20
-local IK_LM, IK_RM, IK_FULL = Matrix(), Matrix(), Matrix()
+local IK_LM, IK_FULL = Matrix(), Matrix()
 local IK_C, IK_T, IK_V = Vector(), Vector(), Vector()
 
 local function translation(m, out)
@@ -299,8 +298,8 @@ local function ik_solve(e)
 
 	local la = arm(e, "L")
 	local lm = la and CopyBone(e, la.h, IK_LM)
-	local wR0, wL0 = st.ikRW or 0, st.ikW or 0
-	if wR0 < 0.01 and wL0 < 0.01 then return end
+	local wL0 = st.ikW or 0
+	if wL0 < 0.01 then return end
 
 	local gi = Bd.GunInfo(st.gun:GetModel())
 	if not gi then return end
@@ -308,25 +307,11 @@ local function ik_solve(e)
 	local pos, ang = Bd.GunPose(st, e, gi)
 	if not pos then return end
 
-	if wR0 > 0.01 then
-		local a = arm(e, "R")
-		local mH = a and CopyBone(e, a.h, IK_RM)
-
-		if mH then
-			local C = translation(mH, IK_C)
-			local w = wR0 * Clamp01(1 - (C:Distance(pos) - R_NEAR) / (R_FAR - R_NEAR))
-
-			if w > 0.01 then
-				solve_arm(e, a, lerp_into(IK_T, w, C, pos), BlendMatrix(mH, rot_of(ang, ROT_SCRATCH), w, HAND_ROT_MAT))
-			end
-		end
-	end
-
 	local hold = st.gun.tifHold
 	local fp = hold and hold.fingerPose or ""
 	local vert = gi.gripV and string.find(fp, "grip", 1, true) and not string.find(fp, "ang", 1, true)
 	local tgt = left_target(gi, hold, vert)
-	if wL0 < 0.01 or not tgt then return end
+	if not tgt then return end
 
 	local a = la
 	local mH = lm
@@ -382,7 +367,7 @@ function M.Prepare(ent, st, now)
 		ent.tifIKCb = ent:AddCallback("BuildBonePositions", ik_cb)
 	end
 
-	local want, wantR = 0, 0
+	local want = 0
 	local gi = IsValid(st.gun) and Bd.GunInfo(st.gun:GetModel())
 	local ok = cvIK:GetBool() and gi and not st.hideGun and (st.slingW or 0) < 0.01
 		and ent:GetPos():DistToSqr(EyePos()) < IK_RANGE * IK_RANGE
@@ -392,14 +377,7 @@ function M.Prepare(ent, st, now)
 		want = math.min(clip_ik(st.magClip, st.magU), clip_ik(st.actClipCur, st.actU), clip_ik(st.switchClip, st.switchU))
 	end
 
-	local hold = IsValid(st.gun) and st.gun.tifHold
-	if ok and hold and hold.jgun and (st.jgunW or 0) > 0.01 then
-		wantR = (st.rikW or 0) * math.min(clip_ik(st.magClip, st.magU, "right"), clip_ik(st.actClipCur, st.actU, "right"),
-			clip_ik(st.switchClip, st.switchU, "right"))
-	end
-
 	st.ikW = math.Approach(st.ikW or 0, want, FrameTime() * 8)
-	st.ikRW = math.Approach(st.ikRW or 0, wantR, FrameTime() * 8)
 end
 
 local function post_launcher(ent, st)

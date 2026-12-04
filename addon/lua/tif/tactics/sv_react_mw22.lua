@@ -38,7 +38,6 @@ local function free(npc)
 			return false
 		end
 
-	if not (TIF.HitsMW and TIF.HitsMW.Use(npc)) then return false end
 
 	local a = npc.tifAct
 

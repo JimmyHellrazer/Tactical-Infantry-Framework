@@ -1129,10 +1129,7 @@ local function phase_enter(npc, cov, c, now, f, arch, supp, lost, phase)
 	local sl = cov.slide
 
 	if sl then
-		local k = rtxlib and rtxlib.math.Smoothstep01((now - sl.t0) / sl.dur) or math.Clamp((now - sl.t0) / sl.dur, 0, 1)
-		if not rtxlib then
-			k = k * k * (3 - 2 * k)
-		end
+		local k = rtxlib.math.Smoothstep01((now - sl.t0) / sl.dur)
 		npc:SetPos(LerpVector(k, sl.p0, cov.origin))
 		npc:SetAngles(Angle(0, sl.y0 + math.AngleDifference(cov.hy, sl.y0) * k, 0))
 
@@ -2123,7 +2120,6 @@ function GR.OpenThrow(npc, c, now, lost)
 	if npc.tifCov then return false, "in cover" end
 	if npc.tifVeh or npc.tifDowned or not c then return false, "unable" end
 	if c.visible and not asked then return false, "target visible" end
-	if not (TIF.HitsMW and TIF.HitsMW.Use(npc)) then return false, "no MW body" end
 
 	local st = npc.tifProne and 2 or (npc:GetTIFStance() == A.STANCE_CROUCH and 1 or 0)
 	local name = OPEN[st]
@@ -2142,7 +2138,6 @@ end
 
 function GR.CanCommandThrow(npc, pos, now)
 	if npc.tifThrow or npc.tifAct or npc.tifCov or npc.tifVeh or npc.tifDowned or npc.tifCQB then return false, "busy" end
-	if not (TIF.HitsMW and TIF.HitsMW.Use(npc)) then return false, "no MW body" end
 	if not GR.Ready(npc, now) then return false, "no grenade" end
 
 	local d = npc:GetPos():Distance(pos)

@@ -646,7 +646,6 @@ function ENT:SetState(st)
 	if self.tifHeld and st ~= "held" then return end
 
 	self.state = st
-	self:SetNW2String("tif_civ_state", st)
 end
 
 function ENT:Scare(pos, amount)

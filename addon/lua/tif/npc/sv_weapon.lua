@@ -533,22 +533,6 @@ end
 
 local fallCache = setmetatable({}, { __mode = "k" })
 local tracerData
-function W.TracerCallback(npc, inner)
-	return function(att, tr, dmg)
-		if inner then
-			inner(att, tr, dmg)
-		end
-
-		tracerData = tracerData or (EffectData and EffectData())
-		if not tracerData then return end
-
-		tracerData:SetEntity(npc)
-		tracerData:SetStart(tr.StartPos)
-		tracerData:SetOrigin(tr.HitPos)
-		util.Effect("tif_tracer", tracerData)
-	end
-end
-
 local function falloff_cb(def)
 	local fo = def and def.falloff
 	if not fo then return nil end

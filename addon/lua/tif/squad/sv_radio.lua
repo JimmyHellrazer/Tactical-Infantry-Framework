@@ -116,8 +116,6 @@ local function tick(now)
 					end
 				end
 
-				best.backupFor = sa
-
 				if best.order.kind == "hold" then
 					SQ.SetOrder(best, "free")
 				end

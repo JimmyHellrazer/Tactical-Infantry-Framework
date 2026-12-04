@@ -177,24 +177,7 @@ function CAS.DownThink(npc, now)
 		return
 	end
 
-	if LS.Think(npc, d, now) then return end
-
-	if now >= d.bleed then
-		log(npc, "bled out")
-		local dmg = DamageInfo()
-		dmg:SetDamage(npc:Health() + 100)
-		dmg:SetDamageType(DMG_GENERIC)
-		dmg:SetAttacker(npc)
-		dmg:SetInflictor(npc)
-		npc.tifNoDown = true
-		npc:TakeDamageInfo(dmg)
-		return
-	end
-
-	if now > (d.nextPain or 0) then
-		d.nextPain = now + math.Rand(4, 8)
-		TIF.Say(npc, "pain", 0.5)
-	end
+	LS.Think(npc, d, now)
 end
 
 function CAS.MedicThink(npc, c, now)

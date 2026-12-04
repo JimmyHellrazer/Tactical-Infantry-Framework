@@ -190,19 +190,6 @@ local function check_models(r)
 
 				local e = probe(model)
 				if e then
-					local missing = {}
-					for _, s in ipairs(TIF.Prone.SEQUENCES) do
-						if e:LookupSequence(s) < 0 then
-							missing[#missing + 1] = s
-						end
-					end
-
-					if #missing == 0 then
-						r:Pass(label .. ": prone sequences")
-					else
-						r:Warn(label .. ": prone sequences", "missing " .. table.concat(missing, ", "))
-					end
-
 					local groups = {}
 					for _, bg in ipairs(e:GetBodyGroups() or {}) do
 						if bg.num > 1 then
