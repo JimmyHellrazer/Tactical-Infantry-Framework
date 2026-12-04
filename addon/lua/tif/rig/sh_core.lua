@@ -1,4 +1,3 @@
-jit.off(true, true)
 TIF.Rig = TIF.Rig or {}
 local Rig = TIF.Rig
 
