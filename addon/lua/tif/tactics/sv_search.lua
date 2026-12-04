@@ -51,53 +51,56 @@ function S.PlanSquad(sq, members, now)
 	end
 end
 
-function S.Plan(sq, searchers, lkp, dir, now)
-	if #searchers == 0 then return end
+local function try_clear(sq, searchers, lkp)
+	if #searchers < 3 or sq.cqb or not TIF.Building.Indoor(lkp) or not TIF.CQB.Start(sq, lkp, true) then return false end
 
-	if #searchers >= 3 and TIF.Building and TIF.CQB and not sq.cqb and TIF.Building.Indoor(lkp) then
-		if TIF.CQB.Start(sq, lkp, true) then
-			for _, m in ipairs(searchers) do
-				if m.tifSearch then
-					m.tifSearch.assigned = true
-				end
-			end
-
-			TIF.Squad.Log(sq, "search: enemy was indoors, clearing the building")
-			return
-		end
-	end
-
-	local centre = Vector()
 	for _, m in ipairs(searchers) do
-		centre:Add(m:GetPos())
-	end
-
-	centre = centre / #searchers
-
-	local watcher, watchAt
-	if #searchers >= 3 then
-		local bestRank
-		for _, m in ipairs(searchers) do
-			local r = WATCH_PREF[m.tifArchId] or 9
-			if not bestRank or r < bestRank then
-				watcher, bestRank = m, r
-			end
-		end
-
-		watchAt = watch_point(lkp, centre)
-
-		if not watchAt then
-			watcher = nil
+		if m.tifSearch then
+			m.tifSearch.assigned = true
 		end
 	end
 
-	local movers = {}
+	TIF.Squad.Log(sq, "search: enemy was indoors, clearing the building")
+	return true
+end
+
+local function pick_watcher(searchers, lkp)
+	if #searchers < 3 then return nil end
+
+	local watcher, bestRank
+	for _, m in ipairs(searchers) do
+		local r = WATCH_PREF[m.tifArchId] or 9
+		if not bestRank or r < bestRank then
+			watcher, bestRank = m, r
+		end
+	end
+
+	local watchAt = watch_point(lkp, TIF.Centroid(searchers))
+	if not watchAt then return nil end
+
+	return watcher, watchAt
+end
+
+local function split_pairs(searchers, watcher)
+	local others = {}
 	for _, m in ipairs(searchers) do
 		if m ~= watcher then
-			movers[#movers + 1] = m
+			others[#others + 1] = m
 		end
 	end
 
+	local movers, buddyOf = {}, {}
+	for i = 1, #others, 2 do
+		movers[#movers + 1] = others[i]
+		if others[i + 1] then
+			buddyOf[others[i + 1]] = others[i]
+		end
+	end
+
+	return movers, buddyOf
+end
+
+local function pick_points(lkp, dir, want)
 	local cands = {}
 	for _, a in ipairs(navmesh.Find(lkp, S.RADIUS, 150, 150)) do
 		local p = a:GetCenter()
@@ -117,7 +120,7 @@ function S.Plan(sq, searchers, lkp, dir, now)
 
 	local picked = {}
 	for _, c in ipairs(cands) do
-		if #picked >= #movers * S.POINTS_EACH then break end
+		if #picked >= want then break end
 
 		local ok = true
 		for _, q in ipairs(picked) do
@@ -132,35 +135,53 @@ function S.Plan(sq, searchers, lkp, dir, now)
 		end
 	end
 
+	return picked
+end
+
+local function search_state(m, lkp, dir, now, points, extra)
+	local s = { start = (m.tifSearch and m.tifSearch.start) or now, pos = Vector(lkp), dir = dir, points = points, i = 1, assigned = true }
+	for k, v in pairs(extra or {}) do
+		s[k] = v
+	end
+
+	m.tifSearch = s
+end
+
+local function assign_points(movers, picked, lkp, dir, now)
 	local lists = {}
-	for i, m in ipairs(movers) do
+	for i = 1, #movers do
 		lists[i] = (i == 1) and { Vector(lkp) } or {}
 	end
 
 	for i, p in ipairs(picked) do
 		local list = lists[(i - 1) % #movers + 1]
-		if list then
-			list[#list + 1] = p
-		end
+		list[#list + 1] = p
 	end
 
 	for i, m in ipairs(movers) do
 		local mp = m:GetPos()
-		local list = lists[i]
-		table.sort(list, function(a, b) return a:DistToSqr(mp) < b:DistToSqr(mp) end)
-		m.tifSearch = { start = (m.tifSearch and m.tifSearch.start) or now, pos = Vector(lkp), dir = dir,
-			points = list, i = 1, assigned = true }
+		table.sort(lists[i], function(a, b) return a:DistToSqr(mp) < b:DistToSqr(mp) end)
+		search_state(m, lkp, dir, now, lists[i])
+	end
+end
+
+function S.Plan(sq, searchers, lkp, dir, now)
+	if #searchers == 0 or try_clear(sq, searchers, lkp) then return end
+
+	local watcher, watchAt = pick_watcher(searchers, lkp)
+	local movers, buddyOf = split_pairs(searchers, watcher)
+	local picked = pick_points(lkp, dir, #movers * S.POINTS_EACH)
+	assign_points(movers, picked, lkp, dir, now)
+
+	for buddy, lead in pairs(buddyOf) do
+		search_state(buddy, lkp, dir, now, {}, { follow = lead })
 	end
 
 	if watcher then
-		watcher.tifSearch = { start = (watcher.tifSearch and watcher.tifSearch.start) or now, pos = Vector(lkp),
-			dir = dir, points = {}, i = 1, assigned = true, watch = watchAt }
+		search_state(watcher, lkp, dir, now, {}, { watch = watchAt })
 	end
 
-	if TIF.Squad.Log then
-		TIF.Squad.Log(sq, "search: ", #movers, " searching ", #picked + 1, " points",
-			watcher and ", 1 on overwatch" or "", " round ", tostring(lkp))
-	end
-
+	TIF.Squad.Log(sq, "search: ", #movers, " searching ", #picked + 1, " points, ", table.Count(buddyOf), " covering a partner",
+		watcher and ", 1 on overwatch" or "", " round ", tostring(lkp))
 	TIF.Say(searchers[1], "moving", 0.4)
 end

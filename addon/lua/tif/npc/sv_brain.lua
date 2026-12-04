@@ -854,12 +854,42 @@ local function search_points(s)
 	return pts
 end
 
+B.PAIR_GAP = 140
+B.PAIR_SLACK = 70
+
+local function cover_partner(npc, s, now)
+	local lead = s.follow
+	local ls = IsValid(lead) and not lead.tifDead and lead.tifAware == AW.SEARCHING and lead.tifSearch
+	if not ls then
+		s.follow, s.points = nil, nil
+		return false
+	end
+
+	local target = (ls.points and ls.points[ls.i]) or ls.pos
+	local lp = lead:GetPos()
+	local spot = lp + TIF.Flat(lp - target) * B.PAIR_GAP
+	local goal = npc.tifMove.goal
+
+	if npc:GetPos():DistToSqr(spot) > B.PAIR_SLACK * B.PAIR_SLACK then
+		if not goal or goal:DistToSqr(spot) > B.PAIR_SLACK * B.PAIR_SLACK then
+			Move.SetGoal(npc, spot, gait(npc, "close", 0, now), "search")
+		end
+	else
+		Move.Stop(npc)
+	end
+
+	npc.tifFace = target + UP40
+	npc.tifAction = "search: covering partner"
+	return true
+end
+
 local function search(npc, now)
 	local s = npc.tifSearch
 	npc.tifMode = A.MODE_AIM
 	npc.tifStance = A.STANCE_STAND
 	npc.tifFire.want = false
 	if not s then return end
+	if s.follow and cover_partner(npc, s, now) then return end
 
 	if s.watch then
 		if npc:GetPos():DistToSqr(s.watch) > 80 * 80 then

@@ -377,7 +377,8 @@ function G.ApproachPoint(npc, target, now)
 
 	for _, p in ipairs(approach_candidates(target)) do
 		local d = p:Distance(target)
-		if d >= G.APPROACH_MIN and not Move.Taken(npc, p) and clear_los(p + UP56, eye) then
+		if d >= G.APPROACH_MIN and not Move.Taken(npc, p) and not G.Recalls(npc, "approach", p, 150, now)
+			and clear_los(p + UP56, eye) then
 			local score = me:Distance(p) + d * 0.5
 			if not bestScore or score < bestScore then
 				best, bestScore = p, score
@@ -425,7 +426,7 @@ function G.FindRetreatPoint(from, threat, dist, faction, now)
 	return nil
 end
 
-function G.FindFlankPoint(from, threat, threatEnt, faction, now)
+function G.FindFlankPoint(from, threat, threatEnt, faction, now, memory)
 	local dx, dy, dist = flat_dir(threat.x, threat.y, from.x, from.y)
 	if dist < 120 then return nil end
 
@@ -448,7 +449,8 @@ function G.FindFlankPoint(from, threat, threatEnt, faction, now)
 			local raw = Vector(threat.x + cx * r, threat.y + cy * r, threat.z)
 			local cand = snapFn and snapFn(raw) or raw
 
-			if cand and cand:DistToSqr(threat) > 240 * 240 and cand:DistToSqr(from) > 180 * 180 then
+			if cand and cand:DistToSqr(threat) > 240 * 240 and cand:DistToSqr(from) > 180 * 180
+				and not G.Recalls(memory, "flank", cand, 250, now) then
 				local s = 0
 				local travel = from:Distance(cand)
 				s = s - travel / 450
@@ -974,7 +976,7 @@ local function consider_flank(s)
 		end
 
 		if baseCount > 0 and #flankers > 0 then
-			local flankPos = G.FindFlankPoint(from, threat, threatEnt, sq.faction, now)
+			local flankPos = G.FindFlankPoint(from, threat, threatEnt, sq.faction, now, board)
 			if flankPos then
 				board.tactic = "flank"
 				board.flankPos = flankPos
@@ -1012,6 +1014,9 @@ local function run_flank(s)
 		end
 
 		local flankStalled = (now - (board.started or now)) > 2.5 and activeFlankers == 0
+		if flankStalled then
+			G.Remember(board, "flank", board.flankPos, 30, now)
+		end
 		if aliveFlankers > 0 and arrived < math.ceil(aliveFlankers * 0.5) and not flankStalled then
 			for i = 1, #active do
 				local m = active[i]

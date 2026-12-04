@@ -187,6 +187,44 @@ function G.MarkActionFailed(npc, name, secs, now)
 	st.cooldowns[name] = (now or CurTime()) + (secs or 3)
 end
 
+G.MEMORY_MAX = 8
+
+function G.Remember(holder, kind, pos, secs, now)
+	holder.tifMemory = holder.tifMemory or {}
+	local list = holder.tifMemory[kind] or {}
+	holder.tifMemory[kind] = list
+	list[#list + 1] = { pos = Vector(pos), untilT = now + secs }
+
+	if #list > G.MEMORY_MAX then
+		table.remove(list, 1)
+	end
+end
+
+function G.Recalls(holder, kind, pos, radius, now)
+	local list = holder and holder.tifMemory and holder.tifMemory[kind]
+	if not list then return false end
+
+	local r2 = radius * radius
+	for i = #list, 1, -1 do
+		local e = list[i]
+		if now >= e.untilT then
+			table.remove(list, i)
+		elseif e.pos:DistToSqr(pos) < r2 then
+			return true
+		end
+	end
+
+	return false
+end
+
+local function forget_approach(npc, now)
+	local a = npc.tifApproach
+	if a then
+		G.Remember(npc, "approach", a.pos, 20, now)
+		npc.tifApproach = nil
+	end
+end
+
 G.FIGHT_DIST = 300
 G.PINNED_SUPP = 0.65
 G.PUSH_FREE_DIST = 250
@@ -330,12 +368,22 @@ local function leave_cover_if_in(npc, reason)
 	end
 end
 
-local function cover_tick(npc, ctx, now, name)
-	if not TIF.CoverBehave.In(npc) then
-		G.Note(npc, "cover left: " .. tostring(npc.tifCoverLeaveReason))
-		G.MarkActionFailed(npc, name, 3.0, now)
-		return "fail"
+local function cover_failed(npc, ctx, now, name)
+	local at = ctx.actionData.coverAt
+	if at then
+		npc.tifBadCover = npc.tifBadCover or {}
+		npc.tifBadCover[#npc.tifBadCover + 1] = { pos = at, time = now }
 	end
+
+	G.Note(npc, "cover left: " .. tostring(npc.tifCoverLeaveReason))
+	G.MarkActionFailed(npc, name, 3.0, now)
+	return "fail"
+end
+
+local function cover_tick(npc, ctx, now, name)
+	if not TIF.CoverBehave.In(npc) then return cover_failed(npc, ctx, now, name) end
+
+	ctx.actionData.coverAt = npc.tifCov.phase == "move" and npc.tifCov.origin or nil
 
 	local cov = npc.tifCov
 	if not ctx.world.hasAmmo then
@@ -343,11 +391,7 @@ local function cover_tick(npc, ctx, now, name)
 	end
 
 	TIF.CoverBehave.Update(npc, ctx.c, now)
-	if not TIF.CoverBehave.In(npc) then
-		G.Note(npc, "cover left: " .. tostring(npc.tifCoverLeaveReason))
-		G.MarkActionFailed(npc, name, 3.0, now)
-		return "fail"
-	end
+	if not TIF.CoverBehave.In(npc) then return cover_failed(npc, ctx, now, name) end
 
 	if npc.tifCov and npc.tifCov.phase ~= "move" and npc.tifCov.phase ~= "enter" then
 		return "done"
@@ -499,6 +543,66 @@ action({
 			return "done"
 		end
 		return "running"
+	end,
+})
+
+G.DODGE_DIST = { 120, 190 }
+G.DODGE_TIME = 1.1
+G.DODGE_REST = { 3, 5 }
+
+local dodgeOut = {}
+local dodgeTr = { mins = Vector(-14, -14, 8), maxs = Vector(14, 14, 60), mask = MASK_NPCSOLID, output = dodgeOut }
+
+local function dodge_point(npc, threat)
+	local pos = npc:GetPos()
+	local ux, uy = rtxlib.math.Unit(threat.x - pos.x, threat.y - pos.y, 0)
+	local first = math.random() < 0.5 and 1 or -1
+	local dist = math.Rand(G.DODGE_DIST[1], G.DODGE_DIST[2])
+
+	for _, side in ipairs({ first, -first }) do
+		local p = Vector(pos.x - uy * side * dist, pos.y + ux * side * dist, pos.z)
+		dodgeTr.start, dodgeTr.endpos, dodgeTr.filter = pos, p, npc
+		util.TraceHull(dodgeTr)
+
+		local snap = not dodgeOut.Hit and Move.Snap(p)
+		if snap and math.abs(snap.z - pos.z) < 40 then return snap end
+	end
+end
+
+action({
+	name = "DodgeShuffle",
+	pre = {},
+	eff = { aimedAt = false },
+	check = function(npc, w)
+		return w.aimedAt and not w.atCover and not action_cooled(npc, "DodgeShuffle", CurTime())
+	end,
+	cost = 1.5,
+	enter = function(npc, ctx, now)
+		local pt = dodge_point(npc, ctx.c.pos)
+		if not pt or not Move.SetGoal(npc, pt, "run", "goap_dodge") then
+			G.MarkActionFailed(npc, "DodgeShuffle", 2, now)
+			return false
+		end
+
+		ctx.actionData.goal, ctx.actionData.untilT = pt, now + G.DODGE_TIME
+		return true
+	end,
+	tick = function(npc, ctx, now)
+		local c = ctx.c
+		npc.tifMode, npc.tifStance = A.MODE_AIM, A.STANCE_STAND
+
+		if c.visible then
+			local aim = aim_point(npc, c, now)
+			npc.tifFace, npc.tifFire.aimPos, npc.tifFire.target, npc.tifFire.want = aim, aim, c.ent, ctx.world.hasAmmo
+		end
+
+		local m = npc.tifMove
+		local arrived = npc:GetPos():DistToSqr(ctx.actionData.goal) < 30 * 30 or (m.goal == nil and m.result ~= nil)
+		if not arrived and now < ctx.actionData.untilT then return "running" end
+
+		Move.Stop(npc)
+		G.MarkActionFailed(npc, "DodgeShuffle", math.Rand(G.DODGE_REST[1], G.DODGE_REST[2]), now)
+		return "done"
 	end,
 })
 
@@ -902,6 +1006,7 @@ action({
 		local sp = Move.CombatGait and Move.CombatGait(npc, goal) or "sprint"
 		if not Move.SetGoal(npc, goal, sp, "maneuver") then
 			G.Note(npc, "no route (" .. tostring(npc.tifMove and (npc.tifMove.rejected or npc.tifMove.result)) .. ")")
+			forget_approach(npc, now)
 			G.MarkActionFailed(npc, "FlankManeuver", 5.0, now)
 			return "fail"
 		end
@@ -977,6 +1082,7 @@ action({
 			end
 			if not okGoal then
 				G.Note(npc, "no route (" .. tostring(npc.tifMove and (npc.tifMove.rejected or npc.tifMove.result)) .. ")")
+				forget_approach(npc, now)
 				G.MarkActionFailed(npc, "PushAttack", 3.0, now)
 				return "fail"
 			end
@@ -1046,6 +1152,7 @@ action({
 
 		if not Move.SetGoal(npc, goal, sp, "reacquire") and not Move.SetGoal(npc, short_of(npc, ctx.c.pos, 85), sp, "reacquire") then
 			G.Note(npc, "no route (" .. tostring(npc.tifMove and (npc.tifMove.rejected or npc.tifMove.result)) .. ")")
+			forget_approach(npc, now)
 			G.MarkActionFailed(npc, "ReacquireTarget", 3.0, now)
 			return "fail"
 		end
@@ -1279,6 +1386,16 @@ goal({
 		if w.squadOrder == "fallback" then return 90 end
 		if w._hpFrac < 0.18 and w.underFire and not w.atCover then return 84 end
 		return 0
+	end,
+})
+
+goal({
+	name = "Dodge",
+	desired = { aimedAt = false },
+	priority = function(npc, w)
+		if not (w.aimedAt and w.targetVisible and not w.atCover) then return 0 end
+		if w._dist < G.FIGHT_DIST or action_cooled(npc, "DodgeShuffle", CurTime()) then return 0 end
+		return 80
 	end,
 })
 

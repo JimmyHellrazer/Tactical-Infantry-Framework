@@ -192,11 +192,17 @@ local function open_door(d, by, method, inward)
 	door_off(e, inward, hard)
 end
 
+CQB.DOOR_MEMORY = 90
+
+local function door_blocked(d)
+	return (d.blockedUntil or 0) > CurTime()
+end
+
 local function next_door(cq, room)
 	local best, bestCost
 	for _, d in ipairs(BLD.DoorsOf(room)) do
 		local other = BLD.OtherSide(d, room)
-		if other and not cq.cleared[other.id] then
+		if other and not cq.cleared[other.id] and not door_blocked(d) then
 			local cost = d.center:Distance(cq.target) + (d.stair and 150 or 0)
 			if not bestCost or cost < bestCost then
 				best, bestCost = d, cost
@@ -336,7 +342,7 @@ function CQB.Start(sq, target, quiet, opts)
 
 		local bestCost
 		for _, d in ipairs(doors) do
-			if d.exterior then
+			if d.exterior and not door_blocked(d) then
 				local cost = from:Distance(d.center) + d.center:Distance(target) * 1.5
 				if targetRoom and BLD.RoomOf(d.areaB) == targetRoom then
 					cost = cost - 600
@@ -1108,6 +1114,7 @@ local function open_closed_door(sq, cq, team, d, now)
 			cq.doorAt = nil
 			open_door(d, cq.doorBy, cq.doorMethod or "open", cq.inward)
 		elseif now - math.max(cq.opening, cq.doorDue or 0) > 2 and BLD.Closed(d) then
+			d.blockedUntil = CurTime() + CQB.DOOR_MEMORY
 			return release(sq, cq, locked(d) and "door locked" or "door won't open")
 		end
 end
