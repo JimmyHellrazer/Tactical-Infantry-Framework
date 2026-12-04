@@ -19,6 +19,8 @@ local TOUCH_RANGE_SQR = TOUCH_RANGE * TOUCH_RANGE
 local SUSPICIOUS_AT = 0.35
 local MEMORY = 240
 P.CONFIRMED_MEMORY = 600
+P.CLOSE_TRACK = 450
+P.CLOSE_TRACK_HOLD = 3
 local SHARE_RANGE = 1300
 local SHARE_RANGE_SQR = SHARE_RANGE * SHARE_RANGE
 local STALE_SIGHT = 0.6
@@ -218,8 +220,9 @@ function P.Update(npc, dt, now)
 		to:Normalize()
 		local dotFwd = to:Dot(fwd)
 		local touch = cd.d2 < TOUCH_RANGE_SQR
+		local tracked = c and c.confirmed and cd.d2 < P.CLOSE_TRACK * P.CLOSE_TRACK and now - c.seenAt < P.CLOSE_TRACK_HOLD
 
-		if touch or dotFwd >= cosHalf then
+		if touch or tracked or dotFwd >= cosHalf then
 			checked = checked + 1
 			local vis = P.CanSee(npc, eye, e)
 

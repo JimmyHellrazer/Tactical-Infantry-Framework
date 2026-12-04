@@ -11,6 +11,8 @@ TIF.GrenadeTypes = TIF.GrenadeTypes or {}
 local GT = TIF.GrenadeTypes
 
 CQB.TEAM = 4
+CQB.BACK_START = 60
+CQB.BACK_GAP = 72
 CQB.STACK_TIMEOUT = 15
 
 CQB.STACK_MAX = 45
@@ -1053,7 +1055,7 @@ local function assign_stack(cq, team, d, doorAim, now)
 				m:SetNW2Bool("tif_sledge", sledge)
 			end
 		else
-			m.tifCQB = { goal = TIF.Move.Snap(d.center - cq.inward * (90 + 40 * i)) or m:GetPos(), face = doorAim,
+			m.tifCQB = { goal = TIF.Move.Snap(d.center - cq.inward * (CQB.BACK_START + CQB.BACK_GAP * i)) or m:GetPos(), face = doorAim,
 				speed = "tactical", crouch = false, label = "stack (back) " .. i, lowReady = true }
 			ready = ready + 1
 		end

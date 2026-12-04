@@ -784,6 +784,8 @@ function M.Step(npc)
 	end
 end
 
+M.CLOSE_FACE = 400
+
 local FACE_ANG = Angle and Angle(0, 0, 0)
 
 function M.Face(npc, dt)
@@ -828,7 +830,8 @@ function M.Face(npc, dt)
 	local prone = npc.tifProne
 	if prone and prone.phase ~= 2 then return end
 
-	if TIF.TransMW and not M.Moving(npc) and loco:GetVelocity():Length2DSqr() < 10 * 10
+	local close = npc.tifAware == TIF.AWARE.ENGAGED and to:Length2DSqr() < M.CLOSE_FACE * M.CLOSE_FACE
+	if not close and TIF.TransMW and not M.Moving(npc) and loco:GetVelocity():Length2DSqr() < 10 * 10
 		and TIF.TransMW.Turn(npc, want) then
 			return
 		end

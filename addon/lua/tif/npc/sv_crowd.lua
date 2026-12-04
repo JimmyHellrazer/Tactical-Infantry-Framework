@@ -157,6 +157,69 @@ function Crowd.SidePoint(ent, forward, dist, preferredSign)
 	return (bestFrac and bestFrac > 0.4) and bestPos or nil
 end
 
+Crowd.CHOKE_HALF = 46
+Crowd.CHOKE_LOOK = { 40, 80, 120 }
+Crowd.CHOKE_NEAR = 90
+Crowd.CHOKE_INSIDE = 30
+Crowd.CHOKE_QUERY = 210
+Crowd.YIELD_MAX = 2.5
+Crowd.YIELD_REST = 2
+
+local CHOKE_UP = Vector(0, 0, 36)
+local chokeA, chokeB, chokeC = Vector(), Vector(), Vector()
+
+local function wall_at(center, rx, ry, sign, ent)
+	chokeB:SetUnpacked(center.x + rx * Crowd.CHOKE_HALF * sign, center.y + ry * Crowd.CHOKE_HALF * sign, center.z)
+	return TIF.TraceWorld(center, chokeB, ent, MASK_NPCSOLID_BRUSHONLY).Hit
+end
+
+local function choke_ahead(ent, origin, forward)
+	local rx, ry = forward.y, -forward.x
+	for i = 1, #Crowd.CHOKE_LOOK do
+		local d = Crowd.CHOKE_LOOK[i]
+		chokeA:SetUnpacked(origin.x + forward.x * d, origin.y + forward.y * d, origin.z + CHOKE_UP.z)
+		if wall_at(chokeA, rx, ry, 1, ent) and wall_at(chokeA, rx, ry, -1, ent) then
+			chokeC:SetUnpacked(chokeA.x, chokeA.y, origin.z)
+			return chokeC, d
+		end
+	end
+end
+
+local function goes_first(body, ent, point, myDist)
+	if not body.tif or body.e == ent or body.e.tifCQB then return false end
+
+	local dx, dy = point.x - body.pos.x, point.y - body.pos.y
+	local dist = math.sqrt(dx * dx + dy * dy)
+	if dist > Crowd.CHOKE_NEAR or math.abs(body.pos.z - point.z) > 60 then return false end
+	if dist < Crowd.CHOKE_INSIDE then return true end
+	if body.vel.x * dx + body.vel.y * dy < 10 then return false end
+	if math.abs(dist - myDist) < 8 then return body.e:EntIndex() < ent:EntIndex() end
+
+	return dist < myDist
+end
+
+local function must_yield(ent, state, origin, forward, hitCount, now)
+	if hitCount < 2 or ent.tifCQB or now < (state.noYieldUntil or 0) then return false end
+
+	local point, dist = choke_ahead(ent, origin, forward)
+	if not point or dist <= Crowd.CHOKE_INSIDE then return false end
+
+	for i = 1, hitCount do
+		if goes_first(queryBuf[i], ent, point, dist) then
+			state.yieldT0 = state.yieldT0 or now
+			if now - state.yieldT0 > Crowd.YIELD_MAX then
+				state.yieldT0, state.noYieldUntil = nil, now + Crowd.YIELD_REST
+				return false
+			end
+
+			return true
+		end
+	end
+
+	state.yieldT0 = nil
+	return false
+end
+
 function Crowd.Steer(ent, forward, wantSpeed, goal, now)
 	if not cvCrowd:GetBool() or not forward then return wantSpeed, nil end
 
@@ -183,7 +246,7 @@ function Crowd.Steer(ent, forward, wantSpeed, goal, now)
 		local scanRadius = Crowd.LOOK + 30
 		local scanRadiusSqr = scanRadius * scanRadius
 		Crowd.Bodies(now)
-		local _, hitCount = bodyHash:Query(origin.x, origin.y, origin.z, scanRadius, queryBuf)
+		local _, hitCount = bodyHash:Query(origin.x, origin.y, origin.z, Crowd.CHOKE_QUERY, queryBuf)
 
 		for i = 1, hitCount do
 			local body = queryBuf[i]
@@ -200,6 +263,7 @@ function Crowd.Steer(ent, forward, wantSpeed, goal, now)
 			end
 		end
 
+		state.hold = must_yield(ent, state, origin, forward, hitCount, now)
 		clear_query(hitCount)
 
 		if blocker then
@@ -227,6 +291,8 @@ function Crowd.Steer(ent, forward, wantSpeed, goal, now)
 
 		prof_end()
 	end
+
+	if state.hold then return 0, nil end
 
 	local speed = state.cap and math.min(wantSpeed, state.cap) or wantSpeed
 	if state.sgn then
