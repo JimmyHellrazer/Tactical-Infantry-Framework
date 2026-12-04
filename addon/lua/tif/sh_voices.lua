@@ -274,6 +274,16 @@ if SERVER then
 		return loneNext, npc:GetTIFFaction() .. "#" .. math.floor(npc:EntIndex() / 4)
 	end
 
+	function TIF.Exchange(a, evA, b, evB, chance)
+		if not TIF.Say(a, evA, chance) or not IsValid(b) or b == a then return end
+
+		timer.Simple(V.GROUP_GAP + math.Rand(0.15, 0.45), function()
+			if IsValid(b) and not b.tifDead then
+				TIF.Say(b, evB, 1)
+			end
+		end)
+	end
+
 	function TIF.Say(npc, event, chance)
 		if not cvVoice:GetBool() or not IsValid(npc) then return end
 		if chance and math.random() > chance then return end

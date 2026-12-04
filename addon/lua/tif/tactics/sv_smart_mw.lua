@@ -13,10 +13,7 @@ SM.SEAT_OFF = { gun = -6.3, laptop = -6.3, phone = -6.3, sleep = 2.7 }
 SM.SEAT_MODELS = { "chair", "bench", "stool", "couch", "sofa", "seat" }
 
 local MASK = MASK_SOLID
-local function yaw_dir(y)
-	local r = math.rad(y)
-	return Vector(math.cos(r), math.sin(r), 0)
-end
+local yaw_dir = TIF.YawDir
 
 local function has(npc, name)
 	return npc.tifHomeHost and TIF.Rig.Clip(name, npc.tifHomeHost) ~= nil
@@ -264,15 +261,7 @@ function SM.Step(npc, a, now, loopFor)
 	return true
 end
 
-local function dir_to(npc, pos)
-	if not pos then return 8 end
-
-	local d = math.AngleDifference((pos - npc:GetPos()):Angle().y, npc:GetAngles().y)
-	if math.abs(d) <= 45 then return 8 end
-	if math.abs(d) >= 135 then return 2 end
-
-	return d > 0 and 4 or 6
-end
+local dir_to = TIF.Numpad
 
 function SM.Leave(npc, a, now, startled, threatPos, hurry)
 	local s = a.smart

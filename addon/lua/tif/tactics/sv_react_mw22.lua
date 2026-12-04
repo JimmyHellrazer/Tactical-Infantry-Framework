@@ -32,12 +32,10 @@ local function clip(npc, name)
 	return npc.tifHomeHost and TIF.Rig.Clip(name, npc.tifHomeHost) or nil
 end
 
-local function free(npc)
-	if not cvOn:GetBool() or npc.tifDead or npc.tifDying or npc.tifVeh or npc.tifDowned or npc.tifProne
-		or npc.tifSurrendered or npc.tifCov or npc.tifReact or npc.tifBoard or npc.tifLeaving then
-			return false
-		end
+local REACT_ALLOW = { tifAct = true, tifCQB = true }
 
+local function free(npc)
+	if not cvOn:GetBool() or not TIF.IsFree(npc, REACT_ALLOW) then return false end
 
 	local a = npc.tifAct
 

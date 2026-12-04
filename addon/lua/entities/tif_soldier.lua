@@ -60,53 +60,7 @@ if CLIENT then
 	return
 end
 
-local modelInfo = {}
-local function model_info(model)
-	local info = modelInfo[model]
-	if info then return info end
-
-	info = { skins = 1, groups = {} }
-
-	local rtx = rawget(_G, "rtxlib")
-	local readMdl = istable(rtx) and istable(rtx.mdl) and rtx.mdl.Read
-	local mdl = type(readMdl) == "function" and readMdl(model) or nil
-
-	if istable(mdl) and istable(mdl.bodygroups) and isnumber(mdl.bodygroups.count) then
-		info.skins = math.max(1, mdl.skins or 1)
-
-		for i = 0, mdl.bodygroups.count - 1 do
-			local bg = mdl.bodygroups[i]
-			if bg then
-				info.groups[#info.groups + 1] = { name = bg.name, num = bg.num, blank = bg.blank }
-			end
-		end
-
-		modelInfo[model] = info
-		return info
-	end
-
-	local e = ents.Create("prop_dynamic")
-	if IsValid(e) then
-		e:SetModel(model)
-		info.skins = math.max(1, e:SkinCount())
-
-		for _, bg in ipairs(e:GetBodyGroups() or {}) do
-			local blank = {}
-			for k, sm in pairs(bg.submodels or {}) do
-				if not isstring(sm) or sm == "" or string.lower(sm) == "blank" then
-					blank[k] = true
-				end
-			end
-
-			info.groups[#info.groups + 1] = { name = bg.name, num = bg.num, blank = blank }
-		end
-
-		e:Remove()
-	end
-
-	modelInfo[model] = info
-	return info
-end
+local model_info = TIF.ModelLook
 
 local function random_look(model, fac)
 	local info = model_info(model)
@@ -820,7 +774,6 @@ function ENT:TIFMakeCorpse(hit, boneVel)
 		TIF.Warn("Faction model has no ragdoll physics, its corpses use a stand-in ragdoll: ", tostring(vis))
 	end
 
-	local restOff = own and TIF.Modular and TIF.Modular.NeedsRetarget(vis) and TIF.Modular.RestOffsets(self:GetModel(), vis) or nil
 	rag:SetModel(own and vis or stand or self:GetModel())
 
 	rag:SetNW2String("tif_parts", self:GetNW2String("tif_parts", ""))
@@ -878,46 +831,24 @@ function ENT:TIFMakeCorpse(hit, boneVel)
 		force = force * 0.25
 	end
 
-	local nearest, nearestD
-	for i = 0, rag:GetPhysicsObjectCount() - 1 do
-		local phys = rag:GetPhysicsObjectNum(i)
-		local rb = rag:TranslatePhysBoneToBone(i)
-
-		local hb = byName and bone_of(self, rag:GetBoneName(rb) or "") or (not byName and rb) or nil
-		local m = hb and TIF.CopyBone(self, hb, BONE_M)
-
-		if IsValid(phys) and m then
-			phys:SetPos(m:GetTranslation())
-			local off = restOff and restOff[string.lower(rag:GetBoneName(rb) or "")]
-
-			if off then
-				local r = Matrix()
-				r:SetAngles(m:GetAngles())
-				phys:SetAngles((r * off):GetAngles())
-			else
-				phys:SetAngles(m:GetAngles())
-			end
-
-			local bv = boneVel and hb and boneVel[hb]
-			if bv and bv:LengthSqr() > BONE_VEL_MAX * BONE_VEL_MAX then
-				bv = bv:GetNormalized() * BONE_VEL_MAX
-			end
-
-			if bv then
-				phys:SetVelocity(bv)
-			elseif hit and hit.posed then
-				phys:SetVelocity(vel)
-			else
-				phys:SetVelocity(vel + VectorRand() * 45)
-				phys:AddAngleVelocity(VectorRand() * 160)
-			end
-
-			local d = m:GetTranslation():DistToSqr(hitPos)
-			if not nearestD or d < nearestD then
-				nearest, nearestD = phys, d
-			end
+	local nearest = TIF.Corpse.Pose(rag, self, function(rb)
+		if not byName then return rb end
+		return bone_of(self, rag:GetBoneName(rb) or "")
+	end, hitPos, function(phys, hb)
+		local bv = boneVel and boneVel[hb]
+		if bv and bv:LengthSqr() > BONE_VEL_MAX * BONE_VEL_MAX then
+			bv = bv:GetNormalized() * BONE_VEL_MAX
 		end
-	end
+
+		if bv then
+			phys:SetVelocity(bv)
+		elseif hit and hit.posed then
+			phys:SetVelocity(vel)
+		else
+			phys:SetVelocity(vel + VectorRand() * 45)
+			phys:AddAngleVelocity(VectorRand() * 160)
+		end
+	end)
 
 	if force:LengthSqr() > 1 then
 		if boneVel then
@@ -940,16 +871,7 @@ function ENT:TIFMakeCorpse(hit, boneVel)
 	end
 
 	settle_corpse(rag, boneVel ~= nil)
-
-	if TIF.Foley and TIF.Foley.CorpseSounds then
-		TIF.Foley.CorpseSounds(rag)
-	end
-
-	local t = cvCorpse:GetFloat()
-	if t > 0 then
-		SafeRemoveEntityDelayed(rag, t)
-	end
-
+	TIF.Corpse.Finish(rag)
 	return rag
 end
 

@@ -12,10 +12,7 @@ S.LKP = { "mwg_lkp_1", "mwg_lkp_2", "mwg_lkp_3", "mwg_lkp_4" }
 S.LKP_CHANCE = 0.4
 S.LKP_PAD = 24
 
-local function yaw_dir(y)
-	local r = math.rad(y)
-	return Vector(math.cos(r), math.sin(r), 0)
-end
+local yaw_dir = TIF.YawDir
 
 local function trace(a, b, skip)
 	return TIF.TraceWorld(a, b, skip, MASK_SOLID)

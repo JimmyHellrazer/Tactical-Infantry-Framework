@@ -16,11 +16,7 @@ local function line(a, b)
 	return util.TraceLine(tr)
 end
 
-local function flat(v)
-	local f = Vector(v.x, v.y, 0)
-	f:Normalize()
-	return f
-end
+local flat = TIF.Flat
 
 BLD.IndoorCache = {}
 

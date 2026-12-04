@@ -121,8 +121,7 @@ local function captor_ok(npc, variant)
 end
 
 local function free(npc)
-	return not (npc.tifAct or npc.tifVeh or npc.tifProne or npc.tifCov or npc.tifDowned or npc.tifSurrendered
-		or npc.tifKnock or npc.tifMelee or npc.tifThrow or npc.tifBipod or npc.tifHeli or npc.tifShield or npc.tifCQB)
+	return TIF.IsFree(npc)
 end
 
 local function hostage_ok(civ)

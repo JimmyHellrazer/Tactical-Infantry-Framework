@@ -301,9 +301,7 @@ local function ensure_parts(ent, st)
 end
 
 local function approach(w, target, rate, dt)
-	if w < target then return math.min(target, w + rate * dt) end
-
-	return math.max(target, w - rate * dt)
+	return math.Approach(w, target, rate * dt)
 end
 
 local function settle(weights, targets, rate, dt)

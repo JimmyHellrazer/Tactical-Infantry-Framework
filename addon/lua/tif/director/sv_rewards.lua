@@ -16,7 +16,7 @@ local NO_TARGET = { health = true, health_pct = true, armor = true, armor_pct = 
 local PERCENT = { health_pct = true, armor_pct = true }
 
 local function admin(ply)
-	return IsValid(ply) and (ply:IsSuperAdmin() or game.SinglePlayer() or ply:IsListenServerHost())
+	return IsValid(ply) and TIF.CanUseDev(ply)
 end
 
 local function send_to(ply)

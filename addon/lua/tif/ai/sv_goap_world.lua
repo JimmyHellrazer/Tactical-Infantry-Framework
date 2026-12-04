@@ -500,13 +500,7 @@ end
 local ALWAYS_BASE = { support = true, marksman = true, leader = true }
 local ALWAYS_FLANK = { assault = true, breacher = true }
 
-local function centroid(members)
-	local c = Vector()
-	for i = 1, #members do
-		c:Add(members[i]:GetPos())
-	end
-	return c / math_max(1, #members)
-end
+local centroid = TIF.Centroid
 
 local function squad_threat(sq, now)
 	local best, bestT, bestEnt
@@ -591,7 +585,7 @@ local function start_flush(s, grenadier, untilT)
 	board.tactic, board.flusher, board.flusherGrenades = "flush", grenadier, grenadier.tifGrenades or 0
 	board.started, board.untilT, board.lastFlush = now, now + untilT, now + 16
 	sq.tactic = { kind = "flush", started = now }
-	TIF.Say(grenadier, "cover_me", 0.9)
+	TIF.Exchange(grenadier, "cover_me", TIF.Squad.Buddy(grenadier), "suppressing", 0.9)
 end
 
 local function push_with_overwatch(board, active, threat, k, now, why)
@@ -608,22 +602,7 @@ local function push_with_overwatch(board, active, threat, k, now, why)
 end
 
 local function plan_search(s)
-	local sq, members, now = s.sq, s.members, s.now
-
-	local searching, fresh = {}, nil
-	for i = 1, #members do
-		local m = members[i]
-		if m.tifAware == AW.SEARCHING and m.tifSearch then
-			searching[#searching + 1] = m
-			if not m.tifSearch.assigned then
-				fresh = m.tifSearch
-			end
-		end
-	end
-
-	if fresh and TIF.Search then
-		TIF.Search.Plan(sq, searching, fresh.pos, fresh.dir, now)
-	end
+	TIF.Search.PlanSquad(s.sq, s.members, s.now)
 end
 
 local function consider_withdraw(s)
@@ -827,6 +806,140 @@ local function run_flush(s)
 	end
 end
 
+G.GETCOVER_TIME = 6
+G.GETCOVER_COOLDOWN = 10
+G.ADVANCE_MIN = 500
+G.ADVANCE_TIME = 9
+G.ADVANCE_COOLDOWN = 12
+
+local function in_cover(m)
+	local c = m.tifCov
+	return c ~= nil and c.phase ~= "move"
+end
+
+local function needs_cover(m)
+	return (m.tifSupp or 0) > 0.25 or (m.tifPrimaryC and m.tifPrimaryC.visible)
+end
+
+local function consider_get_cover(s)
+	local sq, board, active, k, threat, now = s.sq, s.board, s.active, s.k, s.threat, s.now
+	if board.tactic or now <= (board.lastGetCover or 0) or #active < 2 then return end
+
+	local exposed, suppressor = {}, nil
+	for i = 1, #active do
+		local m = active[i]
+		if in_cover(m) then
+			if not suppressor and G.CanSuppress(m, threat, k.time, now) then
+				suppressor = m
+			end
+		elseif needs_cover(m) then
+			exposed[#exposed + 1] = m
+		end
+	end
+
+	if not suppressor or #exposed == 0 then return end
+
+	board.tactic, board.suppressor, board.coverers = "get_cover", suppressor, exposed
+	board.untilT, board.lastGetCover = now + G.GETCOVER_TIME, now + G.GETCOVER_COOLDOWN
+	sq.tactic = { kind = "get_cover", started = now }
+	TIF.Exchange(exposed[1], "cover_me", suppressor, "suppressing", 0.8)
+end
+
+local function run_get_cover(s)
+	local board, active, now = s.board, s.active, s.now
+	if board.tactic ~= "get_cover" or now >= board.untilT or not IsValid(board.suppressor) then return false end
+
+	local moving = {}
+	for _, m in ipairs(board.coverers) do
+		if IsValid(m) and not m.tifDead and not in_cover(m) then
+			moving[m] = true
+		end
+	end
+
+	if not next(moving) then
+		board.tactic = nil
+		return false
+	end
+
+	for i = 1, #active do
+		local m = active[i]
+		if m == board.suppressor then
+			set_directive(board, m, "suppress", nil, "cover the move")
+		elseif moving[m] then
+			set_directive(board, m, "cover", nil, "get to cover")
+		else
+			set_directive(board, m, "none", nil, "hold cover")
+		end
+	end
+
+	return true
+end
+
+local function by_far(threat)
+	return function(a, b)
+		return a:GetPos():DistToSqr(threat) > b:GetPos():DistToSqr(threat)
+	end
+end
+
+local function consider_advance(s)
+	local sq, board, active, k, threat, dist, avgSupp, now = s.sq, s.board, s.active, s.k, s.threat, s.dist, s.avgSupp, s.now
+	if board.tactic or now <= (board.lastAdvance or 0) or dist < G.ADVANCE_MIN or avgSupp > 0.5 then return end
+
+	local covered = {}
+	for i = 1, #active do
+		if in_cover(active[i]) then
+			covered[#covered + 1] = active[i]
+		end
+	end
+
+	if #covered < 2 then return end
+
+	table.sort(covered, by_far(threat))
+	local suppressor = table.remove(covered)
+	if not G.CanSuppress(suppressor, threat, k.time, now) then return end
+
+	local movers = {}
+	for i = 1, math.ceil(#covered / 2) do
+		movers[i] = covered[i]
+		covered[i].tifAdvanceDone = nil
+	end
+
+	board.tactic, board.suppressor, board.movers = "advance", suppressor, movers
+	board.untilT, board.lastAdvance = now + G.ADVANCE_TIME, now + G.ADVANCE_COOLDOWN
+	sq.tactic = { kind = "advance_cover", started = now }
+	TIF.Exchange(suppressor, "advance", movers[1], "moving", 0.8)
+end
+
+local function run_advance(s)
+	local board, active, threat, now = s.board, s.active, s.threat, s.now
+	if board.tactic ~= "advance" or now >= board.untilT or not IsValid(board.suppressor) then return false end
+
+	local going = {}
+	for _, m in ipairs(board.movers) do
+		if IsValid(m) and not m.tifDead and not m.tifAdvanceDone then
+			going[m] = true
+		end
+	end
+
+	if not next(going) then
+		board.tactic = nil
+		return false
+	end
+
+	for i = 1, #active do
+		local m = active[i]
+		if m == board.suppressor then
+			set_directive(board, m, "suppress", nil, "cover the advance")
+		elseif going[m] then
+			set_directive(board, m, "advance", threat, "advance to cover")
+		else
+			set_directive(board, m, "none", nil, "hold cover")
+		end
+	end
+
+	return true
+end
+
 local function consider_flank(s)
 	local sq, board, active, threatEnt, threat, from, dist, enemyInfo, now = s.sq, s.board, s.active, s.threatEnt, s.threat, s.from, s.dist, s.enemyInfo, s.now
 
@@ -871,8 +984,7 @@ local function consider_flank(s)
 				board.untilT = now + 8
 				board.lastFlank = now + 15
 				sq.tactic = { kind = "flank", goal = flankPos, started = now }
-				TIF.Say(base[1], "suppressing", 0.7)
-				TIF.Say(flankers[1], "moving", 0.85)
+				TIF.Exchange(base[1], "suppressing", flankers[1], "moving", 0.85)
 			end
 		end
 	end
@@ -973,6 +1085,24 @@ local function run_engage(s)
 	end
 end
 
+local STAGES = {
+	{ consider_get_cover, run_get_cover },
+	{ consider_push, run_push },
+	{ consider_flush, run_flush },
+	{ consider_flank, run_flank },
+	{ consider_advance, run_advance },
+}
+
+local function run_tactics(s)
+	for i = 1, #STAGES do
+		local stage = STAGES[i]
+		stage[1](s)
+		if stage[2](s) then return true end
+	end
+
+	return break_stalemate(s) or run_bound(s)
+end
+
 function G.PlanSquad(sq, now)
 	local members = SQ.Members(sq)
 	local board = sq.goap
@@ -1040,14 +1170,7 @@ function G.PlanSquad(sq, now)
 	s.cas = cas
 	if casualty_response(s) then return end
 
-	consider_push(s)
-	if run_push(s) then return end
-
-	consider_flush(s)
-	if run_flush(s) then return end
-
-	consider_flank(s)
-	if run_flank(s) or break_stalemate(s) or run_bound(s) then return end
+	if run_tactics(s) then return end
 
 	run_engage(s)
 end

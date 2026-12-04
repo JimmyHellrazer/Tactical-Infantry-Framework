@@ -522,11 +522,7 @@ function watch_stuck(npc, m, want, now)
 	w.last = now
 	if now - w.t < M.STUCK_T then return false end
 
-	local moved = (me - w.pos):Length2D()
-	local expect = want * (now - w.t)
-	m.watch = { t = now, last = now, pos = me }
-
-	if want < 30 or moved >= math.max(6, expect * 0.25) then
+	if not TIF.Crowd.Stalled(w, me, want, now) then
 		m.stuckN = 0
 		return false
 	end

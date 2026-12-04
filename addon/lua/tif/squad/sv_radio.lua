@@ -16,12 +16,7 @@ local function centroid(sq)
 	local list = SQ.Members(sq)
 	if #list == 0 then return nil end
 
-	local c = Vector()
-	for _, m in ipairs(list) do
-		c:Add(m:GetPos())
-	end
-
-	return c / #list
+	return TIF.Centroid(list)
 end
 
 local function fighting(sq)

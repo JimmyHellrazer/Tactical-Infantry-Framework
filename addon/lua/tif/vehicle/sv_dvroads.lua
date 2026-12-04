@@ -20,11 +20,7 @@ DR.Layouts.tif_range = {
 	{ name = "gate", speedKph = 25, deadEnd = true, pts = { Vector(2200, 780, 0), Vector(2200, 390, 0) } },
 }
 
-local function flat(v)
-	local f = Vector(v.x, v.y, 0)
-	f:Normalize()
-	return f
-end
+local flat = TIF.Flat
 
 local tr = { mask = MASK_SOLID_BRUSHONLY }
 local function ground(p)

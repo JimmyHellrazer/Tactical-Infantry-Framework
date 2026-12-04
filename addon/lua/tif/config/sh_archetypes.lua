@@ -57,12 +57,14 @@ TIF.RegisterArchetype("assault", {
 })
 
 TIF.RegisterArchetype("support", {
+	goapWithout = { FlankManeuver = true },
 	label = "Support Gunner", burst = { 8, 16 }, burstPause = { 0.4, 0.9 }, spread = 2.8,
 	prefRange = { 600, 2200 }, crouchChance = 0.7, aggression = 0.3, health = 110,
 	coverBurst = { 2.5, 5 }, suppressResist = 0.65, coverFire = 0.3, proneChance = 0.6, longRangeProne = true,
 })
 
 TIF.RegisterArchetype("marksman", {
+	goapWithout = { PushAttack = true, MeleeAssault = true, FlankManeuver = true },
 	label = "Marksman", burst = { 1, 1 }, burstPause = { 0.9, 1.7 }, spread = 0.6, firstShots = 1.3,
 	prefRange = { 1200, 4000 }, viewDist = 7000, fov = 100, crouchChance = 0.6, aggression = 0.25,
 	headshotChance = 0.25, coverFire = 0, coverPause = { 1.5, 3 }, suppressResist = 0.4, proneChance = 0.7, longRangeProne = true,
@@ -70,6 +72,7 @@ TIF.RegisterArchetype("marksman", {
 })
 
 TIF.RegisterArchetype("rpg", {
+	goapWithout = { FlankManeuver = true, PushAttack = true },
 	label = "AT Gunner", prefRange = { 450, 2200 }, aggression = 0.35, crouchChance = 0.5, coverUse = 0.8,
 	coverPause = { 1.2, 2.8 }, suppressResist = 0.45, coverFire = 0.3,
 })
@@ -79,6 +82,7 @@ TIF.RegisterArchetype("leader", {
 })
 
 TIF.RegisterArchetype("guard", {
+	goapWithout = { FlankManeuver = true },
 	label = "Security", detectTime = 2.0, reaction = { 0.6, 1.1 }, spread = 2.9, aggression = 0.4,
 	fovUnaware = 80, loseContact = 8, suppressResist = 0.05, coverPause = { 1.2, 3 }, coverFire = 0.2,
 })
@@ -89,6 +93,7 @@ TIF.RegisterArchetype("breacher", {
 })
 
 TIF.RegisterArchetype("bomber", {
+	goapWithout = { TakeCover = true, RelocateCover = true, AdvanceCover = true, PeekAttack = true, SuppressFromCover = true, ThrowGrenadeFlush = true, ReloadInCover = true },
 	label = "Suicide Bomber", bomber = true, styles = { guerrilla = true }, health = 85, aggression = 1,
 	reaction = { 0.5, 0.9 }, coverUse = 0, proneChance = 0, crouchChance = 0, suppressResist = 0.9, loseContact = 10,
 })

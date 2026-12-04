@@ -196,6 +196,7 @@ end
 local function build_world(npc, c, now)
 	Prof.Begin("goap_world")
 	local world = G.BuildWorld(npc, c, now)
+	world.advancedCover = world.squadOrder ~= "advance" or npc.tifAdvanceDone == true
 	Prof.End()
 	return world
 end

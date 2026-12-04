@@ -34,10 +34,7 @@ MW.LEAN_ARRIVE = 0.6
 MW.BUSY_SHARE = 0.35
 MW.SHOCK_CHANCE = 0.35
 
-local function yaw_dir(yaw)
-	local r = math.rad(yaw)
-	return Vector(math.cos(r), math.sin(r), 0)
-end
+local yaw_dir = TIF.YawDir
 
 local function clip_on_body(npc, name)
 	return TIF.Rig.Clip(name, npc.tifHomeHost)

@@ -128,9 +128,10 @@ local function pistol(npc)
 	return def and string.find(string.lower(tostring(def.hold or "")), "pistol", 1, true) ~= nil
 end
 
+local TURN_ALLOW = { tifCQB = true, tifSurrendered = true, tifMedic = true }
+
 local function free(npc)
-	return not (npc.tifAct or npc.tifCov or npc.tifVeh or npc.tifProne or npc.tifDowned or npc.tifActivity
-		or npc.tifPassiveBusy or npc.tifDying or npc.tifLeaving or npc.tifBoard)
+	return TIF.IsFree(npc, TURN_ALLOW) and not (npc.tifActivity or npc.tifPassiveBusy)
 end
 
 local function relaxed(npc)

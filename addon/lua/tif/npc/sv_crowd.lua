@@ -70,6 +70,13 @@ local function add_body(ent, isTif)
 	bodyHash:Insert(body, pos.x, pos.y, pos.z)
 end
 
+function Crowd.Stalled(w, pos, want, now)
+	local moved = (pos - w.pos):Length2D()
+	local expect = want * (now - w.t)
+	w.t, w.pos = now, pos
+	return want >= 30 and moved < math.max(6, expect * 0.25)
+end
+
 function Crowd.Bodies(now)
 	if now - lastScanTime < 0.1 then return bodyList end
 
@@ -336,10 +343,7 @@ end)
 local function is_idle_soldier(ent)
 	if not (ent.TIFSoldier and not ent.tifDead) then return false end
 
-	if ent.tifCov or ent.tifProne or ent.tifVeh or ent.tifRVB or ent.tifDowned or ent.tifSurrendered or ent.tifAct or ent.tifMedic or ent.tifBipod
-		or ent.tifCQB or ent.tifBoarding or ent.tifLeaving then
-			return false
-		end
+	if not TIF.IsFree(ent) then return false end
 
 	if ent.tifMove and ent.tifMove.goal then return false end
 
@@ -348,13 +352,12 @@ end
 
 Crowd.IdleSoldier = is_idle_soldier
 
+local SHIFT_ALLOW = { tifAct = true }
+
 local function can_shift(ent)
 	if not (ent.TIFSoldier and not ent.tifDead) then return false end
 
-	if ent.tifCov or ent.tifProne or ent.tifVeh or ent.tifRVB or ent.tifDowned or ent.tifSurrendered or ent.tifMedic or ent.tifBipod
-		or ent.tifCQB or ent.tifBoarding or ent.tifLeaving or ent.tifShield or ent.tifMelee or in_root_clip(ent) then
-			return false
-		end
+	if not TIF.IsFree(ent, SHIFT_ALLOW) or in_root_clip(ent) then return false end
 
 	if ent.tifMove and ent.tifMove.goal then return false end
 

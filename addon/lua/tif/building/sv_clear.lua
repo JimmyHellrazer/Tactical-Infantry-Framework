@@ -33,11 +33,7 @@ local function log(sq, ...)
 	end
 end
 
-local function flat(v)
-	local f = Vector(v.x, v.y, 0)
-	f:Normalize()
-	return f
-end
+local flat = TIF.Flat
 
 local function members(sq)
 	local out = {}
@@ -48,14 +44,7 @@ local function members(sq)
 	return out
 end
 
-local function centroid(list)
-	local c = Vector()
-	for _, m in ipairs(list) do
-		c:Add(m:GetPos())
-	end
-
-	return c / math.max(1, #list)
-end
+local centroid = TIF.Centroid
 
 local breach_plan, pick_method
 

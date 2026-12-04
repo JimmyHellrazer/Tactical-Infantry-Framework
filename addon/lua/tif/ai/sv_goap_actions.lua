@@ -14,37 +14,20 @@ local math_max, math_min = math.max, math.min
 
 local UP40 = Vector(0, 0, 40)
 local UP56 = Vector(0, 0, 56)
-local HEAD_OFF = Vector(0, 0, 3)
-local CHEST_OFF = Vector(0, 0, 6)
 
 local function aim_point(npc, c, now)
 	local e = c.ent
-	if not IsValid(e) then return c.pos + UP40 end
-
-	if now > (npc.tifAimPickAt or 0) then
-		npc.tifAimPickAt = now + math.Rand(0.8, 2)
-		npc.tifAimHead = math.random() < (npc.tifArch and npc.tifArch.headshotChance or 0.15)
-	end
-
 	local headOnly = false
-	if G.TargetCover then
+
+	if IsValid(e) then
 		local covered, _, _, partial = G.TargetCover(e, npc:GetPos(), now)
 		headOnly = covered or partial
 	end
 
-	if (npc.tifAimHead or headOnly) and TIF.EyeOf then
-		return TIF.EyeOf(e) - HEAD_OFF
-	end
-
-	return e:WorldSpaceCenter() + CHEST_OFF
+	return TIF.Weapon.AimPoint(npc, c, now, headOnly)
 end
 
-local function short_of(npc, target, keep)
-	local pos = npc:GetPos()
-	local ux, uy, _, len = Unit(pos.x - target.x, pos.y - target.y, 0)
-	if len <= keep + 1 then return pos end
-	return Vector(target.x + ux * keep, target.y + uy * keep, target.z)
-end
+local short_of = TIF.ShortOf
 
 local function evasive_point(npc, threatPos, faction, now)
 	local pos = npc:GetPos()
@@ -347,9 +330,52 @@ local function leave_cover_if_in(npc, reason)
 	end
 end
 
+local function cover_tick(npc, ctx, now, name)
+	if not TIF.CoverBehave.In(npc) then
+		G.Note(npc, "cover left: " .. tostring(npc.tifCoverLeaveReason))
+		G.MarkActionFailed(npc, name, 3.0, now)
+		return "fail"
+	end
+
+	local cov = npc.tifCov
+	if not ctx.world.hasAmmo then
+		npc.tifFire.want = false
+	end
+
+	TIF.CoverBehave.Update(npc, ctx.c, now)
+	if not TIF.CoverBehave.In(npc) then
+		G.Note(npc, "cover left: " .. tostring(npc.tifCoverLeaveReason))
+		G.MarkActionFailed(npc, name, 3.0, now)
+		return "fail"
+	end
+
+	if npc.tifCov and npc.tifCov.phase ~= "move" and npc.tifCov.phase ~= "enter" then
+		return "done"
+	end
+
+	local c = ctx.c
+	local m = npc.tifMove
+	if npc.tifCov.phase == "move" and c.visible and ctx.world.hasAmmo and not ctx.world.underFire
+		and m and m.goal and npc:GetPos():DistToSqr(npc.tifCov.origin) > G.COVER_SPRINT_DIST * G.COVER_SPRINT_DIST then
+		Move.SetGoal(npc, npc.tifCov.origin, "tactical", "cover")
+		local aim = aim_point(npc, c, now)
+		npc.tifFace, npc.tifFire.aimPos, npc.tifFire.target, npc.tifFire.want = aim, aim, c.ent, true
+	end
+
+	return "running"
+end
+
 local Actions = {}
 
 local function action(def)
+	local check, name = def.check, def.name
+	def.check = function(npc, w)
+		local without = npc.tifArch and npc.tifArch.goapWithout
+		if without and without[name] then return false end
+
+		return not check or check(npc, w)
+	end
+
 	Actions[#Actions + 1] = RGOAP.Action(def)
 end
 
@@ -387,6 +413,10 @@ action({
 			if not TIF.CoverBehave.Seek(npc, ctx.c.pos, now, opts) then
 				G.Note(npc, "no cover found")
 				G.MarkActionFailed(npc, "TakeCover", 4.0, now)
+				if ctx.world.underFire then
+					TIF.Say(npc, "negative", 0.5)
+				end
+
 				return false
 			end
 		end
@@ -394,38 +424,49 @@ action({
 		return true
 	end,
 	tick = function(npc, ctx, now)
-		if not TIF.CoverBehave.In(npc) then
-			G.Note(npc, "cover left: " .. tostring(npc.tifCoverLeaveReason))
-			G.MarkActionFailed(npc, "TakeCover", 3.0, now)
-			return "fail"
+		return cover_tick(npc, ctx, now, "TakeCover")
+	end,
+})
+
+G.ADVANCE_STEP = 350
+G.ADVANCE_GAIN = 200
+
+action({
+	name = "AdvanceCover",
+	pre = {},
+	eff = { advancedCover = true, atCover = true },
+	check = function(npc, w)
+		return w.squadOrder == "advance" and not action_cooled(npc, "AdvanceCover", CurTime())
+	end,
+	cost = 1.0,
+	enter = function(npc, ctx, now)
+		local threat, pos = ctx.c.pos, npc:GetPos()
+		local ux, uy = rtxlib.math.Unit(threat.x - pos.x, threat.y - pos.y, 0)
+		local center = Vector(pos.x + ux * G.ADVANCE_STEP, pos.y + uy * G.ADVANCE_STEP, pos.z)
+
+		leave_cover_if_in(npc, "goap advance")
+		npc.tifNextCoverSearch = 0
+		local opts = { radius = 600, maxTravel = 900, center = center, noManeuver = true,
+			closerThan = pos:Distance(threat) - G.ADVANCE_GAIN }
+
+		if not TIF.CoverBehave.Seek(npc, threat, now, opts) then
+			npc.tifAdvanceDone = true
+			G.Note(npc, "no cover closer to the enemy")
+			G.MarkActionFailed(npc, "AdvanceCover", 6.0, now)
+			TIF.Say(npc, "negative", 0.6)
+			return false
 		end
 
-		local cov = npc.tifCov
-		if not ctx.world.hasAmmo then
-			npc.tifFire.want = false
+		npc.tifCov.goap = true
+		return true
+	end,
+	tick = function(npc, ctx, now)
+		local r = cover_tick(npc, ctx, now, "AdvanceCover")
+		if r ~= "running" then
+			npc.tifAdvanceDone = true
 		end
 
-		TIF.CoverBehave.Update(npc, ctx.c, now)
-		if not TIF.CoverBehave.In(npc) then
-			G.Note(npc, "cover left: " .. tostring(npc.tifCoverLeaveReason))
-			G.MarkActionFailed(npc, "TakeCover", 3.0, now)
-			return "fail"
-		end
-
-		if npc.tifCov and npc.tifCov.phase ~= "move" and npc.tifCov.phase ~= "enter" then
-			return "done"
-		end
-
-		local c = ctx.c
-		local m = npc.tifMove
-		if npc.tifCov.phase == "move" and c.visible and ctx.world.hasAmmo and not ctx.world.underFire
-			and m and m.goal and npc:GetPos():DistToSqr(npc.tifCov.origin) > G.COVER_SPRINT_DIST * G.COVER_SPRINT_DIST then
-			Move.SetGoal(npc, npc.tifCov.origin, "tactical", "cover")
-			local aim = aim_point(npc, c, now)
-			npc.tifFace, npc.tifFire.aimPos, npc.tifFire.target, npc.tifFire.want = aim, aim, c.ent, true
-		end
-
-		return "running"
+		return r
 	end,
 })
 
@@ -1238,6 +1279,22 @@ goal({
 		if w.squadOrder == "fallback" then return 90 end
 		if w._hpFrac < 0.18 and w.underFire and not w.atCover then return 84 end
 		return 0
+	end,
+})
+
+goal({
+	name = "FollowCoverOrder",
+	desired = { atCover = true },
+	priority = function(npc, w)
+		return (w.squadOrder == "cover" and not w.atCover) and 75 or 0
+	end,
+})
+
+goal({
+	name = "AdvanceToCover",
+	desired = { advancedCover = true },
+	priority = function(npc, w)
+		return (w.squadOrder == "advance" and not w.advancedCover) and 74 or 0
 	end,
 })
 

@@ -250,15 +250,7 @@ function P.Busy(npc, now)
 	return false
 end
 
-local function dir_to(npc, pos)
-	if not pos then return 8 end
-
-	local d = math.AngleDifference((pos - npc:GetPos()):Angle().y, npc:GetAngles().y)
-	if math.abs(d) <= 45 then return 8 end
-	if math.abs(d) >= 135 then return 2 end
-
-	return d > 0 and 4 or 6
-end
+local dir_to = TIF.Numpad
 
 P.NEWENEMY_R = 600
 P.POINT_R = 900

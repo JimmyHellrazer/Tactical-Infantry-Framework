@@ -7,10 +7,7 @@ local Cover = TIF.Cover
 TIF.CoverBehave = TIF.CoverBehave or {}
 local CB = TIF.CoverBehave
 
-local function yaw_dir(yaw)
-	local r = math.rad(yaw)
-	return Vector(math.cos(r), math.sin(r), 0)
-end
+local yaw_dir = TIF.YawDir
 
 local function pick_side(pt, threat)
 	local dir = threat - pt.pos

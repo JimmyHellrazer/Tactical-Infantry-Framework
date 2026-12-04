@@ -110,13 +110,11 @@ function R.GunFree(gun, npc)
 	return weapon(gun) ~= nil
 end
 
+local MOUNT_ALLOW = { tifCov = true, tifAct = true, tifReact = true }
+local POSTED_ALLOW = { tifCov = true, tifAct = true, tifReact = true, tifMedic = true }
+
 local function soldier_free(npc)
-	if npc.tifDead or npc.tifDying or npc.tifRVB or npc.tifRVBGo then return false end
-	if npc.tifVeh or npc.tifHeli or npc.tifBoard or npc.tifLeaving or npc.tifProne or npc.tifDowned
-		or npc.tifSurrendered or npc.tifShield or npc.tifMelee or npc.tifThrow or npc.tifBipod or npc.tifCQB
-		or npc.tifLaunch or npc.tifMedic or npc.tifKnock then
-		return false
-	end
+	if not TIF.IsFree(npc, MOUNT_ALLOW) then return false end
 
 	local arch = npc.tifArch
 	if arch and (arch.bomber or arch.id == "leader") then return false end
@@ -175,13 +173,7 @@ function R.Consider(npc, c, now)
 end
 
 local function posted_free(npc)
-	if npc.tifDead or npc.tifDying or npc.tifRVB or npc.tifRVBGo then return false end
-	if npc.tifVeh or npc.tifHeli or npc.tifBoard or npc.tifLeaving or npc.tifProne or npc.tifDowned or npc.tifSurrendered
-		or npc.tifShield or npc.tifMelee or npc.tifThrow or npc.tifBipod or npc.tifCQB or npc.tifLaunch or npc.tifKnock then
-		return false
-	end
-
-	return npc.tifMoraleState ~= "broken"
+	return TIF.IsFree(npc, POSTED_ALLOW) and npc.tifMoraleState ~= "broken"
 end
 
 function R.PostGun(npc)

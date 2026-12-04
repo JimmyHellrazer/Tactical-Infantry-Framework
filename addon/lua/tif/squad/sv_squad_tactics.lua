@@ -25,11 +25,7 @@ ST.PUSH_ARRIVED = 350
 local ALWAYS_BASE = { support = true, marksman = true, leader = true }
 local ALWAYS_MANEUVER = { assault = true, breacher = true }
 
-local function flat(v)
-	local f = Vector(v.x, v.y, 0)
-	f:Normalize()
-	return f
-end
+local flat = TIF.Flat
 
 local THREAT_STICK = 6
 local function squad_threat(sq, now)
@@ -60,14 +56,7 @@ local function engaged_count(members)
 	return n
 end
 
-local function centroid(members)
-	local c = Vector()
-	for _, m in ipairs(members) do
-		c:Add(m:GetPos())
-	end
-
-	return c / math.max(1, #members)
-end
+local centroid = TIF.Centroid
 
 local function set_role(m, role, goal)
 	m.tifRole = role
@@ -211,20 +200,7 @@ local function end_withdraw_hold(sq, now)
 end
 
 local function search_plan(sq, members, now)
-	local searching, fresh = {}, nil
-	for _, m in ipairs(members) do
-		if m.tifAware == AW.SEARCHING and m.tifSearch then
-			searching[#searching + 1] = m
-
-			if not m.tifSearch.assigned then
-				fresh = m.tifSearch
-			end
-		end
-	end
-
-	if fresh and TIF.Search then
-		TIF.Search.Plan(sq, searching, fresh.pos, fresh.dir, now)
-	end
+	TIF.Search.PlanSquad(sq, members, now)
 end
 
 local function consider_withdraw(sq, members, threat, playerLed, now)

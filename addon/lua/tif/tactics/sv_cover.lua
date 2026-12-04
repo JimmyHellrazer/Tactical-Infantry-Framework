@@ -58,16 +58,9 @@ local function reaches(a, b, margin)
 	return not t.Hit or (1 - t.Fraction) * a:Distance(b) < margin
 end
 
-local function flat(v)
-	local f = Vector(v.x, v.y, 0)
-	f:Normalize()
-	return f
-end
+local flat = TIF.Flat
 
-local function yaw_dir(yaw)
-	local r = math.rad(yaw)
-	return Vector(math.cos(r), math.sin(r), 0)
-end
+local yaw_dir = TIF.YawDir
 
 local function cell_key(p, threat)
 	local yaw = (threat - p):Angle().y
@@ -415,7 +408,7 @@ local function rank_insert(n, spot, pre)
 	return n
 end
 
-local function rank_baked(npc, threat, center, radius, npcPos, maxTravel2, avoid)
+local function rank_baked(npc, threat, center, radius, npcPos, maxTravel2, avoid, closer2)
 	local CM = TIF.CoverMap
 	local found, count = CM.Query(center, radius, octreeScratch)
 	local n, total = 0, 0
@@ -428,6 +421,7 @@ local function rank_baked(npc, threat, center, radius, npcPos, maxTravel2, avoid
 
 		if spot and spot.pos:DistToSqr(threat) > 120 * 120
 			and (not maxTravel2 or npcPos:DistToSqr(spot.pos) <= maxTravel2)
+			and (not closer2 or spot.pos:DistToSqr(threat) <= closer2)
 			and not is_avoided(avoid, spot.pos)
 			and not too_close_to_reserved(spot.pos, npc) then
 			local dir = flat(threat - spot.pos)
@@ -626,6 +620,9 @@ local function test_probes(npc, threat, threatEye, probes, traces, stats, opts, 
 			if opts.requireShoot and not pt.canShoot then
 				pt.lastReject = "no_shoot"
 				stats.no_shoot = (stats.no_shoot or 0) + 1
+			elseif q.closer2 and pt.pos:DistToSqr(threat) > q.closer2 then
+				pt.lastReject = "not closer"
+				stats.not_closer = (stats.not_closer or 0) + 1
 			elseif is_avoided(avoid, pt.pos) then
 				pt.lastReject = "unreachable"
 				stats.unreachable = (stats.unreachable or 0) + 1
@@ -661,12 +658,13 @@ function C.Find(npc, threat, opts)
 	local tested = 0
 	local npcPos = npc:GetPos()
 	local maxTravel2 = opts.maxTravel and (opts.maxTravel * opts.maxTravel) or nil
+	local closer2 = opts.closerThan and (opts.closerThan * opts.closerThan) or nil
 	local avoid = opts.avoid or {}
 
 	local bakedUsable = 0
 	local CM = TIF.CoverMap
 	if CM and CM.Enabled and CM.Enabled() and CM.Query then
-		local ranked, total = rank_baked(npc, threat, center, radius, npcPos, maxTravel2, avoid)
+		local ranked, total = rank_baked(npc, threat, center, radius, npcPos, maxTravel2, avoid, closer2)
 		best, bestScore, tested, bakedUsable = search_baked(npc, threat, threatEye, ranked, total, traces, stats, opts)
 	end
 
@@ -685,7 +683,8 @@ function C.Find(npc, threat, opts)
 
 	probes = propProbes
 
-	local q = { best = best, bestScore = bestScore, tested = tested, npcPos = npcPos, maxTravel2 = maxTravel2, avoid = avoid, now = now }
+	local q = { best = best, bestScore = bestScore, tested = tested, npcPos = npcPos, maxTravel2 = maxTravel2, avoid = avoid, now = now,
+		closer2 = closer2 }
 	best, bestScore, tested = test_probes(npc, threat, threatEye, probes, traces, stats, opts, q)
 
 	Prof.Count("cover_searches", 1)

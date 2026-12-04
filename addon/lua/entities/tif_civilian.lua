@@ -11,6 +11,19 @@ ENT.TIFCivilian = true
 
 local HOST = "models/tif_mw/mw_male.mdl"
 
+local function pick_visible(n, blank, idx)
+	if not (blank and next(blank)) then return idx % n end
+
+	local fit = {}
+	for x = 0, n - 1 do
+		if not blank[x] then
+			fit[#fit + 1] = x
+		end
+	end
+
+	return #fit > 0 and fit[idx % #fit + 1] or 0
+end
+
 local function apply_look(e, seed)
 	if not IsValid(e) or not seed or seed <= 0 then return end
 
@@ -19,42 +32,12 @@ local function apply_look(e, seed)
 		e:SetSkin(seed % skins)
 	end
 
-	local noBlank = TIF and TIF.NoBlankBodygroups and TIF.NoBlankBodygroups()
-	local rtx = rawget(_G, "rtxlib")
-	local getBgs = noBlank and istable(rtx) and istable(rtx.mdl) and rtx.mdl.Bodygroups
-	local bgs = type(getBgs) == "function" and getBgs(e:GetModel()) or nil
-	local entBgs = noBlank and (not bgs or not bgs.count) and e:GetBodyGroups() or nil
-
+	local info = TIF.NoBlankBodygroups() and TIF.ModelLook(e:GetModel(), e)
 	for i = 0, (e:GetNumBodyGroups() or 1) - 1 do
 		local n = e:GetBodygroupCount(i) or 1
 		if n > 1 then
-			local idx = math.floor(seed / (i + 1) * 7919)
-			local blank = bgs and bgs[i] and bgs[i].blank
-
-			if not blank and entBgs then
-				local eb = entBgs[i + 1]
-				if eb and eb.submodels then
-					blank = {}
-					for k, sm in pairs(eb.submodels) do
-						if not isstring(sm) or sm == "" or string.lower(sm) == "blank" then
-							blank[k] = true
-						end
-					end
-				end
-			end
-
-			if blank and next(blank) then
-				local fit = {}
-				for x = 0, n - 1 do
-					if not blank[x] then
-						fit[#fit + 1] = x
-					end
-				end
-
-				e:SetBodygroup(i, #fit > 0 and fit[idx % #fit + 1] or 0)
-			else
-				e:SetBodygroup(i, idx % n)
-			end
+			local g = info and info.groups[i + 1]
+			e:SetBodygroup(i, pick_visible(n, g and g.blank, math.floor(seed / (i + 1) * 7919)))
 		end
 	end
 end
@@ -339,12 +322,12 @@ function ENT:GoTo(pos, kind, keepState, timeout)
 
 			if now > side.untilT or self:GetPos():DistToSqr(side.pos) < 16 * 16 then
 				side = nil
-				watch = { t = now, pos = self:GetPos() }
+				watch.t, watch.pos = now, self:GetPos()
 				if not path:Compute(self, pos) then return "failed" end
 			end
 		else
 			local want, steer = speed, nil
-			if Crowd and Crowd.Steer then
+			do
 				local fwd = self.loco:GetVelocity()
 				fwd.z = 0
 
@@ -366,12 +349,8 @@ function ENT:GoTo(pos, kind, keepState, timeout)
 				self.loco:Approach(steer, Crowd.WEIGHT)
 			end
 
-			if Crowd and Crowd.On() and now - watch.t >= self.STUCK_T then
-				local moved = (self:GetPos() - watch.pos):Length2D()
-				local expect = want * (now - watch.t)
-				watch = { t = now, pos = self:GetPos() }
-
-				if want >= 30 and moved < math.max(6, expect * 0.25) then
+			if Crowd.On() and now - watch.t >= self.STUCK_T then
+				if Crowd.Stalled(watch, self:GetPos(), want, now) then
 					stuckN = stuckN + 1
 
 					if stuckN >= self.STUCK_MAX then
@@ -972,39 +951,18 @@ function ENT:OnKilled(dmg)
 				force = force:GetNormalized() * 6000
 			end
 
-			local hit = dmg:GetDamagePosition()
-			local nearest, nd
-			local bm = Matrix()
-
-			for i = 0, rag:GetPhysicsObjectCount() - 1 do
-				local phys = rag:GetPhysicsObjectNum(i)
-				local hb = self:LookupBone(rag:GetBoneName(rag:TranslatePhysBoneToBone(i)) or "")
-				local m = hb and TIF.CopyBone(self, hb, bm)
-
-				if IsValid(phys) and m then
-					phys:SetPos(m:GetTranslation())
-					phys:SetAngles(m:GetAngles())
-					phys:SetVelocity(self.loco:GetVelocity())
-					local d = m:GetTranslation():DistToSqr(hit)
-
-					if not nd or d < nd then
-						nearest, nd = phys, d
-					end
-				end
-			end
+			local vel = self.loco:GetVelocity()
+			local nearest = TIF.Corpse.Pose(rag, self, function(rb)
+				return self:LookupBone(rag:GetBoneName(rb) or "")
+			end, dmg:GetDamagePosition(), function(phys)
+				phys:SetVelocity(vel)
+			end)
 
 			if nearest then
 				nearest:ApplyForceCenter(force * 0.4)
 			end
 
-			if TIF.Foley and TIF.Foley.CorpseSounds then
-				TIF.Foley.CorpseSounds(rag)
-			end
-
-			local t = GetConVar("tif_corpse_time")
-			if t and t:GetFloat() > 0 then
-				SafeRemoveEntityDelayed(rag, t:GetFloat())
-			end
+			TIF.Corpse.Finish(rag)
 		end
 
 		self:Remove()

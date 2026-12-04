@@ -627,6 +627,24 @@ W.AllyInLine = ally_in_line
 
 local MUZZLE_Z = { [0] = 58, 38, 12 }
 
+W.AIM_UP = Vector(0, 0, 40)
+W.HEAD_OFF = Vector(0, 0, 3)
+W.CHEST_OFF = Vector(0, 0, 6)
+
+function W.AimPoint(npc, c, now, headOnly)
+	local e = c.ent
+	if not IsValid(e) then return c.pos + W.AIM_UP end
+
+	if now > (npc.tifAimPickAt or 0) then
+		npc.tifAimPickAt = now + math.Rand(0.8, 2)
+		npc.tifAimHead = math.random() < npc.tifArch.headshotChance
+	end
+
+	if npc.tifAimHead or headOnly then return TIF.EyeOf(e) - W.HEAD_OFF end
+
+	return e:WorldSpaceCenter() + W.CHEST_OFF
+end
+
 function W.MuzzleSrc(npc, aimPos)
 	local veh = npc.tifVeh
 	if IsValid(veh) and aimPos then

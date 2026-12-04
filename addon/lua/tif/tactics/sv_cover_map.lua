@@ -8,7 +8,7 @@ TIF.CoverMap = TIF.CoverMap or {}
 local CM = TIF.CoverMap
 
 local SPATIAL = rtxlib and rtxlib.spatial
-local MDL = rtxlib and rtxlib.mdl
+local MDL = rtxlib.mdl
 
 local sbyte, bor, lshift = string.byte, bit.bor, bit.lshift
 local math_floor, math_abs, math_rad, math_cos, math_sin, math_min, math_max =
@@ -59,16 +59,9 @@ local function line(a, b)
 	return trOut
 end
 
-local function flat(v)
-	local f = Vector(v.x, v.y, 0)
-	f:Normalize()
-	return f
-end
+local flat = TIF.Flat
 
-local function yaw_dir(yaw)
-	local r = math_rad(yaw)
-	return Vector(math_cos(r), math_sin(r), 0)
-end
+local yaw_dir = TIF.YawDir
 
 local function u16(data, offset)
 	local b0, b1 = sbyte(data, offset + 1, offset + 2)

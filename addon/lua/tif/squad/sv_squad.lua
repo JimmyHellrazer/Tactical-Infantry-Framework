@@ -55,6 +55,25 @@ function SQ.Of(npc)
 	return npc.tifSquad
 end
 
+SQ.BUDDY_RANGE = 1500
+
+function SQ.Buddy(npc)
+	local sq = npc.tifSquad
+	if not sq then return nil end
+
+	local best, bestD = nil, SQ.BUDDY_RANGE * SQ.BUDDY_RANGE
+	for _, m in ipairs(sq.members) do
+		if m ~= npc and IsValid(m) and not m.tifDead then
+			local d = m:GetPos():DistToSqr(npc:GetPos())
+			if d < bestD then
+				best, bestD = m, d
+			end
+		end
+	end
+
+	return best
+end
+
 function SQ.Members(sq)
 	local out = {}
 	for _, m in ipairs(sq.members) do

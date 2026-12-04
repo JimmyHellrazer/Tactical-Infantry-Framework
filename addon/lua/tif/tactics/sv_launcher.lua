@@ -148,16 +148,11 @@ function L.Worth(npc, c, now)
 	return nil
 end
 
+local LAUNCH_ALLOW = { tifCov = true, tifAct = true }
+
 function L.Blocked(npc, c, now)
-	if npc.tifCQB or npc.tifVeh or npc.tifBoard or npc.tifDowned or npc.tifSurrendered then
-		return "busy"
-	end
-
-	if TIF.ProneB and TIF.ProneB.Is(npc) then return "prone" end
-
-	if npc.tifBipod or npc.tifThrow or npc.tifShield or npc.tifMelee then
-		return "busy"
-	end
+	local busy = TIF.BusyWith(npc, LAUNCH_ALLOW)
+	if busy then return busy == "tifProne" and "prone" or "busy" end
 
 	if TIF.Morale and TIF.Morale.Shaken(npc) then return "shaken" end
 	if now < (npc.tifLaunchNext or 0) then return "cooldown" end

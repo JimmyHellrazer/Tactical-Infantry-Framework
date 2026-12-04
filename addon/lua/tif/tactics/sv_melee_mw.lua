@@ -37,9 +37,7 @@ local function body_ok(npc)
 end
 
 local function free(npc, anyStance)
-	return not (npc.tifAct or npc.tifVeh or npc.tifProne or npc.tifCov or npc.tifDowned or npc.tifSurrendered
-		or npc.tifKnock or npc.tifMelee or npc.tifThrow or npc.tifBipod or npc.tifHeli or npc.tifShield)
-		and (anyStance or npc:GetTIFStance() == TIF.Anim.STANCE_STAND)
+	return TIF.IsFree(npc) and (anyStance or npc:GetTIFStance() == TIF.Anim.STANCE_STAND)
 end
 
 local function is_pistol(npc)
@@ -380,11 +378,12 @@ local function interruptible(npc)
 	return (a.trans or a.loop) and not npc.tifCov and not npc.tifCQBActUntil and not npc.tifActLock
 end
 
+local PAIR_ALLOW = { tifAct = true }
+
 local function pair_free(npc)
 	if not body_ok(npc) or not interruptible(npc) then return false end
 
-	return not (npc.tifVeh or npc.tifProne or npc.tifCov or npc.tifDowned or npc.tifSurrendered or npc.tifKnock
-		or npc.tifMelee or npc.tifThrow or npc.tifBipod or npc.tifHeli or npc.tifShield)
+	return TIF.IsFree(npc, PAIR_ALLOW)
 end
 
 M.PairFree = pair_free

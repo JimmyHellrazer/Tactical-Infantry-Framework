@@ -11,11 +11,7 @@ D.Active = D.Active or {}
 D.CRUISE = 520
 D.ARRIVE = 220
 
-local function flat(v)
-	local f = Vector(v.x, v.y, 0)
-	f:Normalize()
-	return f
-end
+local flat = TIF.Flat
 
 function D.Drive(veh, points, opts)
 	opts = opts or {}

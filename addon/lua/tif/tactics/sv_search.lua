@@ -7,11 +7,7 @@ S.RADIUS = 900
 S.POINTS_EACH = 3
 local WATCH_PREF = { marksman = 1, support = 2, leader = 3 }
 
-local function flat(v)
-	local f = Vector(v.x, v.y, 0)
-	f:Normalize()
-	return f
-end
+local flat = TIF.Flat
 
 local trace = { mask = MASK_SOLID_BRUSHONLY }
 local function sees(a, b)
@@ -36,6 +32,23 @@ local function watch_point(lkp, from)
 	end
 
 	return best
+end
+
+function S.PlanSquad(sq, members, now)
+	local searching, fresh = {}, nil
+	for _, m in ipairs(members) do
+		if m.tifAware == TIF.AWARE.SEARCHING and m.tifSearch then
+			searching[#searching + 1] = m
+
+			if not m.tifSearch.assigned then
+				fresh = m.tifSearch
+			end
+		end
+	end
+
+	if fresh then
+		S.Plan(sq, searching, fresh.pos, fresh.dir, now)
+	end
 end
 
 function S.Plan(sq, searchers, lkp, dir, now)

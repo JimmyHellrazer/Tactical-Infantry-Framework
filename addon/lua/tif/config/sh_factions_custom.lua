@@ -275,9 +275,7 @@ if SERVER then
 		rtxlib.net.SendLarge("tif_factions", raw, to)
 	end
 
-	local function admin(ply)
-		return not IsValid(ply) or ply:IsSuperAdmin() or game.SinglePlayer() or ply:IsListenServerHost()
-	end
+	local admin = TIF.CanUseDev
 
 	local function may_upload(ply)
 		if admin(ply) then return true end

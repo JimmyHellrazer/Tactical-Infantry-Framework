@@ -21,8 +21,6 @@ local ALERTED_TIMEOUT = 30
 local HEIGHTENED_TIME = 90
 local UP40 = Vector(0, 0, 40)
 local UP60 = Vector(0, 0, 60)
-local HEAD_OFF = Vector(0, 0, 3)
-local CHEST_OFF = Vector(0, 0, 6)
 local SEC_OPT = { secondary = true }
 
 function B.Init(npc)
@@ -57,17 +55,7 @@ local function look_random(npc, around, spread, now)
 end
 
 local function aim_point(npc, c, now)
-	local e = c.ent
-	if not IsValid(e) then return c.pos + UP40 end
-
-	if now > (npc.tifAimPickAt or 0) then
-		npc.tifAimPickAt = now + math.Rand(0.8, 2)
-		npc.tifAimHead = math.random() < npc.tifArch.headshotChance
-	end
-
-	if npc.tifAimHead then return TIF.EyeOf(e) - HEAD_OFF end
-
-	return e:WorldSpaceCenter() + CHEST_OFF
+	return TIF.Weapon.AimPoint(npc, c, now, false)
 end
 
 local function gait(npc, kind, dist, now)
@@ -93,14 +81,7 @@ local function gait(npc, kind, dist, now)
 	return speed
 end
 
-local function short_of(npc, target, keep)
-	local d = npc:GetPos() - target
-	d.z = 0
-	local len = d:Length()
-	if len <= keep + 1 then return npc:GetPos() end
-
-	return target + d * (keep / len)
-end
+local short_of = TIF.ShortOf
 
 local WADE_KNEE, WADE_WAIST = Vector(0, 0, 14), Vector(0, 0, 34)
 local LR_QUIET, LR_ENTER, LR_ENTER_CROSS, LR_MIN = 2.5, 0.4, 0.15, 0.8
@@ -268,7 +249,7 @@ local function update_awareness(npc, c, now)
 					k.confirmed, k.meter = false, 0
 				end
 
-				TIF.Say(npc, "clear", 0.5)
+				TIF.Exchange(npc, "clear", TIF.Squad.Buddy(npc), "affirmative", 0.5)
 				set_aware(npc, AW.UNAWARE, now)
 			end
 
@@ -739,9 +720,7 @@ local function cqb(npc, c, now)
 
 		local yaw = item.yawFn and item.yawFn(npc) or item.yaw
 		if item.check and not item.check(npc, yaw or npc:GetAngles().y) then
-			if TIF.Debug then
-				TIF.Debug("cqb: ", item.name, " skipped (path blocked)")
-			end
+			TIF.Event("cqb", item.name, " skipped (path blocked)")
 
 			return
 		end
