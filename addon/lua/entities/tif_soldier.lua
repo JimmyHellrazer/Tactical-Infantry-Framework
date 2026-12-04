@@ -547,7 +547,7 @@ function ENT:Think()
 	return true
 end
 
-local cvHead = CreateConVar("tif_headshot_mult", "2.5", FCVAR_ARCHIVE, "Damage multiplier for hits to a soldier's head")
+local cvHead = GetConVar("tif_headshot_mult")
 
 function ENT:OnTraceAttack(dmg, dir, tr)
 	local hg = tr.HitGroup
@@ -709,7 +709,7 @@ function ENT:TIFFinishDeath(boneVel)
 	SafeRemoveEntityDelayed(self, 0)
 end
 
-local cvCorpse = CreateConVar("tif_corpse_time", "60", FCVAR_ARCHIVE, "Seconds soldier bodies and dropped guns stay (0 = until cleanup)")
+local cvCorpse = GetConVar("tif_corpse_time")
 
 local CORPSE_FALLBACK = { "models/humans/group03/male_07.mdl", "models/humans/group01/male_07.mdl", "models/kleiner.mdl" }
 local warnedNoRag = {}

@@ -1,4 +1,4 @@
-local cv = CreateConVar("tif_door_bump_open", "1", FCVAR_ARCHIVE, "NPCs walking into a closed door open it instead of damaging it (1/0)")
+local cv = GetConVar("tif_door_bump_open")
 local SOFT = bit.bor(DMG_CRUSH, DMG_PHYSGUN, DMG_GENERIC)
 local HARD = bit.bor(DMG_BULLET, DMG_BLAST, DMG_CLUB, DMG_SLASH, DMG_BUCKSHOT, DMG_BURN, DMG_SONIC)
 

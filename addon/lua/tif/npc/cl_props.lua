@@ -2,7 +2,8 @@ local TIF = TIF
 TIF.Props = TIF.Props or {}
 local Props = TIF.Props
 Props.BLEND = 0.25
-Props.CARRY = { tif_sledge = "mwq_br_sledge" }
+Props.CARRY = Props.CARRY or {}
+Props.CARRY.tif_sledge = "mwq_br_sledge"
 
 local UNTURN_MAT = Matrix({ { 0, 1, 0, 0 }, { -1, 0, 0, 0 }, { 0, 0, 1, 0 }, { 0, 0, 0, 1 } })
 local SCRATCH_MAT = Matrix()

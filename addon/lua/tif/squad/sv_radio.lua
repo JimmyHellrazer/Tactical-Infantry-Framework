@@ -7,7 +7,7 @@ TIF.Radio = TIF.Radio or {}
 local RD = TIF.Radio
 RD.Pending = RD.Pending or {}
 
-local cvRange = CreateConVar("tif_radio_range", "4000", FCVAR_ARCHIVE, "How far squads share sightings and call for backup (0 = off)")
+local cvRange = GetConVar("tif_radio_range")
 
 RD.DELAY = { 2, 4 }
 RD.BACKUP_EVERY = 40

@@ -9,21 +9,20 @@ local W = TIF.Weapon
 
 W.DAMAGE_BASE = 0.75
 
-local cvDamage = CreateConVar("tif_damage_scale", "1", FCVAR_ARCHIVE, "Multiplier on soldier weapon damage")
+local cvDamage = GetConVar("tif_damage_scale")
 
-local cvDamageFriendly = CreateConVar("tif_damage_friendly", "1", FCVAR_ARCHIVE, "Multiplier on damage dealt by soldiers on the players' side")
-local cvDamageEnemy = CreateConVar("tif_damage_enemy", "1", FCVAR_ARCHIVE, "Multiplier on damage dealt by soldiers not on the players' side")
+local cvDamageFriendly = GetConVar("tif_damage_friendly")
+local cvDamageEnemy = GetConVar("tif_damage_enemy")
 
 function TIF.SideDamageScale(npc)
 	local friendly = TIF.FactionRelation(TIF.FactionOf(npc), TIF.PlayerFaction()) == TIF.REL_ALLY
 	return math.max(0, (friendly and cvDamageFriendly or cvDamageEnemy):GetFloat())
 end
 
-local cvAccuracy = CreateConVar("tif_accuracy_scale", "1", FCVAR_ARCHIVE, "Higher = more accurate soldiers (divides aim error)")
+local cvAccuracy = GetConVar("tif_accuracy_scale")
 
-CreateConVar("tif_health_scale", "1", FCVAR_ARCHIVE, "Multiplier on soldier health (new soldiers)")
-local cvReaction = CreateConVar("tif_reaction_scale", "1", FCVAR_ARCHIVE, "Multiplier on how long soldiers take to react to a new enemy (lower = faster)")
-local cvView = CreateConVar("tif_view_scale", "1", FCVAR_ARCHIVE, "Multiplier on how far soldiers can see")
+local cvReaction = GetConVar("tif_reaction_scale")
+local cvView = GetConVar("tif_view_scale")
 
 function TIF.ReactionScale()
 	return math.max(0, cvReaction:GetFloat())

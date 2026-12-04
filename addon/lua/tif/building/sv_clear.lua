@@ -112,7 +112,7 @@ local function locked(d)
 	return ok and v == true
 end
 
-local cvDoorOff = CreateConVar("tif_cqb_door_off", "1", FCVAR_ARCHIVE, "Room clears: kicked doors come off, opened doors stop blocking (1/0)")
+local cvDoorOff = GetConVar("tif_cqb_door_off")
 
 local function door_has_portal(e)
 	local name = e:GetName()
@@ -848,7 +848,7 @@ local function corner_look(d, p)
 end
 
 CQB.FLASH_DEPTH = 220
-local cvFlash = CreateConVar("tif_cqb_flash", "1", FCVAR_ARCHIVE, "Breachers flash rooms first: 0 off, 1 allies of players, 2 all")
+local cvFlash = GetConVar("tif_cqb_flash")
 
 local function allied_to_players(m)
 	for _, ply in player.Iterator() do
@@ -882,7 +882,7 @@ local function door_flash(m, toYaw)
 	return best, bestYaw, k.hand, k.u
 end
 
-local cvFlashChance = CreateConVar("tif_cqb_flash_chance", "0.55", FCVAR_ARCHIVE, "Share of rooms breachers flash first (0-1)")
+local cvFlashChance = GetConVar("tif_cqb_flash_chance")
 CQB.AFTER_BANG = 0.25
 CQB.FLASH_WAIT_MAX = 5
 

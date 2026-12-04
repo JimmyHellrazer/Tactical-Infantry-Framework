@@ -72,6 +72,14 @@ function Civ.Unregister(civ)
 	list[civ] = nil
 end
 
+function Civ.AnyNear(pos, r2)
+	for c in pairs(list) do
+		if IsValid(c) and c:GetPos():DistToSqr(pos) < r2 then return true end
+	end
+
+	return false
+end
+
 function Civ.List()
 	local out = {}
 	for c in pairs(list) do

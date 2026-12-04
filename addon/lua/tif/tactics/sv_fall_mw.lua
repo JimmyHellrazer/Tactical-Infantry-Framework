@@ -2,8 +2,8 @@ local TIF = TIF
 TIF.Fall = TIF.Fall or {}
 local F = TIF.Fall
 
-local cvOn = CreateConVar("tif_fall_damage", "1", FCVAR_ARCHIVE, "Soldiers land hard, stumble and take damage from falls (1/0)")
-local cvMult = CreateConVar("tif_fall_damage_mult", "1", FCVAR_ARCHIVE, "Multiplier on soldiers' fall damage")
+local cvOn = GetConVar("tif_fall_damage")
+local cvMult = GetConVar("tif_fall_damage_mult")
 
 F.HARD = 120
 F.STUMBLE = 250

@@ -47,8 +47,7 @@ F.TELEPORT_MAX_DZ = 200
 F.SIGHT_RANGE = 4000
 F.SIGHT_DOT = 0.25
 
-local cvTeleport = CreateConVar("tif_follow_teleport", "1", FCVAR_ARCHIVE,
-	"Followers left far behind or stuck rejoin their leader where no player can see it")
+local cvTeleport = GetConVar("tif_follow_teleport")
 
 local UP8, UP40, UP60 = Vector(0, 0, 8), Vector(0, 0, 40), Vector(0, 0, 60)
 local slotHull = { mins = Vector(-10, -10, 10), maxs = Vector(10, 10, 56), mask = MASK_NPCSOLID_BRUSHONLY }

@@ -13,7 +13,7 @@ local function add_reset_button(form, convars, onReset)
 			local name = convars[i]
 			local cv = GetConVar(name)
 			if cv then
-				RunConsoleCommand(name, cv:GetDefault())
+				TIF.SetConVar(name, cv:GetDefault())
 			end
 		end
 
@@ -45,17 +45,17 @@ local function Section(panel, title, expanded, build)
 
 	function ui.Check(label, convar, tip)
 		convars[#convars + 1] = convar
-		return apply_tip(form:CheckBox(label, convar), tip)
+		return apply_tip(TIF.BridgeConVarPanel(form:CheckBox(label, convar)), tip)
 	end
 
 	function ui.Slider(label, convar, lo, hi, decimals, tip)
 		convars[#convars + 1] = convar
-		return apply_tip(form:NumSlider(label, convar, lo, hi, decimals), tip)
+		return apply_tip(TIF.BridgeConVarPanel(form:NumSlider(label, convar, lo, hi, decimals)), tip)
 	end
 
 	function ui.Choice(label, convar, choices, tip)
 		convars[#convars + 1] = convar
-		local box = form:ComboBox(label, convar)
+		local box = TIF.BridgeConVarPanel(form:ComboBox(label, convar))
 
 		for i = 1, #choices do
 			local item = choices[i]
@@ -71,7 +71,7 @@ local function Section(panel, title, expanded, build)
 
 	function ui.FactionChoice(label, convar, tip)
 		convars[#convars + 1] = convar
-		local box = form:ComboBox(label, convar)
+		local box = TIF.BridgeConVarPanel(form:ComboBox(label, convar))
 		local added = {}
 		local order = TIF and TIF.PlayerSideOrder or {}
 

@@ -7,7 +7,7 @@ FL.LIGHT_SHARE = 0.6
 FL.MAP_WORDS = { "night", "dark", "dusk", "nite", "evening", "midnight", "_n_" }
 FL.SKY_WORDS = { "night", "dark", "dusk", "borealis", "black", "_09", "moon" }
 
-local cv = CreateConVar("tif_flashlights", "2", FCVAR_ARCHIVE, "Soldier flashlights: 0 off, 1 always, 2 dark maps only")
+local cv = GetConVar("tif_flashlights")
 
 function FL.Set(state)
 	FL.Override = state

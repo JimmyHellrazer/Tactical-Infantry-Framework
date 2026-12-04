@@ -6,12 +6,12 @@ TIF.Soldiers = TIF.Soldiers or {}
 TIF.Sched = TIF.Sched or { idx = 1 }
 local Sched = TIF.Sched
 
-local cvBudgetMs = CreateConVar("tif_think_budget_ms", "3", FCVAR_ARCHIVE, "Max milliseconds of AI thinking per server tick")
-local cvDisabled = CreateConVar("tif_ai_disabled", "0", 0, "1 = freeze all TIF soldier thinking")
-local cvTraceBudget = CreateConVar("tif_trace_budget", "60", FCVAR_ARCHIVE, "Max sight traces per server tick")
-local cvPathBudget = CreateConVar("tif_path_budget", "3", FCVAR_ARCHIVE, "Max path computations per server tick")
-local cvCoverTraceBudget = CreateConVar("tif_cover_trace_budget", "150", FCVAR_ARCHIVE, "Max cover-search traces per server tick")
-local cvCoverSearchBudget = CreateConVar("tif_cover_search_budget", "2", FCVAR_ARCHIVE, "Max cover searches started per server tick")
+local cvBudgetMs = GetConVar("tif_think_budget_ms")
+local cvDisabled = GetConVar("tif_ai_disabled")
+local cvTraceBudget = GetConVar("tif_trace_budget")
+local cvPathBudget = GetConVar("tif_path_budget")
+local cvCoverTraceBudget = GetConVar("tif_cover_trace_budget")
+local cvCoverSearchBudget = GetConVar("tif_cover_search_budget")
 
 local cvGmodDisabled
 function TIF.AIDisabled()

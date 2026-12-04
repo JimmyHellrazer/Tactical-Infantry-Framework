@@ -335,8 +335,7 @@ end
 
 V.Seen = seen
 
-local cvUnseen = CreateConVar("tif_board_unseen", "1", FCVAR_ARCHIVE,
-	"Soldiers boarding where no player can see them go straight into their seats (1/0)")
+local cvUnseen = GetConVar("tif_board_unseen")
 
 local function around(npc, veh, pos)
 	local lo, hi = veh:OBBMins(), veh:OBBMaxs()

@@ -30,9 +30,8 @@ P.Profiles = {
 	standard = { view = 1, detect = 1, ref = 1000, fov = 0 },
 	long = { view = 1.6, detect = 1.5, ref = 1800, fov = 25 },
 }
-local cvProfile = CreateConVar("tif_perception", "long", FCVAR_ARCHIVE,
-	"Soldier perception profile: long (see and spot far, the default) or standard (original, shorter)")
-local cvDetect = CreateConVar("tif_detect_scale", "1", FCVAR_ARCHIVE, "Multiplier on how quickly soldiers spot someone (higher = faster)")
+local cvProfile = GetConVar("tif_perception")
+local cvDetect = GetConVar("tif_detect_scale")
 
 function P.Profile(npc, now)
 	if npc.tifProfAt and now < npc.tifProfAt then return npc.tifProf end
@@ -113,6 +112,18 @@ local function by_d2(a, b)
 	return a.d2 < b.d2
 end
 
+local function primary_first(npc, cand, n)
+	local prim = npc.tifPrimary
+	if not prim then return end
+
+	for i = 2, n do
+		if cand[i].ent == prim then
+			cand[1], cand[i] = cand[i], cand[1]
+			return
+		end
+	end
+end
+
 local function candidates(npc, eye, maxD2)
 	local count = 0
 	local filtered = next(P.Filters) ~= nil
@@ -167,6 +178,7 @@ local function candidates(npc, eye, maxD2)
 		table.sort(CAND_OUT, by_d2)
 	end
 
+	primary_first(npc, CAND_OUT, count)
 	return CAND_OUT, count
 end
 

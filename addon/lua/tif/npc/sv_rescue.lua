@@ -1,8 +1,7 @@
 local TIF = TIF
 
-local cvRescue = CreateConVar("tif_rescue", "1", FCVAR_ARCHIVE, "Rescue or remove soldiers that fell under the map (1/0)")
-local cvRescueAll = CreateConVar("tif_rescue_all", "0", FCVAR_ARCHIVE,
-	"Also remove other NPCs / nextbots that fell under the map (1/0)")
+local cvRescue = GetConVar("tif_rescue")
+local cvRescueAll = GetConVar("tif_rescue_all")
 
 local LOST_THRESHOLD = 3
 local UP_20 = Vector(0, 0, 20)

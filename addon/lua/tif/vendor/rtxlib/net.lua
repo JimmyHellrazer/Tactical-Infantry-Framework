@@ -265,8 +265,11 @@ local state = RTXLibLargeState or { handlers = {}, queue = {}, partials = {}, ne
 RTXLibLargeState = state
 local handlers, queue, partials = state.handlers, state.queue, state.partials
 
-function NET.ReceiveLarge(name, callback)
+local allows = {}
+
+function NET.ReceiveLarge(name, callback, allow)
     handlers[name] = callback
+    allows[name] = allow
 end
 
 function NET.SendLarge(name, data, target)
@@ -359,6 +362,7 @@ net.Receive(LARGE, function(len, ply)
     local handler = handlers[name]
     if not handler or index < 1 or index > count then return end
     if SERVER and (count * CHUNK > MAX_UPLOAD or not UploadAllowed(ply, size)) then return end
+    if SERVER and allows[name] and not allows[name](ply) then return end
 
     local key = (IsValid(ply) and ply:EntIndex() or 0) .. ":" .. name .. ":" .. id
     local part = partials[key]

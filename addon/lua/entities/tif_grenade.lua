@@ -15,8 +15,8 @@ function ENT:SetupDataTables()
 end
 
 if SERVER then
-	local cvDamage = CreateConVar("tif_grenade_damage", "150", FCVAR_ARCHIVE, "TIF frag grenade damage at the centre")
-	local cvRadius = CreateConVar("tif_grenade_radius", "320", FCVAR_ARCHIVE, "TIF frag grenade blast radius")
+	local cvDamage = GetConVar("tif_grenade_damage")
+	local cvRadius = GetConVar("tif_grenade_radius")
 	local FLASH_R = 780
 
 	local function model_for(kind)

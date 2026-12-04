@@ -262,7 +262,7 @@ if SERVER then
 		return snd
 	end
 
-	local cvVoice = CreateConVar("tif_voice", "1", FCVAR_ARCHIVE, "Soldier voice lines on/off")
+	local cvVoice = GetConVar("tif_voice")
 	local groupNext = setmetatable({}, { __mode = "k" })
 	local loneNext = {}
 	local FORCE = { death = true, pain = true }

@@ -10,9 +10,9 @@ TIF.Casualty = TIF.Casualty or {}
 local CAS = TIF.Casualty
 CAS.Downed = CAS.Downed or {}
 
-local cvOn = CreateConVar("tif_downed", "1", FCVAR_ARCHIVE, "Soldiers can be wounded and go down instead of dying (1/0)")
-local cvChance = CreateConVar("tif_downed_chance", "0.2", FCVAR_ARCHIVE, "Chance that a killing hit downs a soldier instead (0..1)")
-local cvBleed = CreateConVar("tif_bleedout", "45", FCVAR_ARCHIVE, "Seconds a downed soldier lasts without treatment")
+local cvOn = GetConVar("tif_downed")
+local cvChance = GetConVar("tif_downed_chance")
+local cvBleed = GetConVar("tif_bleedout")
 
 CAS.MEDIC_RANGE = 1500
 

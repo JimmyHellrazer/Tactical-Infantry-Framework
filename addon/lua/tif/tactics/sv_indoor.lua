@@ -14,8 +14,7 @@ I.COVER_MANEUVER_TRAVEL = 800
 I.COVER_SEARCH_EVERY = { 4, 6 }
 I.POSTURE = { [AW.ALERTED] = true, [AW.ENGAGED] = true, [AW.SEARCHING] = true }
 
-local cvOn = CreateConVar("tif_indoor_cqb", "1", FCVAR_ARCHIVE + FCVAR_NOTIFY,
-	"Soldiers fighting indoors slow down: no sprints, aimed walks, CQB posture, room-local cover (1/0)")
+local cvOn = GetConVar("tif_indoor_cqb")
 
 function I.On()
 	return cvOn:GetBool()

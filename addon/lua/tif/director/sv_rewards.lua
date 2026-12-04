@@ -15,8 +15,13 @@ local NEED_TARGET = { give = true, entity = true, command = true }
 local NO_TARGET = { health = true, health_pct = true, armor = true, armor_pct = true }
 local PERCENT = { health_pct = true, armor_pct = true }
 
-local function send(ply)
+local function admin(ply)
+	return IsValid(ply) and (ply:IsSuperAdmin() or game.SinglePlayer() or ply:IsListenServerHost())
+end
+
+local function send_to(ply)
 	local list = RW.List
+	local full = admin(ply)
 	net.Start("tif_rewards")
 	net.WriteUInt(#list, 7)
 
@@ -24,14 +29,21 @@ local function send(ply)
 		net.WriteBool(item.mode == "every")
 		net.WriteUInt(item.wave, 10)
 		net.WriteString(item.kind)
-		net.WriteString(item.target)
+		net.WriteString((full or item.kind ~= "command") and item.target or "")
 		net.WriteUInt(item.amount, 14)
 	end
 
+	net.Send(ply)
+end
+
+local function send(ply)
 	if ply then
-		net.Send(ply)
-	else
-		net.Broadcast()
+		send_to(ply)
+		return
+	end
+
+	for _, p in player.Iterator() do
+		send_to(p)
 	end
 end
 
@@ -105,13 +117,21 @@ local function sub(str, token, value)
 	return (string.gsub(str, token, (string.gsub(value, "%%", "%%%%"))))
 end
 
+RW.NAME_MAX = 32
+
+function RW.SafeName(ply)
+	local name = string.gsub(ply:Nick(), "[^%w _%-%.]", "")
+	name = string.Trim(string.sub(name, 1, RW.NAME_MAX))
+	return name ~= "" and name or ("player" .. ply:UserID())
+end
+
 local PLAYER_TOKENS = { "{name}", "{steamid}", "{steamid64}", "{userid}" }
 
 local function format_command(cmd, wave, ply)
 	local out = sub(cmd, "{wave}", tostring(wave))
 	if not ply then return out end
 
-	out = sub(out, "{name}", ply:Nick())
+	out = sub(out, "{name}", RW.SafeName(ply))
 	out = sub(out, "{steamid}", ply:SteamID())
 	out = sub(out, "{steamid64}", ply:SteamID64() or "")
 	return sub(out, "{userid}", tostring(ply:UserID()))
@@ -201,10 +221,6 @@ function RW.Load()
 	if istable(saved) then
 		sanitize(saved)
 	end
-end
-
-local function admin(ply)
-	return IsValid(ply) and (ply:IsSuperAdmin() or game.SinglePlayer() or ply:IsListenServerHost())
 end
 
 net.Receive("tif_rewards", function(_, ply)

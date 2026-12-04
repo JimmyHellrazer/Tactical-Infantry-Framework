@@ -2,8 +2,7 @@ local TIF = TIF
 
 TIF.FLASH = { min = 2, max = 7, behind = 0.45 }
 
-local cvFriendly = CreateConVar("tif_flash_friendly", "0.3", FCVAR_ARCHIVE,
-	"Friendly flashbangs on the thrower's own side: share of range and duration (1 full, 0 no effect)")
+local cvFriendly = GetConVar("tif_flash_friendly")
 
 function TIF.FlashScale(thrower, ent)
 	if not (IsValid(thrower) and IsValid(ent)) then return 1 end

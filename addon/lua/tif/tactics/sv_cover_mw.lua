@@ -1,4 +1,7 @@
 local TIF = TIF
+TIF.Civ = TIF.Civ or {}
+local Civ = TIF.Civ
+TIF.NPCs = TIF.NPCs or {}
 TIF.GrenadeTypes = TIF.GrenadeTypes or {}
 local GT = TIF.GrenadeTypes
 TIF.Action = TIF.Action or {}
@@ -1697,8 +1700,8 @@ GR.PLAN_FOR = 4
 GR.COOLDOWN = { 20, 40 }
 GR.SQUAD_COOLDOWN = 8
 GR.Stats = GR.Stats or { thrown = 0, aborted = 0, ownHurt = 0, selfHurt = 0, ownKilled = 0 }
-local cvGrenades = CreateConVar("tif_grenades", "1", FCVAR_ARCHIVE, "Soldiers throw frag grenades from cover (MW19 body)")
-local cvCount = CreateConVar("tif_grenade_count", "2", FCVAR_ARCHIVE, "Frag grenades each soldier carries")
+local cvGrenades = GetConVar("tif_grenades")
+local cvCount = GetConVar("tif_grenade_count")
 
 function GR.IsGlass(e)
 	if not IsValid(e) then return false end
@@ -1800,6 +1803,14 @@ function GR.Clear(npc, land, target)
 	for _, p in player.Iterator() do
 		if p:Alive() and p:GetPos():DistToSqr(land) < r2 and friendly(npc, p) then
 			return false, "player near"
+		end
+	end
+
+	if Civ.AnyNear(land, r2) then return false, "civilian near" end
+
+	for _, n in ipairs(TIF.NPCs) do
+		if IsValid(n) and n:GetPos():DistToSqr(land) < r2 and friendly(npc, n) then
+			return false, "ally NPC near"
 		end
 	end
 

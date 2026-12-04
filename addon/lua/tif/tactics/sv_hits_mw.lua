@@ -294,7 +294,7 @@ H.ProneDeathShift = prone_death_shift
 
 H.LONG_CHANCE = 0.22
 H.LONG_HOLD = { 2.5, 6 }
-local cvLong = CreateConVar("tif_long_deaths", "1", FCVAR_ARCHIVE, "Wounded crawls / slow deaths sometimes (MW19 body)")
+local cvLong = GetConVar("tif_long_deaths")
 local LONG_KINDS = { st = { "back", "belly", "l", "r", "b", "l2", "r2", "knees" }, cr = { "back", "belly", "l", "r" } }
 local function long_chain(npc, sit)
 	local st = sit == "crouch" and "cr" or "st"
@@ -725,7 +725,7 @@ H.KNOCK_MIN = 18
 H.KNOCK_CHANCE = 0.75
 H.KNOCK_TIME = { 1.4, 2.6 }
 H.KNOCK_COOLDOWN = 8
-local cvKnock = CreateConVar("tif_knockdowns", "1", FCVAR_ARCHIVE, "Blasts knock soldiers down (MW19 body: ragdoll, then a get-up)")
+local cvKnock = GetConVar("tif_knockdowns")
 local KNOCK_POSE = {
 	mwk_up_back_1 = { 3.3, -2.6, 130 }, mwk_up_back_2 = { 4.7, -0.7, 175 }, mwk_up_back_3 = { 4.1, 1.8, -140 },
 	mwk_up_back_4 = { 1.0, -3.2, 85 }, mwk_up_back_6 = { -1.5, 0.6, -5 }, mwk_up_back_7 = { -0.9, -1.8, 40 },
@@ -908,7 +908,7 @@ function H.Busy(npc, now)
 	return false
 end
 
-local cvBlast = CreateConVar("tif_blast_scale", "1.6", FCVAR_ARCHIVE, "Multiplier on blast damage TIF soldiers take")
+local cvBlast = GetConVar("tif_blast_scale")
 
 hook.Add("EntityTakeDamage", "tif_blast_scale", function(ent, dmg)
 	if ent.TIFSoldier and real_blast(dmg) then

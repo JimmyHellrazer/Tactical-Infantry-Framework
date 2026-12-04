@@ -1,6 +1,6 @@
 local TIF = TIF
 
-local cv = CreateConVar("tif_precache", "1", FCVAR_ARCHIVE, "Load soldier and gun models at map start (fewer stutters when a garrison appears)")
+local cv = GetConVar("tif_precache")
 
 local function precache()
 	if not cv:GetBool() then return end

@@ -16,8 +16,7 @@ local math_floor, math_abs, math_rad, math_cos, math_sin, math_min, math_max =
 
 local cvOn
 if CreateConVar then
-	cvOn = CreateConVar("tif_cover_precompute", "1", FCVAR_ARCHIVE,
-		"Precompute map cover spots into an Octree using .ain AI nodes and navmesh (1/0)", 0, 1)
+	cvOn = GetConVar("tif_cover_precompute")
 end
 
 function CM.Enabled()

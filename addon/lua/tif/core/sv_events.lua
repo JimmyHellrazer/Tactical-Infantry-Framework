@@ -4,7 +4,7 @@ local Prof = TIF.Prof
 TIF.Events = TIF.Events or {}
 local E = TIF.Events
 
-local cvGunfire = CreateConVar("tif_gunfire_radius", "3500", FCVAR_ARCHIVE, "How far unsuppressed gunfire carries (units)")
+local cvGunfire = GetConVar("tif_gunfire_radius")
 
 local RECENT_MAX = 24
 E.Recent = E.Recent or rtxlib.ds.Ring(RECENT_MAX)

@@ -7,8 +7,7 @@ P.CHANCE = 0.12
 P.MORALE = 0.85
 P.NEVER = { insurgents = true }
 
-local cvOn = CreateConVar("tif_professional", "1", FCVAR_ARCHIVE + FCVAR_NOTIFY,
-	"Squad leaders and a few soldiers of composed factions move and fight with a drilled, professional style (1/0)")
+local cvOn = GetConVar("tif_professional")
 
 function P.On()
 	return cvOn:GetBool()

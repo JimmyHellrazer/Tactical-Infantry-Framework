@@ -52,8 +52,7 @@ SH.VARIANTS = {
 	},
 }
 
-local cvShield = CreateConVar("tif_shield", "1", FCVAR_ARCHIVE,
-	"Enemy soldiers sometimes grab a civilian as a human shield (MW19 / Clean House clips, 1/0)")
+local cvShield = GetConVar("tif_shield")
 
 function SH.On()
 	return cvShield:GetBool()

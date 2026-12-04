@@ -1,6 +1,6 @@
 local TIF = TIF
 
-local cvOn = CreateConVar("tif_hl2_npcs", "1", FCVAR_ARCHIVE, "TIF soldiers and HL2 / addon NPCs see and fight (or help) each other (1/0)")
+local cvOn = GetConVar("tif_hl2_npcs")
 
 TIF.NPCs = TIF.NPCs or {}
 

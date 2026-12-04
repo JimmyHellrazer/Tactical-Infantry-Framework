@@ -29,9 +29,9 @@ local function register()
 	TIF.PropClips = TIF.PropClips or {}
 	TIF.PropClips.mwbm_phone = { model = BC.MODEL, bones = { BC.HAND, BC.HAND }, stow = parse(), frames = {} }
 
-	if TIF.Props and TIF.Props.CARRY then
-		TIF.Props.CARRY.tif_bomber_phone = "mwbm_phone"
-	end
+	TIF.Props = TIF.Props or {}
+	TIF.Props.CARRY = TIF.Props.CARRY or {}
+	TIF.Props.CARRY.tif_bomber_phone = "mwbm_phone"
 end
 
 register()

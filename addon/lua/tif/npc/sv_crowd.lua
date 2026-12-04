@@ -5,8 +5,7 @@ TIF.Prof = TIF.Prof or {}
 local Prof = TIF.Prof
 local RSPATIAL = rtxlib.spatial
 
-local cvCrowd = CreateConVar("tif_crowd", "1", FCVAR_ARCHIVE,
-	"Soldiers and civilians steer round each other and come apart when they overlap (0: off)")
+local cvCrowd = GetConVar("tif_crowd")
 
 function Crowd.On()
 	return cvCrowd:GetBool()

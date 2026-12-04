@@ -10,7 +10,7 @@ local Move = TIF.Move
 TIF.Morale = TIF.Morale or {}
 local MO = TIF.Morale
 
-local cvOn = CreateConVar("tif_morale", "1", FCVAR_ARCHIVE, "Soldiers get shaken and break (1/0)")
+local cvOn = GetConVar("tif_morale")
 
 MO.SHAKEN, MO.BROKEN, MO.RECOVER = 0.45, 0.2, 0.35
 

@@ -10,7 +10,7 @@ D.RUN_SPEED = 160
 D.LOOK = 110
 D.CHECK_EVERY = 0.2
 D.HANDU = 0.8
-local cv = CreateConVar("tif_door_anims", "1", FCVAR_ARCHIVE, "Soldiers open doors in their way with MW19's door animations")
+local cv = GetConVar("tif_door_anims")
 
 local function closed_door(e)
 	if not (IsValid(e) and e:GetClass() == "prop_door_rotating") then

@@ -4,8 +4,8 @@ local L = TIF.Launcher
 TIF.Projectiles = TIF.Projectiles or {}
 local Proj = TIF.Projectiles
 
-local cvRockets = CreateConVar("tif_rpg_rockets", "2", FCVAR_ARCHIVE, "Rockets an AT gunner carries for a reusable launcher (disposables always 1)")
-local cvLone = CreateConVar("tif_rpg_lone_chance", "0.1", FCVAR_ARCHIVE, "Chance an AT gunner fires at a single exposed soldier (per check)")
+local cvRockets = GetConVar("tif_rpg_rockets")
+local cvLone = GetConVar("tif_rpg_lone_chance")
 
 L.RANGE = { 500, 2600 }
 L.GAP = { 25, 40 }

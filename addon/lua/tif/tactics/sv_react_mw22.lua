@@ -26,7 +26,7 @@ R.TOSS_AWAY = 550
 R.TOSS_CLIP = "mwg_throw_stand"
 R.ASSESS_CHANCE = 0.8
 
-local cvOn = CreateConVar("tif_react22", "1", FCVAR_ARCHIVE, "MW22 reactions: grenade dodges, pain shock, hit while unaware")
+local cvOn = GetConVar("tif_react22")
 
 local function clip(npc, name)
 	return npc.tifHomeHost and TIF.Rig.Clip(name, npc.tifHomeHost) or nil

@@ -9,8 +9,8 @@ ENT.RenderGroup = RENDERGROUP_BOTH
 local MODEL = "models/weapons/w_missile_closed.mdl"
 
 if SERVER then
-	local cvDamage = CreateConVar("tif_rocket_damage", "200", FCVAR_ARCHIVE, "TIF launcher rocket damage at the centre")
-	local cvRadius = CreateConVar("tif_rocket_radius", "250", FCVAR_ARCHIVE, "TIF launcher rocket blast radius")
+	local cvDamage = GetConVar("tif_rocket_damage")
+	local cvRadius = GetConVar("tif_rocket_radius")
 
 	function ENT:Setup(p, dir, owner)
 		self.tifP = p or {}

@@ -4,6 +4,7 @@ local FE = TIF.FactionEditor
 
 FE.ROLES = { "default", "leader", "rifleman", "support", "marksman", "assault", "rpg", "breacher" }
 FE.DIR = "tif/factions"
+FE.MAX_COMBOS = 64
 
 TIF.BuiltinFactions = TIF.BuiltinFactions or table.Copy(TIF.Factions)
 
@@ -19,6 +20,41 @@ local function clean_list(t, check)
 		end
 
 		if #out >= 24 then break end
+	end
+
+	return out
+end
+
+local function clean_combos(list)
+	local out = {}
+
+	for _, c in ipairs(list) do
+		if #out >= FE.MAX_COMBOS then break end
+
+		if istable(c) then
+			local e = {}
+			for slot, idx in pairs(c) do
+				if slot == "arch" and istable(idx) then
+					e.arch = {}
+
+					for _, a in ipairs(idx) do
+						if isstring(a) then
+							e.arch[#e.arch + 1] = a
+						end
+					end
+				elseif isstring(slot) and istable(idx) then
+					e[slot] = {}
+
+					for _, x in ipairs(idx) do
+						if isnumber(x) then
+							e[slot][#e[slot] + 1] = math.floor(x)
+						end
+					end
+				end
+			end
+
+			out[#out + 1] = e
+		end
 	end
 
 	return out
@@ -134,32 +170,7 @@ function FE.Sanitize(t)
 			end
 		end
 
-		for _, c in ipairs(istable(t.modular.combos) and t.modular.combos or {}) do
-			if istable(c) then
-				local e = {}
-				for slot, idx in pairs(c) do
-					if slot == "arch" and istable(idx) then
-						e.arch = {}
-
-						for _, a in ipairs(idx) do
-							if isstring(a) then
-								e.arch[#e.arch + 1] = a
-							end
-						end
-					elseif isstring(slot) and istable(idx) then
-						e[slot] = {}
-
-						for _, x in ipairs(idx) do
-							if isnumber(x) then
-								e[slot][#e[slot] + 1] = math.floor(x)
-							end
-						end
-					end
-				end
-
-				mod.combos[#mod.combos + 1] = e
-			end
-		end
+		mod.combos = clean_combos(istable(t.modular.combos) and t.modular.combos or {})
 
 		for slot, p in pairs(istable(t.modular.chance) and t.modular.chance or {}) do
 			if isstring(slot) and isnumber(p) then
@@ -268,15 +279,19 @@ if SERVER then
 		return not IsValid(ply) or ply:IsSuperAdmin() or game.SinglePlayer() or ply:IsListenServerHost()
 	end
 
-	rtxlib.net.ReceiveLarge("tif_faction_save", function(raw, ply)
-		if not admin(ply) then
-			if IsValid(ply) then
-				ply:ChatPrint("[TIF] Faction not saved: only superadmins can save factions on this server")
-			end
+	local function may_upload(ply)
+		if admin(ply) then return true end
 
-			return
+		local now = CurTime()
+		if now > (ply.tifFactionDenied or 0) then
+			ply.tifFactionDenied = now + 5
+			ply:ChatPrint("[TIF] Faction not saved: only superadmins can save factions on this server")
 		end
 
+		return false
+	end
+
+	rtxlib.net.ReceiveLarge("tif_faction_save", function(raw, ply)
 		local def, err = FE.Sanitize(util.JSONToTable(raw) or {})
 
 		if not def then
@@ -295,7 +310,7 @@ if SERVER then
 		if IsValid(ply) then
 			ply:ChatPrint("[TIF] Faction '" .. def.id .. "' saved (" .. #def.models .. " model(s)). New soldiers use it.")
 		end
-	end)
+	end, may_upload)
 
 	net.Receive("tif_faction_delete", function(_, ply)
 		if not admin(ply) then return end
