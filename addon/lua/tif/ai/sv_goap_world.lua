@@ -349,6 +349,46 @@ function G.ReadEnemy(ent, npc, c, now)
 	return info
 end
 
+G.APPROACH_R = 650
+G.APPROACH_MIN = 140
+G.APPROACH_HOLD = 4
+G.APPROACH_MAX_AREAS = 40
+
+local function approach_candidates(target)
+	local out = {}
+	for i, area in ipairs(navmesh.Find(target, G.APPROACH_R, 120, 120)) do
+		if i > G.APPROACH_MAX_AREAS then break end
+
+		out[#out + 1] = area:GetClosestPointOnArea(target)
+		out[#out + 1] = area:GetCenter()
+	end
+
+	return out
+end
+
+function G.ApproachPoint(npc, target, now)
+	local a = npc.tifApproach
+	if a and now < a.untilT and a.target:DistToSqr(target) < 120 * 120 and not Move.Taken(npc, a.pos) then
+		return a.pos
+	end
+
+	local me, eye = npc:GetPos(), target + UP40
+	local best, bestScore
+
+	for _, p in ipairs(approach_candidates(target)) do
+		local d = p:Distance(target)
+		if d >= G.APPROACH_MIN and not Move.Taken(npc, p) and clear_los(p + UP56, eye) then
+			local score = me:Distance(p) + d * 0.5
+			if not bestScore or score < bestScore then
+				best, bestScore = p, score
+			end
+		end
+	end
+
+	npc.tifApproach = best and { pos = best, target = Vector(target), untilT = now + G.APPROACH_HOLD } or nil
+	return best
+end
+
 local FLANK_ANGLES = { 60, -60, 90, -90, 115, -115 }
 local FLANK_DISTS = { 420, 620 }
 local RETREAT_ANGLES = { 0, 35, -35, 70, -70, 105, -105 }

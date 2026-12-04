@@ -914,7 +914,7 @@ action({
 		if c.visible then
 			rawGoal = pushGoal or short_of(npc, c.pos, prefMin)
 		else
-			rawGoal = pushGoal or c.pos
+			rawGoal = G.ApproachPoint(npc, pushGoal or c.pos, now) or pushGoal or c.pos
 		end
 		local dist = npc:GetPos():Distance(rawGoal)
 
@@ -981,7 +981,7 @@ action({
 			return "fail"
 		end
 
-		local goal = ctx.c.pos
+		local goal = G.ApproachPoint(npc, ctx.c.pos, now) or ctx.c.pos
 		if G.InKillzone(ctx.world._faction, goal, now) then
 			local flank = G.FindFlankPoint(npc:GetPos(), ctx.c.pos, ctx.c.ent, ctx.world._faction, now)
 			if flank then goal = flank end

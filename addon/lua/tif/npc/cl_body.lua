@@ -638,15 +638,58 @@ local function ub_targets(ent, st, mode, speed, now)
 	return T, UB_RATE * 2
 end
 
+local function memo_slot(ent, slot, seq, cycle, w)
+	local st = States[ent]
+	if not st then return end
+
+	local memo = st.slotMemo
+	if not memo then
+		memo = {}
+		st.slotMemo = memo
+	end
+
+	local m = memo[slot]
+	if not m then
+		m = {}
+		memo[slot] = m
+	end
+
+	m.seq, m.cycle, m.w = seq, cycle, w
+end
+
 local function write_slot(ent, slot, seq, cycle, w)
 	if seq and seq >= 0 and w > IDLE_WEIGHT then
 		ent:SetLayerSequence(slot, seq)
 		ent:SetLayerCycle(slot, cycle)
 		ent:SetLayerWeight(slot, w)
 		ent:SetLayerPlaybackRate(slot, 0)
+		memo_slot(ent, slot, seq, cycle, w)
 	else
 		ent:SetLayerWeight(slot, IDLE_WEIGHT)
+		memo_slot(ent, slot, nil, 0, IDLE_WEIGHT)
 	end
+end
+
+local function replay_pose(ent, st)
+	local memo = st.slotMemo
+	if not memo then return end
+
+	for i = 0, A.SLOTS - 1 do
+		local m = memo[i]
+		if m and m.seq then
+			ent:SetLayerSequence(i, m.seq)
+			ent:SetLayerCycle(i, m.cycle)
+			ent:SetLayerWeight(i, m.w)
+			ent:SetLayerPlaybackRate(i, 0)
+		else
+			ent:SetLayerWeight(i, IDLE_WEIGHT)
+		end
+	end
+
+	ent:SetPoseParameter("mw_aim_yaw", st.a9y or 0)
+	ent:SetPoseParameter("mw_aim_pitch", st.a9p or 0)
+	st.writeFrame = FrameNumber()
+	ent:InvalidateBoneCache()
 end
 
 local function first_plant(c)
@@ -1380,7 +1423,7 @@ local function blend_upper(ent, st, mode, speed, moving, dt, now)
 	end
 
 	for i = 5, A.SLOTS - 1 do
-		ent:SetLayerWeight(i, IDLE_WEIGHT)
+		write_slot(ent, i, nil, 0, 0)
 	end
 
 	return ubTop, utotal
@@ -1814,6 +1857,7 @@ local function far_skip(ent, st, dt, now)
 	if interval > 0 and now < (st.farNext or 0) then
 		st.lodDt = (st.lodDt or 0) + dt
 		Bd.Stats.farSkipped = (Bd.Stats.farSkipped or 0) + 1
+		replay_pose(ent, st)
 		follow_parts(ent, st)
 		return true
 	end
