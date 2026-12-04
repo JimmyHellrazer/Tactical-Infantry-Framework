@@ -313,7 +313,13 @@ if SERVER then
 	end, may_upload)
 
 	net.Receive("tif_faction_delete", function(_, ply)
-		if not admin(ply) then return end
+		if not admin(ply) then
+			if IsValid(ply) then
+				ply:ChatPrint("[TIF] Faction not deleted: only superadmins can delete factions on this server")
+			end
+
+			return
+		end
 
 		local id = string.gsub(string.lower(net.ReadString() or ""), "[^%w_%-]", "")
 		if id == "" or not file.Exists(path(id), "DATA") then return end
@@ -333,6 +339,8 @@ if SERVER then
 				ply:ChatPrint("[TIF] Faction '" .. id .. "' deleted")
 			end
 		end
+
+		TIF.ClearRelationCache()
 
 		if TIF.RefreshSpawnList then
 			TIF.RefreshSpawnList()
@@ -371,10 +379,15 @@ if CLIENT then
 		FE.List = t
 
 		for id, def in pairs(t) do
-			TIF.Factions[id] = TIF.Factions[id] or {}
+			local f = TIF.Factions[id] or {}
+			TIF.Factions[id] = f
 
 			for k, v in pairs(def) do
-				TIF.Factions[id][k] = v
+				f[k] = v
+			end
+
+			if f.modular then
+				TIF.Modular.Prepare(f)
 			end
 		end
 
@@ -383,6 +396,8 @@ if CLIENT then
 				TIF.Factions[id] = nil
 			end
 		end
+
+		TIF.ClearRelationCache()
 
 		if TIF.RefreshSpawnList then
 			TIF.RefreshSpawnList()

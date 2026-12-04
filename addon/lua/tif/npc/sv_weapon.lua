@@ -49,7 +49,7 @@ local function make(class, fallback)
 	if not def then
 		if not fallback then return nil end
 
-		local fb = TIF.WeaponAlias and TIF.WeaponAlias(FALLBACK_CLASS) or FALLBACK_CLASS
+		local fb = FALLBACK_CLASS
 		TIF.Warn("Weapon ", tostring(class), " has no weapon definition; using ", fb)
 		class = fb
 		def = TIF.Rig.WeaponDef(class)
@@ -86,17 +86,10 @@ function W.LauncherRifle(npc)
 	end
 
 	local c = pool[1] and pool[math.random(#pool)] or FALLBACK_CLASS
-	return TIF.WeaponAlias and TIF.WeaponAlias(c) or c
+	return c
 end
 
 function W.Init(npc, primary, secondary, launcher)
-	local alias = TIF.WeaponAlias
-	if alias then
-		primary = primary and alias(primary) or primary
-		secondary = secondary and alias(secondary) or secondary
-		launcher = launcher and alias(launcher) or launcher
-	end
-
 	if primary and W.IsLauncher(primary) then
 		launcher = launcher or primary
 		primary = W.LauncherRifle(npc)
@@ -228,6 +221,17 @@ end
 
 W.SIDEARM = "weapon_tifmw_m19"
 
+local function drop_launcher(npc, s)
+	s.dropped = true
+
+	if npc.TIFDropWeapon then
+		pcall(npc.TIFDropWeapon, npc, npc.tifArms.launcher)
+	end
+
+	npc.tifArms.launcher = nil
+	npc:SetNW2String("tif_launcher", "")
+end
+
 function W.ForcePistol(npc)
 	local arms = npc.tifArms
 	if not arms then return false end
@@ -239,7 +243,7 @@ function W.ForcePistol(npc)
 	if pistol(npc.tifWep) then return true end
 
 	if not pistol(arms.secondary) then
-		local cls = TIF.WeaponAlias and TIF.WeaponAlias(W.SIDEARM) or W.SIDEARM
+		local cls = W.SIDEARM
 		local w = make(cls, false)
 		if not pistol(w) then return false end
 
@@ -250,9 +254,15 @@ function W.ForcePistol(npc)
 		npc.tifWep.reloadEnd = 0
 	end
 
+	local s = npc.tifSwitch
+	if s and s.drop and not s.dropped and arms.launcher then
+		drop_launcher(npc, s)
+	end
+
 	stop_reload_clip(npc)
 	npc:SetTIFReloadStart(0)
 	npc.tifSwitch = nil
+	npc:SetNW2String("tif_switch_clip", "")
 	npc.tifSlot, npc.tifWep = "secondary", arms.secondary
 	npc:SetTIFWeapon(npc.tifWep.class)
 	return true
@@ -303,14 +313,7 @@ end
 local function switch_tick(npc, now)
 	local s = npc.tifSwitch
 	if s.drop and not s.dropped and now >= (s.dropAt or s.swapAt) and npc.tifArms.launcher then
-		s.dropped = true
-
-		if npc.TIFDropWeapon then
-			pcall(npc.TIFDropWeapon, npc, npc.tifArms.launcher)
-		end
-
-		npc.tifArms.launcher = nil
-		npc:SetNW2String("tif_launcher", "")
+		drop_launcher(npc, s)
 
 		if not s.swapped then
 			npc:SetTIFWeapon("")
@@ -337,7 +340,7 @@ end
 
 function W.StartReload(npc)
 	local w = npc.tifWep
-	if not w or w.reloadEnd > 0 or w.ammo >= w.clip then return end
+	if not w or npc.tifSwitch or w.reloadEnd > 0 or w.ammo >= w.clip then return end
 	if w.rockets and w.rockets <= w.ammo then return end
 
 	local now = CurTime()
@@ -358,7 +361,7 @@ function W.StartReload(npc)
 		local dur = w.reloadEnd - now
 		for _, e in ipairs(list) do
 			timer.Simple(e[1] * dur, function()
-				if IsValid(npc) and npc.tifWep == w and w.reloadEnd > 0 and sound.GetProperties(e[2]) then
+				if IsValid(npc) and not npc.tifDead and npc.tifWep == w and w.reloadEnd > 0 and sound.GetProperties(e[2]) then
 					npc:EmitSound(e[2], 72, 100, 1, CHAN_AUTO)
 				end
 			end)

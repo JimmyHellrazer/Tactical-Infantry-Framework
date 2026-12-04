@@ -271,6 +271,17 @@ local function clear_acts(m)
 	end
 end
 
+function CQB.Leave(npc, sq)
+	local cq = sq and sq.cqb
+	if cq then
+		table.RemoveByValue(cq.team, npc)
+		table.RemoveByValue(cq.outside, npc)
+	end
+
+	npc.tifCQB = nil
+	clear_acts(npc)
+end
+
 local function release(sq, cq, reason)
 	for _, m in ipairs(members(sq)) do
 		m.tifCQB = nil
@@ -1175,6 +1186,10 @@ local function stack_phase(sq, cq, team, d, doorAim, now)
 	end
 
 	local stalled = now - (cq.progressAt or cq.t0) > CQB.STACK_TIMEOUT or waited > CQB.STACK_MAX
+
+	if ready == 0 and waited > CQB.STACK_MAX then
+		return release(sq, cq, "nobody reached the stack")
+	end
 
 	if cq.committed or settled or (stalled and ready > 0) then
 		cq.committed = true

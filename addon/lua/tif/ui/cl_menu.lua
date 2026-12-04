@@ -249,12 +249,18 @@ local function release()
 	end
 end
 
-local function key_code(cv)
-	local name = string.lower(string.Trim(cv:GetString()))
-	if name == "" then return 0 end
+local keyCache = {}
 
-	local code = input.GetKeyCode(name)
-	return code and code > 0 and code or 0
+local function key_code(cv)
+	local raw = cv:GetString()
+	local c = keyCache[cv]
+	if c and c.raw == raw then return c.code end
+
+	local name = string.lower(string.Trim(raw))
+	local code = name ~= "" and input.GetKeyCode(name) or 0
+	code = code and code > 0 and code or 0
+	keyCache[cv] = { raw = raw, code = code }
+	return code
 end
 
 local function input_blocked()

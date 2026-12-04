@@ -19,7 +19,46 @@ Feet.OFF_MAX, Feet.DROP_MAX = 18, 16
 Feet.LEAN_MAX, Feet.LEAN_K, Feet.LEAN_SPEED = 9, 0.035, 120
 Feet.ACTS = { mwt_ = true, mwc_ = true, mwk_ = true }
 
-local lastFrame, frameUsed = -1, 0
+Feet.Picked = Feet.Picked or {}
+local order = {}
+
+local function by_dist(a, b)
+	return a.d < b.d
+end
+
+function Feet.Frame(states)
+	local eye = EyePos()
+	local range = cvRange:GetFloat()
+	local range2 = range * range
+	local n = 0
+
+	for ent in pairs(states) do
+		if IsValid(ent) and not ent:IsDormant() then
+			local d = ent:GetPos():DistToSqr(eye)
+			if d < range2 then
+				n = n + 1
+				local o = order[n] or {}
+				order[n] = o
+				o.ent, o.d = ent, d
+			end
+		end
+	end
+
+	for i = #order, n + 1, -1 do
+		order[i] = nil
+	end
+
+	table.sort(order, by_dist)
+
+	local picked, max = Feet.Picked, cvMax:GetInt()
+	for k in pairs(picked) do
+		picked[k] = nil
+	end
+
+	for i = 1, math.min(n, max) do
+		picked[order[i].ent] = true
+	end
+end
 
 local legRigCache = {}
 local function get_leg_rig(ent)
@@ -172,15 +211,8 @@ function Feet.Prepare(ent, state, now, dt)
 		ent.tifFeetCb = ent:AddCallback("BuildBonePositions", on_build_bones)
 	end
 
-	local frame = FrameNumber()
-	if frame ~= lastFrame then
-		lastFrame, frameUsed = frame, 0
-	end
-
 	local speed = state.speed2d or 0
-	local range = cvRange:GetFloat()
-	local near = ent:GetPos():DistToSqr(EyePos()) < range * range
-	local allowed = near and not state.vbProne and is_action_allowed(state.actName) and frameUsed < cvMax:GetInt()
+	local allowed = Feet.Picked[ent] and not state.vbProne and is_action_allowed(state.actName)
 	local wantFoot = (allowed and cvIK:GetBool()) and Clamp01(1 - (speed - Feet.SPEED_FULL) / (Feet.SPEED_OFF - Feet.SPEED_FULL)) or 0
 	state.footW = math.Approach(state.footW or 0, wantFoot, dt * 6)
 	local yaw = ent:GetAngles().y
@@ -195,8 +227,6 @@ function Feet.Prepare(ent, state, now, dt)
 	state.leanW = Damp(state.leanW or 0, targetLean, 5, dt)
 	state.feetOn = state.footW > 0.01 or math.abs(state.leanW) >= 0.05
 	if not state.feetOn then return end
-
-	frameUsed = frameUsed + 1
 
 	if state.footW > 0.01 then
 		state.footOff = state.footOff or { 0, 0 }

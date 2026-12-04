@@ -142,32 +142,6 @@ function M.CorpseMap(leaderModel, model)
 	return map
 end
 
-local restOff = {}
-function M.RestOffsets(host, model)
-	local key = string.lower(host or "") .. "|" .. string.lower(model or "")
-	if restOff[key] ~= nil then return restOff[key] or nil end
-
-	local Rig, PMS = TIF.Rig, TIF.Rig and TIF.Rig.PMS
-	local map = G and Rig.MapFor and Rig.MapFor(host, model)
-	local fsk = map and PMS and PMS.Skeleton(model)
-
-	if not (map and fsk) then
-		restOff[key] = false
-		return nil
-	end
-
-	local out = {}
-	for k = 1, map.n do
-		local o = map.OFF[k]
-		if map.K[k] == PMS.MERGE and o then
-			out[fsk.name[map.B[k]]] = Matrix({ { o[1], o[2], o[3], 0 }, { o[4], o[5], o[6], 0 }, { o[7], o[8], o[9], 0 }, { 0, 0, 0, 1 } })
-		end
-	end
-
-	restOff[key] = out
-	return out
-end
-
 function M.Prepare(def)
 	local mod = def and def.modular
 	if not istable(mod) or not istable(mod.slots) then return def end

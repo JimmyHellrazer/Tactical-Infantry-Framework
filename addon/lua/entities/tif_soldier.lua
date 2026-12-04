@@ -629,6 +629,9 @@ function ENT:OnKilled(dmg)
 	TIF.Squad.Remove(self)
 	TIF.Say(self, "death")
 
+	hook.Run("OnNPCKilled", self, dmg:GetAttacker(), dmg:GetInflictor())
+
+	hook.Run("TIF_SoldierKilled", self, dmg:GetAttacker())
 	for _, ally in ipairs(TIF.Soldiers) do
 		if IsValid(ally) and ally:GetTIFFaction() == self:GetTIFFaction() and ally:GetPos():DistToSqr(self:GetPos()) < 1200 * 1200 then
 			TIF.Perception.Stimulus(ally, self:GetPos(), "man_down", CurTime())
@@ -640,10 +643,6 @@ function ENT:OnKilled(dmg)
 			break
 		end
 	end
-
-	hook.Run("OnNPCKilled", self, dmg:GetAttacker(), dmg:GetInflictor())
-
-	hook.Run("TIF_SoldierKilled", self, dmg:GetAttacker())
 	local ok, err = pcall(self.TIFDropWeapon, self)
 
 	if not ok then

@@ -53,7 +53,8 @@ local function log(npc, ...)
 end
 
 function CAS.TryDown(npc, dmg)
-	if not cvOn:GetBool() or npc.tifDowned or npc.tifDead or npc.tifVeh or npc.tifSurrendered or npc.tifNoDown then
+	if not cvOn:GetBool() or npc.tifDowned or npc.tifDead or npc.tifVeh or npc.tifSurrendered or npc.tifNoDown
+		or npc.tifShield or npc.tifKnock then
 		return false
 	end
 

@@ -6,6 +6,11 @@ local E = TIF.Events
 
 local cvGunfire = GetConVar("tif_gunfire_radius")
 
+TIF.Spatial = TIF.Spatial or {}
+local Spatial = TIF.Spatial
+local hearBuf = {}
+E.HEAR_MAX = 1.5
+
 local RECENT_MAX = 24
 E.Recent = E.Recent or rtxlib.ds.Ring(RECENT_MAX)
 
@@ -13,8 +18,10 @@ function E.Emit(kind, pos, radius, src, faction)
 	Prof.Begin("events")
 	E.Recent:Push({ kind = kind, pos = pos, radius = radius, time = CurTime() })
 
-	for _, npc in ipairs(TIF.Soldiers) do
-		if IsValid(npc) and not npc.tifDead and npc ~= src then
+	local near, n = Spatial.Near(pos, radius * E.HEAR_MAX, hearBuf, Spatial.SOLDIER)
+	for i = 1, n do
+		local npc = near[i]
+		if not npc.tifDead and npc ~= src then
 			local reach = radius * (npc.tifArch and npc.tifArch.hearing or 1)
 			local d2 = npc:GetPos():DistToSqr(pos)
 

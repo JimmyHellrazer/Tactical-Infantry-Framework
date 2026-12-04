@@ -326,7 +326,7 @@ hook.Add("Think", "tif_foley_civ", function()
 			end
 
 			local near = ent:GetPos():DistToSqr(mp) < C.RANGE * C.RANGE
-			local seq = ent:GetSequence()
+			local seq = near and ent:GetSequence()
 			local seqName = seq and seq >= 0 and (rtxlib and rtxlib.anim and rtxlib.anim.SequenceName(ent, seq) or ent:GetSequenceName(seq))
 			local c = seqName and clip_of_seq(seqName)
 

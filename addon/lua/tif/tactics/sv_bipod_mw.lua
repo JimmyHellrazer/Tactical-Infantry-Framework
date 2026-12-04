@@ -183,7 +183,7 @@ function B.Update(npc, c, now)
 	npc.tifFace = nil
 	npc.tifAimFree = true
 	local lost = c and (now - math.max(c.seenAt or 0, c.heardAt or 0)) or 99
-	local aim = c and (c.visible and c.ent:WorldSpaceCenter() + Vector(0, 0, 6) or c.pos + UP40) or nil
+	local aim = c and (c.visible and IsValid(c.ent) and c.ent:WorldSpaceCenter() + Vector(0, 0, 6) or c.pos + UP40) or nil
 	local yaw = aim and math.AngleDifference((aim - npc:GetPos()):Angle().y, npc:GetAngles().y) or 0
 
 	if not c or lost > 5 or math.abs(yaw) > B.ARC or now - b.since > B.HOLD_MAX or npc.tifAware ~= AW.ENGAGED

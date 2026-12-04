@@ -105,8 +105,8 @@ local function facing(npc, pos)
 end
 
 local function begin_throw(npc, pos, now)
-	local ok, reason = GR.CanCommandThrow(npc, pos, now)
-	if not ok then return false, reason end
+	local ok, plan, st, name, cl = GR.CanCommandThrow(npc, pos, now)
+	if not ok then return false, plan end
 
 	local faced, want = facing(npc, pos)
 	if not faced and Trans.Turn(npc, want) then
@@ -114,7 +114,7 @@ local function begin_throw(npc, pos, now)
 		return true
 	end
 
-	if not GR.CommandThrow(npc, pos, now) then return false, "busy" end
+	if not GR.CommandThrow(npc, pos, now, { plan = plan, st = st, name = name, cl = cl }) then return false, "busy" end
 
 	Ping.throwers[npc] = true
 	return true

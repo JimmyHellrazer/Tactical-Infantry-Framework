@@ -177,13 +177,7 @@ local function describe_entity(ent, origin)
 end
 
 concommand.Add("tif_mark", function(ply, _, args)
-	if not TIF.CanUseDev(ply) then
-		if IsValid(ply) then
-			ply:ChatPrint("[TIF] tif_mark is for admins only")
-		end
-
-		return
-	end
+	if not TIF.RequireDev(ply, "tif_mark") then return end
 
 	if not TIF.Event then return end
 

@@ -389,47 +389,45 @@ end
 
 M.PairFree = pair_free
 
-function M.PairScan(now)
-	if not (cvMelee:GetBool() and cvFights:GetBool()) then return end
+local pairFree, pairUsed = {}, {}
+local pairTr = { mask = MASK_NPCSOLID_BRUSHONLY }
+local UP40 = Vector(0, 0, 40)
 
-	local list = {}
-	for _, s in ipairs(TIF.Soldiers or {}) do
-		if IsValid(s) and now - (s.tifMeleeFightAt or -99) > M.FIGHT_COOLDOWN and pair_free(s) then
-			list[#list + 1] = s
+local function try_pair(a, b, now, used)
+	local dist = flat_dist(a, b)
+	if dist <= M.FIGHT_MIN or dist >= M.FIGHT_MAX or math.abs(a:GetPos().z - b:GetPos().z) >= 30 then return end
+
+	pairTr.start, pairTr.endpos = a:GetPos() + UP40, b:GetPos() + UP40
+	if util.TraceLine(pairTr).Hit or math.random() >= M.PAIR_CHANCE then return end
+
+	for _, s in ipairs({ a, b }) do
+		if s.tifAct and (s.tifAct.trans or s.tifAct.loop) then
+			Act.Clear(s)
 		end
 	end
 
-	local used = {}
-	for i = 1, #list do
-		local a = list[i]
-		for j = i + 1, #list do
-			local b = list[j]
-			if not used[a] and not used[b] and TIF.Relation(a, b) ~= TIF.REL_ALLY then
-				local dist = flat_dist(a, b)
-				local engaged = a.tifPrimary == b or b.tifPrimary == a
+	if start_fight(a, b, now) or start_fight(b, a, now) then
+		used[a], used[b] = true, true
+	end
+end
 
-				if engaged and dist > M.FIGHT_MIN and dist < M.FIGHT_MAX and math.abs(a:GetPos().z - b:GetPos().z) < 30 then
-					local tr = util.TraceLine({ start = a:GetPos() + Vector(0, 0, 40), endpos = b:GetPos() + Vector(0, 0, 40),
-						mask = MASK_NPCSOLID_BRUSHONLY })
+function M.PairScan(now)
+	if not (cvMelee:GetBool() and cvFights:GetBool()) then return end
 
-					if not tr.Hit and math.random() < M.PAIR_CHANCE then
-						local att, def = a, b
-						if b.tifPrimary == a and a.tifPrimary ~= b then
-							att, def = b, a
-						end
+	local free, used = pairFree, pairUsed
+	for k in pairs(free) do free[k] = nil end
+	for k in pairs(used) do used[k] = nil end
 
-						for _, s in ipairs({ att, def }) do
-							if s.tifAct and (s.tifAct.trans or s.tifAct.loop) then
-								Act.Clear(s)
-							end
-						end
+	for _, s in ipairs(TIF.Soldiers) do
+		if IsValid(s) and now - (s.tifMeleeFightAt or -99) > M.FIGHT_COOLDOWN and pair_free(s) then
+			free[s] = true
+		end
+	end
 
-						if start_fight(att, def, now) or start_fight(def, att, now) then
-							used[a], used[b] = true, true
-						end
-					end
-				end
-			end
+	for a in pairs(free) do
+		local b = a.tifPrimary
+		if free[b] and not used[a] and not used[b] and TIF.Relation(a, b) ~= TIF.REL_ALLY then
+			try_pair(a, b, now, used)
 		end
 	end
 end

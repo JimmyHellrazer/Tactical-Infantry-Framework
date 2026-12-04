@@ -152,7 +152,7 @@ local function clipped(a, b)
 		clipCache, clipCacheAt = {}, now
 	end
 
-	local key = a:GetID() * 65536 + b:GetID()
+	local key = a:GetID() * 1048576 + b:GetID()
 	local hit = clipCache[key]
 	if hit ~= nil then return hit end
 
@@ -240,11 +240,13 @@ function D.PlayableAreas(players)
 	local now = CurTime()
 	local seeds, stale = {}, now - reach.at > D.REACH_EVERY
 
+	local seeded = reach.seeded or {}
+
 	for _, ply in ipairs(players) do
 		local a = player_area(ply)
 		if IsValid(a) then
 			seeds[#seeds + 1] = a
-			if not (reach.set and reach.set[a]) then
+			if not (reach.set and (reach.set[a] or seeded[a])) then
 				stale = true
 			end
 		end
@@ -252,6 +254,12 @@ function D.PlayableAreas(players)
 
 	if stale and #seeds > 0 then
 		reach.at = now
+		reach.seeded = {}
+
+		for _, a in ipairs(seeds) do
+			reach.seeded[a] = true
+		end
+
 		rebuild_reach(seeds)
 	end
 
@@ -263,11 +271,11 @@ function D.PlayableAreas(players)
 end
 
 hook.Add("PostCleanupMap", "tif_director_reach", function()
-	clipCache, clipCacheAt, reach.set, reach.list, reach.at = {}, 0, nil, nil, -99
+	clipCache, clipCacheAt, reach.set, reach.list, reach.at, reach.seeded = {}, 0, nil, nil, -99, nil
 end)
 
 concommand.Add("tif_dir_reach_debug", function(ply)
-	if IsValid(ply) and not ply:IsSuperAdmin() and not game.SinglePlayer() then return end
+	if not TIF.RequireDev(ply, "tif_dir_reach_debug") then return end
 
 	local players = D.Players()
 	reach.at = -99
@@ -414,6 +422,8 @@ function D.StageRoles(stage, size, faction)
 		end
 	end
 
+	if next(pool) == nil then return nil end
+
 	local roles, count = {}, {}
 	for i = 1, size do
 		local role = (i == 1 and stage.leader) and "leader" or weighted(pool)
@@ -425,7 +435,7 @@ function D.StageRoles(stage, size, faction)
 				if k ~= role then rest[k] = w end
 			end
 
-			role = weighted(rest)
+			role = next(rest) and weighted(rest) or role
 		end
 
 		count[role] = (count[role] or 0) + 1
@@ -562,6 +572,19 @@ local function pick_size(lo, hi)
 end
 D.PickSize = pick_size
 
+local function live_groups(list)
+	local groups = 0
+	for k, sq in pairs(list) do
+		if sq.members and #TIF.Squad.Members(sq) > 0 then
+			groups = groups + 1
+		else
+			list[k] = nil
+		end
+	end
+
+	return groups
+end
+
 function D.DirectorThink(ent, now)
 	local st = ent.tifDir
 	if not st then
@@ -586,8 +609,7 @@ function D.DirectorThink(ent, now)
 		else
 			if alive < ent:GetMaxAlive() and now >= st.nextAmbient then
 				st.nextAmbient = now + 4
-				local groups = 0
-				for _, sq in pairs(st.ambient) do if sq.members and #TIF.Squad.Members(sq) > 0 then groups = groups + 1 end end
+				local groups = live_groups(st.ambient)
 				if groups < ent:GetAmbientSquads() then
 					local pos = D.FindSpawn(ent:GetSpawnMin(), ent:GetSpawnMax(), { ahead = true })
 					if pos then
@@ -613,7 +635,8 @@ function D.DirectorThink(ent, now)
 			if now >= st.nextAssault and alive < ent:GetMaxAlive() then
 				st.nextAssault = now + math.Rand(ent:GetAssaultMin(), ent:GetAssaultMax())
 				st.chill = nil
-				local n = math.random(1, math.max(1, ent:GetAssaultSquads()))
+				local squads = ent:GetAssaultSquads()
+				local n = squads > 0 and math.random(1, squads) or 0
 				local avoid = {}
 				for _ = 1, n do
 					local pos = D.FindSpawn(ent:GetSpawnMin(), ent:GetSpawnMax(), { avoid = avoid, avoidR = 500 })
@@ -720,7 +743,12 @@ local function surv_spawn(ent, st, faction, size, now, players, health)
 	local ply = D.Nearest(pos, players)
 	local level = st.mode == "onslaught" and ent:GetHeat() or ent:GetWave()
 	local stage = ent:GetStages() and D.Stage(math.max(1, level)) or nil
-	local roles = stage and D.StageRoles(stage, size + (stage.extra or 0), faction) or nil
+	local extra = stage and stage.extra or 0
+	if #st.owned + size + extra > ent:GetMaxAlive() then
+		extra = 0
+	end
+
+	local roles = stage and D.StageRoles(stage, size + extra, faction) or nil
 	local sq, out = D.SpawnSquad(faction, pos, size, IsValid(ply) and ply:GetPos() or nil, roles)
 	if not sq then return 0 end
 	if stage then
@@ -814,7 +842,7 @@ function D.SurvivalThink(ent, now)
 		if now >= (st.nextSpawn or 0) and want >= math.min(ent:GetSquadMin(), math.max(1, room)) and want > 0 then
 			st.nextSpawn = now + 2
 			local health = 1 + math.min(m * O.HEALTH, O.HEALTH_MAX)
-			st.bank = st.bank - surv_spawn(ent, st, faction, want, now, players, health)
+			st.bank = math.max(0, st.bank - surv_spawn(ent, st, faction, want, now, players, health))
 		end
 	elseif ent:GetBreakEnd() > 0 then
 		if now >= ent:GetBreakEnd() then
@@ -829,7 +857,7 @@ function D.SurvivalThink(ent, now)
 	elseif st.left > 0 and now >= (st.nextSpawn or 0) and #st.owned < ent:GetMaxAlive() then
 		st.nextSpawn = now + 2
 		local size = math.min(st.left, pick_size(ent:GetSquadMin(), ent:GetSquadMax()), ent:GetMaxAlive() - #st.owned)
-		st.left = st.left - surv_spawn(ent, st, faction, size, now, players)
+		st.left = math.max(0, st.left - surv_spawn(ent, st, faction, size, now, players))
 	elseif st.left <= 0 and #st.owned == 0 then
 		local wave = ent:GetWave()
 		ent:SetBreakEnd(now + math.max(ent:GetBreakTime(), 1))

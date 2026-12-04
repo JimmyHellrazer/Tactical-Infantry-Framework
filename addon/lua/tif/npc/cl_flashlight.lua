@@ -94,13 +94,17 @@ hook.Add("Think", "tif_flashlights", function()
 					local torch = torchModels[ent]
 					if not IsValid(torch) then
 						torch = ClientsideModel(torchModel)
-						torch:SetModelScale(torchModel == TORCH_MODELS[1] and 0.6 or 0.3)
-						torchModels[ent] = torch
+						if IsValid(torch) then
+							torch:SetModelScale(torchModel == TORCH_MODELS[1] and 0.6 or 0.3)
+							torchModels[ent] = torch
+						end
 					end
 
-					local _, ang = compute_beam(ent, state)
-					torch:SetPos(handMat:GetTranslation() + ang:Forward() * 3)
-					torch:SetAngles(ang)
+					if IsValid(torch) then
+						local _, ang = compute_beam(ent, state)
+						torch:SetPos(handMat:GetTranslation() + ang:Forward() * 3)
+						torch:SetAngles(ang)
+					end
 				end
 			end
 
@@ -158,7 +162,7 @@ hook.Add("Think", "tif_flashlights", function()
 end)
 
 hook.Add("PostDrawTranslucentRenderables", "tif_flashlights", function(depth, sky)
-	if sky or #litSoldiers == 0 then return end
+	if depth or sky or #litSoldiers == 0 then return end
 
 	render.SetMaterial(GLOW_MAT)
 	local eyePos = EyePos()

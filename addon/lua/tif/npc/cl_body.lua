@@ -97,7 +97,7 @@ end
 
 function Bd.Remove(ent)
 	local st = States[ent]
-	if st and not st.handedOver then
+	if st then
 		remove_parts(st)
 	end
 
@@ -265,18 +265,17 @@ local function ensure_parts(ent, st)
 		local plain = not (TIF.Modular and TIF.Modular.NeedsRetarget(vis))
 		st.follower = vis ~= "" and make_follower(ent, vis, ent:GetTIFSkin(), ent:GetTIFBodygroups(), plain) or nil
 		st.vis = vis
-		st.look = nil
+		st.lookSkin, st.lookGroups = nil, nil
 
 		ent:DrawShadow(not IsValid(st.follower))
 	end
 
 	if IsValid(st.follower) then
 		local skin, groups = ent:GetTIFSkin(), ent:GetTIFBodygroups()
-		local look = tostring(skin) .. "|" .. groups
 
-		if look ~= st.look then
+		if skin ~= st.lookSkin or groups ~= st.lookGroups then
 			apply_look(st.follower, skin, groups)
-			st.look = look
+			st.lookSkin, st.lookGroups = skin, groups
 		end
 	end
 
@@ -373,6 +372,12 @@ local function clear_table(t)
 	return t
 end
 
+local function one_target(clip)
+	local t = clear_table(LEG_TGT)
+	t[clip] = 1
+	return t
+end
+
 local function add(t, clip, w)
 	if clip and w > 0.0005 then
 		t[clip] = (t[clip] or 0) + w
@@ -415,7 +420,7 @@ function Bd.ClipCarriesGun(clip)
 end
 
 local function leg_targets(st, legs, mode, stance, speed, relAng)
-	local T = {}
+	local T = clear_table(LEG_TGT)
 	st.hipWant = 0
 
 	local PS = (st.pistol and legs.pistol) or (st.wkind and legs[st.wkind]) or nil
@@ -1156,14 +1161,14 @@ local function prone_targets(ent, st, PR, speed, relAng, now)
 	if tr then
 		local span = ((tr == (BPd and BPd.out) or tr == (PRp and PRp.up)) and PR.up) and PR.up.dur or tr.dur
 		st.legCycle[tr] = math.Clamp((now - t0) / math.max(0.05, span), 0, 1)
-		LT = { [tr] = 1 }
+		LT = one_target(tr)
 		st.bipod = nil
 
 		if st.bipodDown and st.vbProne == 1 then
 			st.bipodWantT = now
 		end
 	else
-		LT = {}
+		LT = clear_table(LEG_TGT)
 		local moveK = PR.crawl and math.Clamp(speed / 12, 0, 1) or 0
 
 		local rs = ent:GetTIFReloadStart()
@@ -1286,11 +1291,11 @@ local function act_targets(ent, st, actClip, baseClip, actName, dt, now)
 
 	if baseClip then
 		st.legCycle[baseClip] = ((now + st.loopOffset) / baseClip.dur) % 1
-		LT = { [baseClip] = 1 }
+		LT = one_target(baseClip)
 		st.ubAct, st.ubActCycle = actClip, u
 	else
 		st.legCycle[actClip] = u
-		LT = { [actClip] = 1 }
+		LT = one_target(actClip)
 	end
 
 	return LT
@@ -2111,6 +2116,7 @@ hook.Add("PreRender", "tif_body", function()
 
 	Prof.Begin("cl_anim")
 	L.Frame()
+	TIF.Feet.Frame(States)
 	local dt, now = FrameTime(), CurTime()
 	local n, missing = 0, 0
 
@@ -2131,6 +2137,9 @@ hook.Add("PreRender", "tif_body", function()
 			if st.slotsOk == false and not ent:IsDormant() then
 				missing = missing + 1
 			end
+		else
+			remove_parts(st)
+			States[ent] = nil
 		end
 	end
 
@@ -2211,7 +2220,7 @@ function Bd.MuzzleWorld(ent)
 end
 
 hook.Add("PostDrawTranslucentRenderables", "tif_body_flash", function(depth, sky)
-	if sky or next(States) == nil then return end
+	if depth or sky or next(States) == nil then return end
 
 	local now = CurTime()
 	for ent, st in pairs(States) do

@@ -58,6 +58,8 @@ end
 
 local function aim_point(npc, c, now)
 	local e = c.ent
+	if not IsValid(e) then return c.pos + UP40 end
+
 	if now > (npc.tifAimPickAt or 0) then
 		npc.tifAimPickAt = now + math.Rand(0.8, 2)
 		npc.tifAimHead = math.random() < npc.tifArch.headshotChance

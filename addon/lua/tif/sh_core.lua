@@ -23,6 +23,13 @@ function TIF.CanUseDev(ply)
 	return ply:IsSuperAdmin()
 end
 
+function TIF.RequireDev(ply, what)
+	if TIF.CanUseDev(ply) then return true end
+
+	ply:ChatPrint("[TIF] " .. what .. " is for superadmins only")
+	return false
+end
+
 local Report = {}
 Report.__index = Report
 

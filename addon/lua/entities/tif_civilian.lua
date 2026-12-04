@@ -119,6 +119,12 @@ local function C()
 end
 
 function ENT:Initialize()
+	timer.Simple(0, function()
+		if IsValid(self) then
+			self:SpawnCrowd()
+		end
+	end)
+
 	local Civ = C()
 	local vis = self.civModel or (Civ and Civ.PickModel()) or "models/humans/group01/male_01.mdl"
 	self.mw = util.IsValidModel(HOST) and TIF.Rig and TIF.Rig.Clip("civ_walk", "mw_male") ~= nil
@@ -170,17 +176,16 @@ function ENT:KeyValue(k, v)
 	end
 end
 
-function ENT:Think()
+function ENT:SpawnCrowd()
 	local n = self.civCrowd
-	if n and n > 1 then
-		self.civCrowd = nil
-		local Civ = C()
+	self.civCrowd = nil
+	if not n or n <= 1 then return end
 
-		for _ = 2, n do
-			local p = Civ and Civ.RandomPoint(self:GetPos(), 350)
-			if p then
-				Civ.Spawn(p, { home = self:GetPos(), radius = 900 })
-			end
+	local Civ = C()
+	for _ = 2, n do
+		local p = Civ and Civ.RandomPoint(self:GetPos(), 350)
+		if p then
+			Civ.Spawn(p, { home = self:GetPos(), radius = 900 })
 		end
 	end
 end

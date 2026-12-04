@@ -224,6 +224,11 @@ function M.Stop(npc)
 	m.partial = nil
 	m.goal, m.needCompute, m.tag, m.stopping, m.fresh = nil, false, nil, nil, nil
 	m.want, m.detour, m.watch, m.sprintT, m.direct = nil, nil, nil, nil, nil
+	npc.tifRunGun, npc.tifRunGunWas, npc.tifAimFree = nil, nil, nil
+
+	if npc:GetNW2String("tif_rungun", "") ~= "" then
+		npc:SetNW2String("tif_rungun", "")
+	end
 
 	if npc.tifPath:IsValid() then
 		npc.tifPath:Invalidate()

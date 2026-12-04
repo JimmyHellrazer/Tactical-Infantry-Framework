@@ -1,7 +1,7 @@
 local TIF = TIF
-TIF.Civ = TIF.Civ or {}
-local Civ = TIF.Civ
-TIF.NPCs = TIF.NPCs or {}
+TIF.Spatial = TIF.Spatial or {}
+local Spatial = TIF.Spatial
+local nearBuf = {}
 TIF.GrenadeTypes = TIF.GrenadeTypes or {}
 local GT = TIF.GrenadeTypes
 TIF.Action = TIF.Action or {}
@@ -1080,7 +1080,7 @@ local function phase_move(npc, cov, c, now, f, arch, supp, lost, phase)
 	npc.tifHitboxPose = nil
 	local m = npc.tifMove
 
-	if c and c.visible then
+	if c and c.visible and IsValid(c.ent) then
 		npc.tifFace = c.ent:WorldSpaceCenter()
 
 		if arch.aggression > 0.5 then
@@ -1421,7 +1421,7 @@ local function phase_aim(npc, cov, c, now, f, arch, supp, lost, phase)
 	npc.tifMuzzle = lean_muzzle(npc, cov)
 	local aim
 
-	if c and c.visible then
+	if c and c.visible and IsValid(c.ent) then
 		aim = c.ent:WorldSpaceCenter() + Vector(0, 0, 6)
 		f.want, f.aimPos, f.target = true, aim, c.ent
 	elseif c and (lost < 1 or (npc.tifRole == "base" and lost < 6)) then
@@ -1794,23 +1794,20 @@ function GR.Clear(npc, land, target)
 	local r = GR.Radius() + GR.ALLY_PAD
 	local r2 = r * r
 
-	for _, s in ipairs(TIF.Soldiers) do
-		if IsValid(s) and s ~= npc and not s.tifDead and s:GetPos():DistToSqr(land) < r2 and friendly(npc, s) then
-			return false, "ally near"
-		end
-	end
-
 	for _, p in player.Iterator() do
 		if p:Alive() and p:GetPos():DistToSqr(land) < r2 and friendly(npc, p) then
 			return false, "player near"
 		end
 	end
 
-	if Civ.AnyNear(land, r2) then return false, "civilian near" end
+	local near, n = Spatial.Near(land, r, nearBuf)
+	for i = 1, n do
+		local e = near[i]
+		local k = Spatial.Kind[e]
 
-	for _, n in ipairs(TIF.NPCs) do
-		if IsValid(n) and n:GetPos():DistToSqr(land) < r2 and friendly(npc, n) then
-			return false, "ally NPC near"
+		if e ~= npc and not e.tifDead and e:GetPos():DistToSqr(land) < r2 then
+			if k == Spatial.CIVILIAN then return false, "civilian near" end
+			if friendly(npc, e) then return false, k == Spatial.NPC and "ally NPC near" or "ally near" end
 		end
 	end
 
@@ -1870,14 +1867,22 @@ local BRUSH_NO_GRATE = bit.band(MASK_SOLID_BRUSHONLY, bit.bnot(CONTENTS_GRATE))
 local THROW_MINS, THROW_MAXS = Vector(-4, -4, -4), Vector(4, 4, 4)
 local checkTr = {}
 
+local checkNpc
+
+local function check_filter(e)
+	return e ~= checkNpc and not GR.IsGlass(e)
+end
+
 local function clear_line(npc, a, b, mask)
-	checkTr.start, checkTr.endpos, checkTr.mask, checkTr.filter = a, b, mask, npc
+	checkNpc = npc
+	checkTr.start, checkTr.endpos, checkTr.mask, checkTr.filter = a, b, mask, check_filter
 	checkTr.mins, checkTr.maxs = nil, nil
 	return not util.TraceLine(checkTr).Hit
 end
 
 local function clear_hull(npc, a, b, mask)
-	checkTr.start, checkTr.endpos, checkTr.mask, checkTr.filter = a, b, mask, npc
+	checkNpc = npc
+	checkTr.start, checkTr.endpos, checkTr.mask, checkTr.filter = a, b, mask, check_filter
 	checkTr.mins, checkTr.maxs = THROW_MINS, THROW_MAXS
 	return not util.TraceHull(checkTr).Hit
 end
@@ -2154,8 +2159,14 @@ function GR.CanCommandThrow(npc, pos, now)
 	return true, plan, st, name, cl
 end
 
-function GR.CommandThrow(npc, pos, now)
-	local ok, plan, st, name, cl = GR.CanCommandThrow(npc, pos, now)
+function GR.CommandThrow(npc, pos, now, checked)
+	local ok, plan, st, name, cl
+	if checked then
+		ok, plan, st, name, cl = true, checked.plan, checked.st, checked.name, checked.cl
+	else
+		ok, plan, st, name, cl = GR.CanCommandThrow(npc, pos, now)
+	end
+
 	if not ok then return false, plan end
 
 	plan.at = now

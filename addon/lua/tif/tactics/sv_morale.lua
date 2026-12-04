@@ -228,7 +228,7 @@ function MO.Surrender(npc, now)
 	end
 
 	if TIF.ProneB.Is(npc) then
-		npc.tifProne = nil
+		TIF.ProneB.Cancel(npc, CurTime())
 	end
 
 	Move.Stop(npc)

@@ -279,7 +279,7 @@ end
 
 function BLD.Closed(d)
 	local e = d.ent
-	if not IsValid(e) then return false end
+	if not IsValid(e) or e.tifDoorOff then return false end
 
 	if e:GetClass() == "prop_door_rotating" then
 		local ok, st = pcall(e.GetInternalVariable, e, "m_eDoorState")
@@ -553,3 +553,7 @@ function BLD.EntryPoints(d, inward, room)
 
 	return out
 end
+
+hook.Add("PostCleanupMap", "tif_building_reset", function()
+	BLD.IndoorCache, BLD.Doors, BLD.PairsDone, BLD.Crossing, BLD.RoomOfArea = {}, {}, {}, {}, {}
+end)

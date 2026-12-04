@@ -102,13 +102,18 @@ function Props.Update(ent, state, now)
 	local activeClip = state.actClipCur
 
 	if activeClip and state.actU then
-		for clipName, clipDef in pairs(propClips) do
-			local resolved = TIF.Rig and TIF.Rig.Clip(clipName, state.hostId)
-			if resolved and resolved == activeClip then
-				def, key = clipDef, "clip:" .. clipName
-				break
+		if state.propClipFor ~= activeClip then
+			state.propClipFor, state.propClipDef, state.propClipKey = activeClip, nil, nil
+
+			for clipName, clipDef in pairs(propClips) do
+				if TIF.Rig.Clip(clipName, state.hostId) == activeClip then
+					state.propClipDef, state.propClipKey = clipDef, "clip:" .. clipName
+					break
+				end
 			end
 		end
+
+		def, key = state.propClipDef, state.propClipKey
 	end
 
 	if not def then

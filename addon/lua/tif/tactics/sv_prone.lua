@@ -166,6 +166,15 @@ function P.GetUp(npc)
 	net_phase(npc, P.UP, now)
 end
 
+function P.Cancel(npc, now)
+	npc.tifProne = nil
+	npc.tifStance = A.STANCE_STAND
+	npc:SetTIFStance(A.STANCE_STAND)
+	npc:TIFApplyStance()
+	net_phase(npc, P.NONE, now)
+	npc.tifLastProneAt = now
+end
+
 function P.Update(npc, now)
 	local p = npc.tifProne
 	if not p then return false end
@@ -179,12 +188,7 @@ function P.Update(npc, now)
 
 		net_phase(npc, P.IN, now)
 	elseif p.phase == P.UP and now >= p.phaseEnd then
-		npc.tifProne = nil
-		npc.tifStance = A.STANCE_STAND
-		npc:SetTIFStance(A.STANCE_STAND)
-		npc:TIFApplyStance()
-		net_phase(npc, P.NONE, now)
-		npc.tifLastProneAt = now
+		P.Cancel(npc, now)
 		return false
 	end
 

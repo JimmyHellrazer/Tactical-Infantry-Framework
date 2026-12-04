@@ -381,3 +381,7 @@ end
 function API.Helis()
 	return Air.List()
 end
+
+hook.Add("PostCleanupMap", "tif_air_reset", function()
+	Air.Active = {}
+end)

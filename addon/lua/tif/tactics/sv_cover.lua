@@ -4,6 +4,9 @@ local Budget = TIF.Budget
 TIF.Prof = TIF.Prof or {}
 local Prof = TIF.Prof
 
+TIF.Spatial = TIF.Spatial or {}
+local Spatial = TIF.Spatial
+local crowdBuf = {}
 TIF.Cover = TIF.Cover or {}
 local C = TIF.Cover
 
@@ -265,28 +268,15 @@ end
 
 local function score(pt, npc, threat)
 	local arch = npc.tifArch
-	local s, why = 0, {}
-
-	if pt.canShoot then
-		s = s + 3
-		why[#why + 1] = "can shoot"
-	else
-		s = s + 0.3
-		why[#why + 1] = "hide only"
-	end
+	local s = pt.canShoot and 3 or 0.3
 
 	local d = pt.pos:Distance(threat)
 	local lo, hi = arch.prefRange[1], arch.prefRange[2]
 	local off = d < lo and lo - d or (d > hi and d - hi or 0)
 	s = s - off / 400
 
-	if off > 0 then
-		why[#why + 1] = string.format("%d off range", off)
-	end
-
 	local travel = npc:GetPos():Distance(pt.pos)
 	s = s - travel / 350
-	why[#why + 1] = string.format("%du away", travel)
 
 	if pt.high and pt.canShoot then
 		s = s + 0.4
@@ -294,17 +284,14 @@ local function score(pt, npc, threat)
 
 	if pt.material == "vehicle" then
 		s = s - 0.3
-		why[#why + 1] = "vehicle"
 	end
 
 	if pt.ent and pt.ent.tifCover then
 		s = s + 1.5
-		why[#why + 1] = "fortification"
 	end
 
 	if pt.source == "ain_hint" then
 		s = s + 0.6
-		why[#why + 1] = "ai hint"
 	elseif pt.source == "ain" then
 		s = s + 0.2
 	end
@@ -312,26 +299,25 @@ local function score(pt, npc, threat)
 	local to = flat(pt.pos - npc:GetPos())
 	if travel > 120 and to:Dot(flat(threat - npc:GetPos())) > 0.6 then
 		s = s - (1 - arch.aggression) * 1.2
-		why[#why + 1] = "toward enemy"
 	end
 
-	for _, other in ipairs(TIF.Soldiers) do
-		if other ~= npc and IsValid(other) and other:GetPos():DistToSqr(pt.pos) < 80 * 80 then
+	local near, n = Spatial.Near(pt.pos, 80, crowdBuf, Spatial.SOLDIER)
+	for i = 1, n do
+		local other = near[i]
+		if other ~= npc and other:GetPos():DistToSqr(pt.pos) < 80 * 80 then
 			s = s - 2
-			why[#why + 1] = "crowded"
 			break
 		end
 	end
 
 	if TIF.GOAP and TIF.GOAP.KillzonesEnabled() then
-		local kzPen = TIF.GOAP.KillzonePenalty(TIF.FactionOf and TIF.FactionOf(npc), pt.pos, CurTime())
+		local kzPen = TIF.GOAP.KillzonePenalty(TIF.FactionOf(npc), pt.pos, CurTime())
 		if kzPen < 0 then
 			s = s + kzPen
-			why[#why + 1] = "killzone"
 		end
 	end
 
-	return s, table.concat(why, ", ")
+	return s
 end
 
 local octreeScratch = {}
@@ -453,8 +439,8 @@ local function search_baked(npc, threat, threatEye, ranked, traces, stats, opts)
 
 		if not pt.reject and (not opts.requireShoot or pt.canShoot) then
 			bakedUsable = bakedUsable + 1
-			local s, sw = score(pt, npc, threat)
-			pt.score, pt.why = s, sw
+			local s = score(pt, npc, threat)
+			pt.score = s
 			if not bestScore or s > bestScore then
 				best, bestScore = pt, s
 			end
@@ -619,8 +605,8 @@ local function test_probes(npc, threat, threatEye, probes, traces, stats, opts, 
 			elseif maxTravel2 and npcPos:DistToSqr(pt.pos) > maxTravel2 then
 				pt.lastReject = "too far"
 			else
-				local s, sw = score(pt, npc, threat)
-				pt.score, pt.why = s, sw
+				local s = score(pt, npc, threat)
+				pt.score = s
 
 				if not bestScore or s > bestScore then
 					best, bestScore = pt, s
@@ -720,4 +706,9 @@ timer.Create("tif_cover_gc", 5, 0, function()
 			C.Reserved[k] = nil
 		end
 	end
+end)
+
+hook.Add("PostCleanupMap", "tif_cover_reset", function()
+	C.Cache:Clear()
+	C.Reserved = {}
 end)

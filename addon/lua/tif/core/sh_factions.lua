@@ -198,16 +198,19 @@ function TIF.RelationId(id)
 	return c
 end
 
-local relCache = {}
-function TIF.ClearRelationCache()
-	relCache = {}
-end
+local relCache, relEpoch = {}, nil
 
-timer.Create("tif_relation_cache", 1, 0, TIF.ClearRelationCache)
+function TIF.ClearRelationCache()
+	TIF.RelationEpoch = (TIF.RelationEpoch or 0) + 1
+end
 
 local relation_of
 function TIF.FactionRelation(fa, fb)
 	if not fa or not fb or fa == "" or fb == "" then return TIF.REL_NEUTRAL end
+
+	if relEpoch ~= TIF.RelationEpoch then
+		relCache, relEpoch = {}, TIF.RelationEpoch
+	end
 
 	local row = relCache[fa]
 	if not row then

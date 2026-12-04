@@ -141,7 +141,7 @@ local function finish_action(npc, st, ctx, now)
 end
 
 local function start_step(npc, st, ctx, now)
-	while st.plan and st.step <= #st.plan do
+	if st.plan and st.step <= #st.plan then
 		local act = st.plan[st.step]
 		st.action = act
 		st.actionData = {}
@@ -151,10 +151,6 @@ local function start_step(npc, st, ctx, now)
 		if not act.enter or act.enter(npc, ctx, now) ~= false then
 			return true
 		end
-
-		st.action = nil
-		st.plan = nil
-		return false
 	end
 
 	st.action = nil
@@ -185,6 +181,10 @@ end
 function G.Clear(npc)
 	local st = npc.tifGoap
 	if not st then return end
+
+	if st.action and st.action.exit then
+		st.action.exit(npc, { actionData = st.actionData or {} }, CurTime())
+	end
 
 	st.goal, st.plan, st.action, st.step = nil, nil, nil, nil
 	if st.dbgStr and st.dbgStr ~= "" and npc.SetNW2String then

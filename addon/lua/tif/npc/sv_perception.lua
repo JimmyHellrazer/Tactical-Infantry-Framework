@@ -18,6 +18,7 @@ local TOUCH_RANGE = 140
 local TOUCH_RANGE_SQR = TOUCH_RANGE * TOUCH_RANGE
 local SUSPICIOUS_AT = 0.35
 local MEMORY = 240
+P.CONFIRMED_MEMORY = 600
 local SHARE_RANGE = 1300
 local SHARE_RANGE_SQR = SHARE_RANGE * SHARE_RANGE
 local STALE_SIGHT = 0.6
@@ -124,29 +125,29 @@ local function primary_first(npc, cand, n)
 	end
 end
 
-local function candidates(npc, eye, maxD2)
-	local count = 0
-	local filtered = next(P.Filters) ~= nil
-	local hostile = TIF.REL_HOSTILE
-	local isLive, relation = TIF.IsLiveCombatant, TIF.Relation
-	local function consider(e)
-		if e == npc then return end
+local cNpc, cEye, cMax, cFiltered, cCount
 
-		local d2 = eye:DistToSqr(e:GetPos())
-		if d2 < maxD2 and isLive(e) and relation(npc, e) == hostile
-			and not (filtered and P.Engage(npc, e) == "ignore") then
-			count = count + 1
-			local slot = CAND_POOL[count]
+local function consider(e)
+	if e == cNpc then return end
 
-			if not slot then
-				slot = {}
-				CAND_POOL[count] = slot
-			end
+	local d2 = cEye:DistToSqr(e:GetPos())
+	if d2 < cMax and TIF.IsLiveCombatant(e) and TIF.Relation(cNpc, e) == TIF.REL_HOSTILE
+		and not (cFiltered and P.Engage(cNpc, e) == "ignore") then
+		cCount = cCount + 1
+		local slot = CAND_POOL[cCount]
 
-			slot.ent, slot.d2 = e, d2
-			CAND_OUT[count] = slot
+		if not slot then
+			slot = {}
+			CAND_POOL[cCount] = slot
 		end
+
+		slot.ent, slot.d2 = e, d2
+		CAND_OUT[cCount] = slot
 	end
+end
+
+local function candidates(npc, eye, maxD2)
+	cNpc, cEye, cMax, cFiltered, cCount = npc, eye, maxD2, next(P.Filters) ~= nil, 0
 
 	for _, ply in player.Iterator() do
 		consider(ply)
@@ -170,6 +171,9 @@ local function candidates(npc, eye, maxD2)
 		end
 	end
 
+	local count = cCount
+	cNpc, cEye = nil, nil
+
 	for i = #CAND_OUT, count + 1, -1 do
 		CAND_OUT[i] = nil
 	end
@@ -188,7 +192,7 @@ function P.Update(npc, dt, now)
 	local fwd = npc:GetForward()
 	local aware = npc.tifAware or AW.UNAWARE
 	local prof = P.Profile(npc, now)
-	local fov = aware >= AW.ALERTED and arch.fov or (arch.fovUnaware + prof.fov)
+	local fov = aware >= AW.ALERTED and arch.fov or math_min(arch.fovUnaware + prof.fov, arch.fov)
 	local cosHalf = math_cos(math_rad(fov * 0.5))
 	local heightened = (npc.tifHeightenedUntil or 0) > now
 	local blind = (npc.tifBlindUntil or 0) > now
@@ -285,7 +289,7 @@ function P.Update(npc, dt, now)
 				local since = now - math.max(c.seenAt, c.heardAt)
 				c.unc = math.min(1200, (c.baseUnc or 0) + since * math.min(220, c.vel:Length2D() + 60))
 
-				if since > MEMORY and not c.confirmed and c.meter <= 0 then
+				if (since > MEMORY and not c.confirmed and c.meter <= 0) or since > P.CONFIRMED_MEMORY then
 					K.contacts[e] = nil
 				end
 			end
@@ -453,6 +457,15 @@ function P.Told(npc, target, pos)
 	return true
 end
 
+local seeOut = {}
+local seeTr = { mask = MASK_SOLID_BRUSHONLY, output = seeOut }
+
+local function sees(ally, target)
+	seeTr.start, seeTr.endpos = ally:EyePos(), target:WorldSpaceCenter()
+	util.TraceLine(seeTr)
+	return not seeOut.Hit
+end
+
 P.MANDOWN_RANGE = 700
 P.MANDOWN_FIX_RANGE = 2500
 P.MANDOWN_EXPECT = 25
@@ -471,7 +484,8 @@ hook.Add("TIF_SoldierKilled", "tif_perception_mandown", function(victim, attacke
 		local ally = soldiers[i]
 		if ally ~= victim and IsValid(ally) and not ally.tifDead and ally:GetTIFFaction() == fac
 			and ally:GetPos():DistToSqr(vpos) < r2 then
-			if knowsShooter and ally:GetPos():DistToSqr(attacker:GetPos()) < P.MANDOWN_FIX_RANGE * P.MANDOWN_FIX_RANGE then
+			if knowsShooter and ally:GetPos():DistToSqr(attacker:GetPos()) < P.MANDOWN_FIX_RANGE * P.MANDOWN_FIX_RANGE
+				and sees(ally, attacker) then
 				P.OnSuppressed(ally, attacker, attacker:GetPos())
 			else
 				P.Stimulus(ally, vpos, "hit", now)

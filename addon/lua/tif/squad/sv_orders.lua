@@ -5,7 +5,7 @@ local Orders = TIF.Orders
 
 local function admin(name, fn, help)
 	concommand.Add(name, function(ply, cmd, args)
-		if not TIF.CanUseDev(ply) then return end
+		if not TIF.RequireDev(ply, name) then return end
 
 		fn(ply, args)
 	end, nil, help)

@@ -15,6 +15,7 @@ function ENT:SetupDataTables()
 end
 
 if SERVER then
+	util.AddNetworkString("tif_flash_light")
 	local cvDamage = GetConVar("tif_grenade_damage")
 	local cvRadius = GetConVar("tif_grenade_radius")
 	local FLASH_R = 780
@@ -174,17 +175,9 @@ if SERVER then
 		local ed = EffectData()
 		ed:SetOrigin(pos)
 		util.Effect("cball_explode", ed, true, true)
-		local dl = ents.Create("light_dynamic")
-
-		if IsValid(dl) then
-			dl:SetPos(pos)
-			dl:SetKeyValue("_light", "255 255 255 255")
-			dl:SetKeyValue("brightness", "8")
-			dl:SetKeyValue("distance", "600")
-			dl:Spawn()
-			dl:Fire("TurnOn")
-			SafeRemoveEntityDelayed(dl, 0.15)
-		end
+		net.Start("tif_flash_light")
+		net.WriteVector(pos)
+		net.SendPVS(pos)
 
 		local thrower = IsValid(self:GetOwner()) and self:GetOwner() or nil
 		if TIF and TIF.FlashAt then
@@ -218,4 +211,20 @@ if SERVER then
 			end
 		end
 	end
+else
+	local lightId = 0
+
+	net.Receive("tif_flash_light", function()
+		local pos = net.ReadVector()
+		lightId = (lightId + 1) % 16
+		local dl = DynamicLight(8192 + lightId)
+		if not dl then return end
+
+		dl.pos = pos
+		dl.r, dl.g, dl.b = 255, 255, 255
+		dl.brightness = 8
+		dl.size = 600
+		dl.decay = 4000
+		dl.dietime = CurTime() + 0.15
+	end)
 end

@@ -32,10 +32,7 @@ function TIF.RegisterFaction(id, def)
 	end
 
 	TIF.Factions[id] = def
-
-	if TIF.ClearRelationCache then
-		TIF.ClearRelationCache()
-	end
+	TIF.RelationEpoch = (TIF.RelationEpoch or 0) + 1
 
 	return def
 end
@@ -46,12 +43,8 @@ local function pick(list)
 	return list[math.random(#list)]
 end
 
-function TIF.WeaponAlias(class)
-	return class
-end
-
 local function is_launcher(class)
-	local def = class and TIF.Rig.WeaponDef(TIF.WeaponAlias(class))
+	local def = class and TIF.Rig.WeaponDef(class)
 	return def ~= nil and def.projectile ~= nil
 end
 
@@ -86,7 +79,7 @@ function TIF.Loadout(fac, archId)
 		primary = pick_gun(l.rifle) or pick_gun(d.primary) or pick_gun(fac.weapons) or "weapon_tifmw_m4_sof_a"
 	end
 
-	return TIF.WeaponAlias(primary), TIF.WeaponAlias(secondary), launcher and TIF.WeaponAlias(launcher) or nil
+	return primary, secondary, launcher
 end
 
 local function mw(list)

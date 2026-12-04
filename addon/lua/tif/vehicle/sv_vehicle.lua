@@ -11,6 +11,7 @@ local Move = TIF.Move
 TIF.Vehicle = TIF.Vehicle or {}
 local V = TIF.Vehicle
 V.Known = V.Known or setmetatable({}, { __mode = "k" })
+V.ExitGuards = V.ExitGuards or setmetatable({}, { __mode = "k" })
 V.DoorAnims = V.DoorAnims or {}
 
 local GHOST = COLLISION_GROUP_DEBRIS
@@ -201,7 +202,6 @@ function V.Sit(npc, veh, n, settleClip)
 	veh.tifClaims[n] = nil
 	V.Known[veh] = true
 	npc.tifVeh, npc.tifSeatIdx, npc.tifBoard = veh, n, nil
-	npc.tifDBSet, npc.tifDriveBy = nil, nil
 	npc:SetNW2Float("tif_act_cycle", -1)
 	Move.Stop(npc)
 
@@ -250,7 +250,6 @@ local function unsit(npc, pos, yaw)
 	end
 
 	npc.tifVeh, npc.tifSeatIdx, npc.tifSettleUntil = nil, nil, nil
-	npc.tifDriveBy, npc.tifDBSet = nil, nil
 	npc:SetNW2Float("tif_act_cycle", -1)
 	npc.tifFire.want = false
 	npc:SetParent(nil)
@@ -632,46 +631,36 @@ function V.GuardExit(npc, p)
 	end
 
 	npc.tifExitGuard = { pos = Vector(p), untilT = CurTime() + 3 }
+	V.ExitGuards[npc] = true
 end
 
 hook.Add("Tick", "tif_vehicle_exit_guard", function()
+	if not next(V.ExitGuards) then return end
+
 	local now = CurTime()
-	for _, npc in ipairs(TIF.Soldiers) do
+	for npc in pairs(V.ExitGuards) do
 		local g = IsValid(npc) and npc.tifExitGuard
-		if g then
-			if now > g.untilT or npc.tifVeh or npc.tifDead then
+		if not g or now > g.untilT or npc.tifVeh or npc.tifDead then
+			if g then
 				npc.tifExitGuard = nil
-			elseif npc:GetPos():DistToSqr(g.pos) > 250 * 250 then
-				npc:SetPos(g.pos)
-
-				if npc.loco then
-					npc.loco:SetVelocity(vector_origin)
-				end
-
-				if npc.loco and npc.loco.ClearStuck then
-					npc.loco:ClearStuck()
-				end
-			else
-				g.pos = npc:GetPos()
 			end
+
+			V.ExitGuards[npc] = nil
+		elseif npc:GetPos():DistToSqr(g.pos) > 250 * 250 then
+			npc:SetPos(g.pos)
+
+			if npc.loco then
+				npc.loco:SetVelocity(vector_origin)
+			end
+
+			if npc.loco and npc.loco.ClearStuck then
+				npc.loco:ClearStuck()
+			end
+		else
+			g.pos = npc:GetPos()
 		end
 	end
 end)
-
-local function driveby()
-	return false
-end
-
-local function end_driveby(npc)
-	if not npc.tifDriveBy then return end
-
-	npc.tifDriveBy = nil
-	npc:SetNW2Float("tif_act_cycle", -1)
-
-	if npc.tifSeatClip then
-		Act.Loop(npc, npc.tifSeatClip)
-	end
-end
 
 function V.RideThink(npc, now)
 	local veh = npc.tifVeh
@@ -690,9 +679,6 @@ function V.RideThink(npc, now)
 		if ok and busy then return true end
 	end
 
-	if driveby(npc, veh, now) then return true end
-
-	end_driveby(npc)
 	npc.tifFire.want = false
 	npc.tifAction = (npc.tifSeatIdx == 1 and "driving" or ("riding, seat " .. tostring(npc.tifSeatIdx)))
 
@@ -771,14 +757,25 @@ end)
 hook.Add("EntityRemoved", "tif_vehicle_removed", function(ent)
 	if not V.Known[ent] then return end
 
+	V.Known[ent] = nil
+
 	for n = 1, 16 do
 		local o = ent.tifSeats and ent.tifSeats[n]
 		if IsValid(o) and o.tifVeh == ent then
-			o.tifVeh, o.tifSeatIdx = nil, nil
-			o:SetParent(nil)
-			o:SetMoveType(MOVETYPE_CUSTOM)
+			unsit(o, o:GetPos(), o:GetAngles().y)
+			stand(o)
 			o:SetCollisionGroup(o.tifOldCollision or COLLISION_GROUP_NPC)
 			o.tifOldCollision = nil
 		end
 	end
+
+	for _, s in ipairs(TIF.Soldiers) do
+		if IsValid(s) and s.tifBoard and s.tifBoard.veh == ent then
+			V.CancelBoard(s, "vehicle removed")
+		end
+	end
+end)
+
+hook.Add("PostCleanupMap", "tif_vehicle_reset", function()
+	V.Known = setmetatable({}, { __mode = "k" })
 end)

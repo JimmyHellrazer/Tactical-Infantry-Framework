@@ -24,7 +24,12 @@ end
 function TOOL:Tasks()
 	local T = TIF and TIF.Tasks
 	local ply = self:GetOwner()
-	if not (T and IsValid(ply) and T.CanUse(ply)) then return nil end
+	if not (T and IsValid(ply)) then return nil end
+
+	if not T.CanUse(ply) then
+		say(ply, "The tasking tool is admin only on this server")
+		return nil
+	end
 
 	return T, ply
 end

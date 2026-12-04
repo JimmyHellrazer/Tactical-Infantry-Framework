@@ -160,7 +160,7 @@ local function check_weapons(r)
 
 	for _, f in SortedPairs(TIF.Factions) do
 		for _, class in ipairs(f.weapons or {}) do
-			local c = TIF.WeaponAlias and TIF.WeaponAlias(class) or class
+			local c = class
 			r:Check(Rig.WeaponDef(c) ~= nil, "Faction " .. f.id .. " weapon " .. class .. (c ~= class and (" -> " .. c) or ""))
 		end
 	end
@@ -273,7 +273,7 @@ function TIF.SelfTest()
 end
 
 concommand.Add("tif_selftest", function(ply)
-	if not TIF.CanUseDev(ply) then return end
+	if not TIF.RequireDev(ply, "tif_selftest") then return end
 
 	TIF.SelfTest()
 end, nil, "Check TIF's dependencies, clips, models and voices; writes data/tif/reports/selftest.txt")

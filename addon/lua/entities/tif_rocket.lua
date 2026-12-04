@@ -59,16 +59,14 @@ if SERVER then
 			return
 		end
 
-		local v = self.tifVel or self:GetVelocity()
-		local len = v:Length()
-		local speed = math.min(self.tifMax or len, len + (self.tifAccel or 0) * dt)
-		local d = len > 1e-4 and (v / len) or self:GetForward()
-		v = d * speed
-		v.z = v.z - (self.tifGrav or 0) * dt
+		self.tifSpeed = math.min(self.tifMax or self.tifSpeed, self.tifSpeed + (self.tifAccel or 0) * dt)
+		self.tifFall = (self.tifFall or 0) + (self.tifGrav or 0) * dt
+		local v = self.tifDir * self.tifSpeed
+		v.z = v.z - self.tifFall
 
 		local pos = self:GetPos()
 		rocketHull.start = pos
-		rocketHull.endpos = pos + v * math.max(dt, FrameTime())
+		rocketHull.endpos = pos + v * math.max(dt, engine.TickInterval())
 		rocketHull.filter[1], rocketHull.filter[2] = self, self:GetOwner()
 		local tr = util.TraceHull(rocketHull)
 
@@ -94,7 +92,7 @@ if SERVER then
 	function ENT:Touch(ent)
 		if self.tifDone or ent == self:GetOwner() then return end
 
-		if ent:IsSolid() then
+		if ent:IsSolid() and bit.band(ent:GetSolidFlags(), FSOLID_TRIGGER) == 0 then
 			self:Burst(self:GetPos())
 		end
 	end
@@ -135,6 +133,7 @@ else
 
 		if not em then return end
 
+		em:SetPos(self:GetPos())
 		local now = CurTime()
 		if now >= (self.tifNextPuff or 0) then
 			self.tifNextPuff = now + 0.015
@@ -151,6 +150,13 @@ else
 				p:SetRoll(math.Rand(0, 360))
 				p:SetColor(200, 200, 200)
 			end
+		end
+	end
+
+	function ENT:OnRemove()
+		if self.tifEmitter then
+			self.tifEmitter:Finish()
+			self.tifEmitter = nil
 		end
 	end
 

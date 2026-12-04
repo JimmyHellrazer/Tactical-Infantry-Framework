@@ -161,7 +161,7 @@ function DR.Build(layout)
 end
 
 concommand.Add("tif_dv_build", function(ply, cmd, args)
-	if not TIF.CanUseDev(ply) then return end
+	if not TIF.RequireDev(ply, "tif_dv_build") then return end
 
 	local function say(...)
 		local msg = table.concat({ ... }, "")

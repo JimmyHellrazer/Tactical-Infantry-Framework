@@ -228,3 +228,7 @@ timer.Create("tif_driver_tick", 0.1, 0, function()
 		end
 	end
 end)
+
+hook.Add("PostCleanupMap", "tif_driver_reset", function()
+	D.Active = {}
+end)

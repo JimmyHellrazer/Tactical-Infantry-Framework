@@ -75,7 +75,8 @@ function TIF.Unregister(npc)
 	table.RemoveByValue(TIF.Soldiers, npc)
 end
 
-local errorsLogged = 0
+Sched.ERROR_REPEAT = 30
+local errorSeen = {}
 local function think_soldier(npc, now)
 	local dt = math_min(1, now - (npc.tifLastThink or now))
 	npc.tifLastThink = now
@@ -85,9 +86,12 @@ local function think_soldier(npc, now)
 	npc.tifThinkMs = (SysTime() - startTime) * 1000
 	Prof.Count("thinks", 1)
 
-	if not ok and errorsLogged < 20 then
-		errorsLogged = errorsLogged + 1
-		TIF.Error("Soldier think error (", tostring(npc), "): ", tostring(err))
+	if not ok then
+		local key = tostring(err)
+		if now >= (errorSeen[key] or 0) then
+			errorSeen[key] = now + Sched.ERROR_REPEAT
+			TIF.Error("Soldier think error (", tostring(npc), "): ", key)
+		end
 	end
 end
 
@@ -167,7 +171,8 @@ hook.Add("Tick", "tif_sched", function()
 				end
 			end
 		else
-			table.RemoveByValue(soldiers, npc)
+			table.remove(soldiers, Sched.idx - 1)
+			Sched.idx = Sched.idx - 1
 		end
 	end
 

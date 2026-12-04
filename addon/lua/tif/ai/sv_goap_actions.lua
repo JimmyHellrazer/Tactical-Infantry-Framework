@@ -509,23 +509,34 @@ action({
 	end,
 })
 
+local function begin_reload(npc, name, now)
+	npc.tifFire.want = false
+	if not Weapon.Reloading(npc) then
+		Weapon.StartReload(npc)
+	end
+
+	if Weapon.Reloading(npc) then return true end
+
+	G.MarkActionFailed(npc, name, 2.0, now)
+	return false
+end
+
 action({
 	name = "ReloadInCover",
 	pre = { atCover = true, coverValid = true },
 	eff = { hasAmmo = true, ammoLow = false },
 	cost = 1.0,
 	enter = function(npc, ctx, now)
-		npc.tifFire.want = false
-		if not Weapon.Reloading(npc) then
-			Weapon.StartReload(npc)
-		end
-		return true
+		return begin_reload(npc, "ReloadInCover", now)
 	end,
 	tick = function(npc, ctx, now)
 		npc.tifFire.want = false
-		if TIF.CoverBehave.In(npc) then
-			TIF.CoverBehave.Update(npc, ctx.c, now)
+		if not TIF.CoverBehave.In(npc) then
+			G.MarkActionFailed(npc, "ReloadInCover", 2.0, now)
+			return "fail"
 		end
+
+		TIF.CoverBehave.Update(npc, ctx.c, now)
 		if not Weapon.Reloading(npc) then
 			local w = npc.tifWep
 			if w and w.ammo > 0 then
@@ -543,10 +554,7 @@ action({
 	eff = { hasAmmo = true, ammoLow = false },
 	cost = 8.5,
 	enter = function(npc, ctx, now)
-		npc.tifFire.want = false
-		if not Weapon.Reloading(npc) then
-			Weapon.StartReload(npc)
-		end
+		if not begin_reload(npc, "ReloadExposed", now) then return false end
 		if ctx.world._dist < G.CLOSE_RELOAD then
 			Move.Stop(npc)
 			return true
@@ -581,12 +589,8 @@ action({
 	end,
 	cost = 1.3,
 	enter = function(npc, ctx, now)
-		npc.tifFire.want = false
 		Move.Stop(npc)
-		if not Weapon.Reloading(npc) then
-			Weapon.StartReload(npc)
-		end
-		return true
+		return begin_reload(npc, "ReloadConcealed", now)
 	end,
 	tick = function(npc, ctx, now)
 		npc.tifFire.want = false

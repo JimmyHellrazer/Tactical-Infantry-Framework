@@ -2,6 +2,9 @@ local TIF = TIF
 TIF.Move = TIF.Move or {}
 local Move = TIF.Move
 
+TIF.CQB = TIF.CQB or {}
+local CQB = TIF.CQB
+
 TIF.Squad = TIF.Squad or {}
 local SQ = TIF.Squad
 SQ.List = SQ.List or {}
@@ -11,6 +14,7 @@ SQ.MAX_SIZE = 12
 SQ.HOLD_LEASH = 550
 SQ.FOLLOW_LEASH = 900
 SQ.RADIO_DELAY = { 0.3, 0.9 }
+SQ.KNOWLEDGE_TTL = 180
 SQ.FORMATIONS = { "wedge", "column", "line", "file" }
 
 local function slot_offset(formation, i, spacing)
@@ -157,6 +161,10 @@ end
 function SQ.Remove(npc)
 	local sq = npc.tifSquad
 	if not sq then return end
+
+	if npc.tifCQB and IsValid(npc) then
+		CQB.Leave(npc, sq)
+	end
 
 	table.RemoveByValue(sq.members, npc)
 	npc.tifSquad = nil
@@ -618,7 +626,7 @@ function SQ.Sync(npc, now)
 
 	local contacts = npc.tifK.contacts
 	for ent, k in pairs(sq.knowledge) do
-		if not TIF.IsLiveCombatant(ent) then
+		if not TIF.IsLiveCombatant(ent) or now - k.time > SQ.KNOWLEDGE_TTL then
 			sq.knowledge[ent] = nil
 		elseif k.by ~= npc and now - k.time > SQ.RADIO_DELAY[1] then
 			local c = contacts[ent]

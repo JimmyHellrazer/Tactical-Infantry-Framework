@@ -704,7 +704,8 @@ function B.Deserialize(t)
 end
 
 function B.SavedPath(name)
-	return "tif/bases/" .. game.GetMap() .. "_" .. name .. ".json"
+	local safe = string.gsub(tostring(name or ""), "[^%w_%-]", "")
+	return "tif/bases/" .. game.GetMap() .. "_" .. (safe ~= "" and safe or "base") .. ".json"
 end
 
 function B.Presets()
@@ -813,4 +814,11 @@ timer.Create("tif_debug_bases_send", 1, 0, function()
 	end
 
 	net.Send(viewers)
+end)
+
+hook.Add("PostCleanupMap", "tif_base_reset", function()
+	for base, handle in pairs(B.Building) do
+		handle:Cancel()
+		B.Building[base] = nil
+	end
 end)
