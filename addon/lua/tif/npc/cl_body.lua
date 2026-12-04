@@ -1566,6 +1566,25 @@ local R_HAND, PH_HAND = "ValveBiped.Bip01_R_Hand", "PH_R_Hand"
 
 local GRIP_IN = 3.2
 local gunInfo = {}
+local function muzzle_of(e)
+	local a
+	for _, n in ipairs(MUZZLES) do
+		local i = e:LookupAttachment(n)
+		if i and i > 0 then
+			a = i
+			break
+		end
+	end
+
+	local b = e:LookupBone(PH_HAND) or e:LookupBone(R_HAND) or 0
+	local at = a and e:GetAttachment(a)
+	local bm = at and e:GetBoneMatrix(b)
+	if not bm then return false end
+
+	local p, ang = WorldToLocal(at.Pos, at.Ang, bm:GetTranslation(), bm:GetAngles())
+	return { bone = e:GetBoneName(b), boneIdx = b, pos = p, ang = ang }
+end
+
 local function gun_info(model)
 	local gi = gunInfo[model]
 	if gi ~= nil then return gi or nil end
@@ -1632,8 +1651,7 @@ local function gun_info(model)
 		local gl, gv = att("grip_l"), att("grip_v")
 		local mn, mx = e:GetModelBounds()
 		gi = { grip = grip, inv = m:GetInverseTR(), gripL = gl and gl.Pos or nil, gripV = gv and gv.Pos or nil,
-
-			barrel = barrel, up = up, length = (mx - mn):Length() }
+			barrel = barrel, up = up, length = (mx - mn):Length(), muzzle = muzzle_of(e) }
 		e:Remove()
 	end
 
@@ -1648,7 +1666,7 @@ local KR = Matrix({ { 0.9966, -0.0653, 0.0500, 0 }, { -0.0672, -0.9970, 0.0374, 
 	{ 0, 0, 0, 1 } })
 local KR_UNTURN = KR * UNTURN
 
-local GUN_M = Matrix()
+local GUN_M, GUN_T = Matrix(), Matrix()
 local GUN_OFF = Vector()
 local BONE_RM, BONE_JM, BONE_MUZ = Matrix(), Matrix(), Matrix()
 local CopyBone = TIF.CopyBone or RBONE.Copy
@@ -1661,7 +1679,9 @@ local function gun_pose_raw(st, src, gi)
 	local baked = IsValid(st.gun) and (st.gun.tifHold or st.gun.tifFree)
 	if baked then
 		local hp = rm:GetTranslation()
-		local ha = (rm * UNTURN):GetAngles()
+		GUN_T:Set(rm)
+		GUN_T:Mul(UNTURN)
+		local ha = GUN_T:GetAngles()
 		local rw = st.pistol and 0 or (st.jrotW or 0)
 		local jw = st.jgunW or 0
 		if rw < 0.001 and jw < 0.001 then return hp, ha end
@@ -1670,13 +1690,20 @@ local function gun_pose_raw(st, src, gi)
 		local jm = jb and CopyBone(src, jb, BONE_JM)
 		if not jm then return hp, ha end
 
-		local ga = (jm * KR_UNTURN):GetAngles()
+		GUN_T:Set(jm)
+		GUN_T:Mul(KR_UNTURN)
+		local ga = GUN_T:GetAngles()
 		local ang = rw >= 0.999 and ga or slerp_angle(rw, ha, ga)
 		local pos = hp
 
 		if jw > 0.001 then
 			local o = st.jgunO
-			local rp = o and src:LocalToWorld(o) or (st.jgunA and (jm * st.jgunA):GetTranslation())
+			local rp = o and src:LocalToWorld(o)
+			if not rp and st.jgunA then
+				GUN_T:Set(jm)
+				GUN_T:Mul(st.jgunA)
+				rp = GUN_T:GetTranslation()
+			end
 
 			if rp then
 				pos = LerpVector(jw, hp, rp)
@@ -1702,7 +1729,8 @@ local function gun_pose_raw(st, src, gi)
 	GUN_M:SetForward(barrel)
 	GUN_M:SetRight(-wup:Cross(barrel))
 	GUN_M:SetUp(wup)
-	local ang = (GUN_M * gi.inv):GetAngles()
+	GUN_M:Mul(gi.inv)
+	local ang = GUN_M:GetAngles()
 	local g = gi.grip
 	GUN_OFF.x, GUN_OFF.y, GUN_OFF.z = g.x, g.y, g.z
 	GUN_OFF:Rotate(ang)
@@ -1733,9 +1761,10 @@ local function gun_pose(st, src, gi)
 	if IsValid(g) and (g.tifHold or g.tifFree) then
 		local X = align_of(gi)
 		if X then
+			ALIGN_M:Identity()
 			ALIGN_M:SetAngles(ang)
-			ALIGN_M:SetTranslation(vector_origin)
-			ang = (ALIGN_M * X):GetAngles()
+			ALIGN_M:Mul(X)
+			ang = ALIGN_M:GetAngles()
 		end
 	end
 	return pos, ang
@@ -2160,43 +2189,9 @@ function Bd.DrawHost(ent, flags)
 	ent:DrawModel(flags)
 end
 
-local muzzleOf = {}
 local function muzzle_local(model)
-	local m = muzzleOf[model]
-	if m ~= nil then return m or nil end
-
-	m = false
-	local e = ClientsideModel(model, RENDERGROUP_OTHER)
-
-	if IsValid(e) then
-		e:SetNoDraw(true)
-		e:SetPos(vector_origin)
-		e:SetAngles(angle_zero)
-		e:SetupBones()
-		local a
-
-		for _, n in ipairs(MUZZLES) do
-			local i = e:LookupAttachment(n)
-			if i and i > 0 then
-				a = i
-				break
-			end
-		end
-
-		local b = e:LookupBone(PH_HAND) or e:LookupBone(R_HAND) or 0
-		local at = a and e:GetAttachment(a)
-		local bm = at and e:GetBoneMatrix(b)
-
-		if bm then
-			local p, ang = WorldToLocal(at.Pos, at.Ang, bm:GetTranslation(), bm:GetAngles())
-			m = { bone = e:GetBoneName(b), boneIdx = b, pos = p, ang = ang }
-		end
-
-		e:Remove()
-	end
-
-	muzzleOf[model] = m
-	return m or nil
+	local gi = gun_info(model)
+	return gi and gi.muzzle or nil
 end
 
 local function muzzle_world_pa(g)

@@ -321,11 +321,6 @@ if CLIENT then
 	local BoneId, SequenceId = RBONE.Id, RANIM.SequenceId
 	local SET_MAT = Matrix()
 
-	local function rows(m)
-		local r1, r2, r3, tx, r4, r5, r6, ty, r7, r8, r9, tz = m:Unpack()
-		return { r1, r2, r3, r4, r5, r6, r7, r8, r9 }, Vector(tx, ty, tz)
-	end
-
 	local function mul(a, b)
 		return {
 			a[1] * b[1] + a[2] * b[4] + a[3] * b[7], a[1] * b[2] + a[2] * b[5] + a[3] * b[8], a[1] * b[3] + a[2] * b[6] + a[3] * b[9],
@@ -335,10 +330,6 @@ if CLIENT then
 
 	local function tr(a)
 		return { a[1], a[4], a[7], a[2], a[5], a[8], a[3], a[6], a[9] }
-	end
-
-	local function axis_rot(a, ang)
-		return { QuatToRotation(QuatAxisAngle(a[1], a[2], a[3], ang)) }
 	end
 
 	local function twist(d, a)
@@ -352,9 +343,53 @@ if CLIENT then
 		return len > 0 and { x, y, z } or { 1, 0, 0 }
 	end
 
-	local function set(ent, i, R, p)
-		SET_MAT:SetUnpacked(R[1], R[2], R[3], p.x, R[4], R[5], R[6], p.y, R[7], R[8], R[9], p.z, 0, 0, 0, 1)
+	local function rows_into(m, R)
+		local r1, r2, r3, tx, r4, r5, r6, ty, r7, r8, r9, tz = m:Unpack()
+		R[1], R[2], R[3], R[4], R[5], R[6], R[7], R[8], R[9] = r1, r2, r3, r4, r5, r6, r7, r8, r9
+		return tx, ty, tz
+	end
+
+	local function mul_into(out, a, b)
+		local a1, a2, a3, a4, a5, a6, a7, a8, a9 = a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9]
+		local b1, b2, b3, b4, b5, b6, b7, b8, b9 = b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9]
+		out[1], out[2], out[3] = a1 * b1 + a2 * b4 + a3 * b7, a1 * b2 + a2 * b5 + a3 * b8, a1 * b3 + a2 * b6 + a3 * b9
+		out[4], out[5], out[6] = a4 * b1 + a5 * b4 + a6 * b7, a4 * b2 + a5 * b5 + a6 * b8, a4 * b3 + a5 * b6 + a6 * b9
+		out[7], out[8], out[9] = a7 * b1 + a8 * b4 + a9 * b7, a7 * b2 + a8 * b5 + a9 * b8, a7 * b3 + a8 * b6 + a9 * b9
+		return out
+	end
+
+	local function tr_into(out, a)
+		out[1], out[2], out[3], out[4], out[5], out[6], out[7], out[8], out[9] = a[1], a[4], a[7], a[2], a[5], a[8], a[3], a[6], a[9]
+		return out
+	end
+
+	local function axis_rot_into(out, a, ang)
+		out[1], out[2], out[3], out[4], out[5], out[6], out[7], out[8], out[9] = QuatToRotation(QuatAxisAngle(a[1], a[2], a[3], ang))
+		return out
+	end
+
+	local function unit_into(out, x, y, z)
+		local ux, uy, uz, len = Unit(x, y, z)
+		if len > 0 then
+			out[1], out[2], out[3] = ux, uy, uz
+		else
+			out[1], out[2], out[3] = 1, 0, 0
+		end
+
+		return out
+	end
+
+	local function set_at(ent, i, R, px, py, pz)
+		SET_MAT:SetUnpacked(R[1], R[2], R[3], px, R[4], R[5], R[6], py, R[7], R[8], R[9], pz, 0, 0, 0, 1)
 		ent:SetBoneMatrix(i, SET_MAT)
+	end
+
+	local function arm_rest(a)
+		local R, k = a.uRest, a.uAxis
+		a.hRestT, a.uRestT = tr(a.hRest), tr(R)
+		a.uTwist = unit({ R[1] * k[1] + R[2] * k[2] + R[3] * k[3], R[4] * k[1] + R[5] * k[2] + R[6] * k[3],
+			R[7] * k[1] + R[8] * k[2] + R[9] * k[3] })
+		return a
 	end
 
 	local twistData = {}
@@ -441,14 +476,14 @@ if CLIENT then
 				local Ruf = rel(u, f)
 				local hF = { Ruf[1] * hU[1] + Ruf[4] * hU[2] + Ruf[7] * hU[3], Ruf[2] * hU[1] + Ruf[5] * hU[2] + Ruf[8] * hU[3],
 					Ruf[3] * hU[1] + Ruf[6] * hU[2] + Ruf[9] * hU[3] }
-				out[#out + 1] = {
+				out[#out + 1] = arm_rest({
 					carry = carry, carryU = carryU, hU = hU, hF = hF,
 					c = c, u = u, f = f, h = h, w = w, s = s,
 					fAxis = unit({ fl.x, fl.y, fl.z }), uAxis = unit({ ul.x, ul.y, ul.z }),
 					hRest = rel(f, h), uRest = rel(c, u),
 					wRest = w and rel(f, w), wPos = w and loc(f, w),
 					sRest = s and rel(u, s), sPos = s and loc(u, s),
-				}
+				})
 			end
 		end
 
@@ -464,22 +499,24 @@ if CLIENT then
 		return a[1] * b[1] + a[2] * b[2] + a[3] * b[3]
 	end
 
-	local function cross(a, b)
-		return { a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1] }
+	local function app_into(out, R, v)
+		local x, y, z = v[1], v[2], v[3]
+		out[1], out[2], out[3] = R[1] * x + R[2] * y + R[3] * z, R[4] * x + R[5] * y + R[6] * z, R[7] * x + R[8] * y + R[9] * z
+		return out
 	end
 
 	local function angle_about(a, b, k)
 		local pa, pb = dot(a, k), dot(b, k)
-		a = { a[1] - k[1] * pa, a[2] - k[2] * pa, a[3] - k[3] * pa }
-		b = { b[1] - k[1] * pb, b[2] - k[2] * pb, b[3] - k[3] * pb }
-		return math.atan2(dot(k, cross(a, b)), dot(a, b))
+		local ax, ay, az = a[1] - k[1] * pa, a[2] - k[2] * pa, a[3] - k[3] * pa
+		local bx, by, bz = b[1] - k[1] * pb, b[2] - k[2] * pb, b[3] - k[3] * pb
+		local cx, cy, cz = ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx
+		return math.atan2(k[1] * cx + k[2] * cy + k[3] * cz, ax * bx + ay * by + az * bz)
 	end
 
 	local MOD_M, MOD_MC, MOD_MU, MOD_MF, MOD_MH = Matrix(), Matrix(), Matrix(), Matrix(), Matrix()
 	local CopyBone = TIF.CopyBone or RBONE.Copy
 
-	local function turn_bones(ent, list, D, o)
-		local ox, oy, oz = o.x, o.y, o.z
+	local function turn_bones(ent, list, D, ox, oy, oz)
 		local d1, d2, d3, d4, d5, d6, d7, d8, d9 = D[1], D[2], D[3], D[4], D[5], D[6], D[7], D[8], D[9]
 		for idx = 1, #list do
 			local i = list[idx]
@@ -498,12 +535,77 @@ if CLIENT then
 		end
 	end
 
+	local sC, sU, sF, sH = {}, {}, {}, {}
+	local sDU, sDF, sNB, sHU, sHF = {}, {}, {}, {}, {}
+	local sR1, sR2, sR3, sR4 = {}, {}, {}, {}
+
+	local function twist_upper(ent, a, wgt, pux, puy, puz)
+		sNB[1], sNB[2], sNB[3] = sNB[1] / wgt.sb, sNB[2] / wgt.sb, sNB[3] / wgt.sb
+		app_into(sHU, sU, a.hU)
+		axis_rot_into(sR1, sDU, angle_about(sHU, sNB, sDU) * wgt.w)
+		mul_into(sU, sR1, sU)
+		set_at(ent, a.u, sU, pux, puy, puz)
+		turn_bones(ent, a.carryU, sR1, pux, puy, puz)
+	end
+
+	local function twist_extras(ent, a, th, pfx, pfy, pfz, pux, puy, puz)
+		local sh = M.TwistShares
+		if a.w then
+			mul_into(sR4, sR2, axis_rot_into(sR4, a.fAxis, th * (sh.wrist or 0)))
+			mul_into(sR4, sR4, a.wRest)
+			local o = a.wPos
+			set_at(ent, a.w, sR4, pfx + sR2[1] * o.x + sR2[2] * o.y + sR2[3] * o.z,
+				pfy + sR2[4] * o.x + sR2[5] * o.y + sR2[6] * o.z, pfz + sR2[7] * o.x + sR2[8] * o.y + sR2[9] * o.z)
+		end
+
+		if a.s then
+			mul_into(sR4, tr_into(sR4, sC), sU)
+			mul_into(sR4, sR4, a.uRestT)
+			local tu = twist(sR4, a.uTwist)
+			mul_into(sR3, sU, axis_rot_into(sR3, a.uAxis, -tu * (sh.shoulder or 0)))
+			mul_into(sR3, sR3, a.sRest)
+			local o = a.sPos
+			set_at(ent, a.s, sR3, pux + sU[1] * o.x + sU[2] * o.y + sU[3] * o.z,
+				puy + sU[4] * o.x + sU[5] * o.y + sU[6] * o.z, puz + sU[7] * o.x + sU[8] * o.y + sU[9] * o.z)
+		end
+	end
+
+	local WGT = { w = 0, sb = 1 }
+
+	local function twist_arm(ent, a, mc, mu, mf, mh)
+		rows_into(mc, sC)
+		local pux, puy, puz = rows_into(mu, sU)
+		local pfx, pfy, pfz = rows_into(mf, sF)
+		local phx, phy, phz = rows_into(mh, sH)
+		unit_into(sDU, pfx - pux, pfy - puy, pfz - puz)
+		unit_into(sDF, phx - pfx, phy - pfy, phz - pfz)
+		sNB[1], sNB[2], sNB[3] = sDU[2] * sDF[3] - sDU[3] * sDF[2], sDU[3] * sDF[1] - sDU[1] * sDF[3], sDU[1] * sDF[2] - sDU[2] * sDF[1]
+		local sb = math.sqrt(dot(sNB, sNB))
+		local wgt = math.Clamp((math.deg(math.atan2(sb, dot(sDU, sDF))) - 4) / 12, 0, 1)
+
+		if wgt > 0 then
+			WGT.w, WGT.sb = wgt, sb
+			twist_upper(ent, a, WGT, pux, puy, puz)
+		end
+
+		app_into(sHF, sF, a.hF)
+		app_into(sHU, sU, a.hU)
+		axis_rot_into(sR1, sDF, angle_about(sHF, sHU, sDF))
+		mul_into(sR2, sR1, sF)
+		mul_into(sR3, tr_into(sR3, sR2), sH)
+		mul_into(sR3, sR3, a.hRestT)
+		local th = twist(sR3, a.fAxis)
+		mul_into(sR3, sR2, axis_rot_into(sR3, a.fAxis, th * (M.TwistShares.forearm or 0)))
+		set_at(ent, a.f, sR3, pfx, pfy, pfz)
+		mul_into(sR4, sR3, tr_into(sR4, sF))
+		turn_bones(ent, a.carry, sR4, pfx, pfy, pfz)
+		ent:SetBoneMatrix(a.h, mh)
+		twist_extras(ent, a, th, pfx, pfy, pfz, pux, puy, puz)
+	end
+
 	function M.ArmTwist(ent)
 		local data = twist_data(ent:GetModel() or "")
 		if not data then return end
-
-		local sh = M.TwistShares
-		local FOREARM_SHARE, WRIST_SHARE, SHOULDER_SHARE = sh.forearm or 0, sh.wrist or 0, sh.shoulder or 0
 
 		for ai = 1, #data do
 			local a = data[ai]
@@ -513,50 +615,7 @@ if CLIENT then
 			local mh = CopyBone(ent, a.h, MOD_MH)
 
 			if mc and mu and mf and mh then
-				local C = rows(mc)
-				local U, pu = rows(mu)
-				local F, pf = rows(mf)
-				local H, ph = rows(mh)
-				local dU = unit({ pf.x - pu.x, pf.y - pu.y, pf.z - pu.z })
-				local dF = unit({ ph.x - pf.x, ph.y - pf.y, ph.z - pf.z })
-				local nb = cross(dU, dF)
-				local sb = math.sqrt(dot(nb, nb))
-				local wgt = math.Clamp((math.deg(math.atan2(sb, dot(dU, dF))) - 4) / 12, 0, 1)
-
-				if wgt > 0 then
-					nb = { nb[1] / sb, nb[2] / sb, nb[3] / sb }
-					local Du = axis_rot(dU, angle_about(app(U, a.hU), nb, dU) * wgt)
-					U = mul(Du, U)
-					set(ent, a.u, U, pu)
-					turn_bones(ent, a.carryU, Du, pu)
-				end
-
-				local Df = axis_rot(dF, angle_about(app(F, a.hF), app(U, a.hU), dF))
-				local Fb = mul(Df, F)
-				local th = twist(mul(mul(tr(Fb), H), tr(a.hRest)), a.fAxis)
-				local roll = axis_rot(a.fAxis, th * FOREARM_SHARE)
-				local F2 = mul(Fb, roll)
-				set(ent, a.f, F2, pf)
-				turn_bones(ent, a.carry, mul(F2, tr(F)), pf)
-				ent:SetBoneMatrix(a.h, mh)
-
-				if a.w then
-					local Rw = mul(mul(Fb, axis_rot(a.fAxis, th * WRIST_SHARE)), a.wRest)
-					local o = a.wPos
-					set(ent, a.w, Rw, pf + Vector(Fb[1] * o.x + Fb[2] * o.y + Fb[3] * o.z, Fb[4] * o.x + Fb[5] * o.y + Fb[6] * o.z, Fb[7] * o.x + Fb[8] * o.y + Fb[9] * o.z))
-				end
-
-				if a.s then
-					local du = mul(mul(tr(C), U), tr(a.uRest))
-					local au = a.uRest
-					local ax = unit({ au[1] * a.uAxis[1] + au[2] * a.uAxis[2] + au[3] * a.uAxis[3],
-						au[4] * a.uAxis[1] + au[5] * a.uAxis[2] + au[6] * a.uAxis[3],
-						au[7] * a.uAxis[1] + au[8] * a.uAxis[2] + au[9] * a.uAxis[3] })
-					local tu = twist(du, ax)
-					local Rs = mul(mul(U, axis_rot(a.uAxis, -tu * SHOULDER_SHARE)), a.sRest)
-					local o = a.sPos
-					set(ent, a.s, Rs, pu + Vector(U[1] * o.x + U[2] * o.y + U[3] * o.z, U[4] * o.x + U[5] * o.y + U[6] * o.z, U[7] * o.x + U[8] * o.y + U[9] * o.z))
-				end
+				twist_arm(ent, a, mc, mu, mf, mh)
 			end
 		end
 	end
@@ -583,11 +642,36 @@ if CLIENT then
 		cv("tif_sway_dist", "dist", 800)
 	end
 
-	local function swing_rot(ax, ay, az, bx, by, bz)
+	local function swing_rot_into(out, ax, ay, az, bx, by, bz)
 		local qx, qy, qz, qw = QuatFromTo(ax, ay, az, bx, by, bz)
 		if qx * qx + qy * qy + qz * qz < 1e-12 then return nil end
 
-		return { QuatToRotation(qx, qy, qz, qw) }
+		out[1], out[2], out[3], out[4], out[5], out[6], out[7], out[8], out[9] = QuatToRotation(qx, qy, qz, qw)
+		return out
+	end
+
+	local swayMeta = setmetatable({}, { __mode = "k" })
+	local SW_R, SW_D, SW_M = {}, {}, {}
+
+	local function sway_settings(model, S)
+		local over = M.SwayModels[string.lower(model)]
+		if not istable(over) then return S end
+
+		if not swayMeta[over] then
+			swayMeta[over] = true
+			setmetatable(over, { __index = M.SwaySettings })
+		end
+
+		return over
+	end
+
+	local function sway_near(ent, bone, dist)
+		local m0 = CopyBone(ent, bone, MOD_M)
+		if not m0 then return false end
+
+		local _, _, _, x0, _, _, _, y0, _, _, _, z0 = m0:Unpack()
+		local eye = EyePos()
+		return (eye.x - x0) ^ 2 + (eye.y - y0) ^ 2 + (eye.z - z0) ^ 2 <= dist * dist
 	end
 
 	local swayData = {}
@@ -670,17 +754,10 @@ if CLIENT then
 		local data = sway_data(model)
 		if not data then return end
 
-		local over = M.SwayModels[string.lower(model)]
-		if istable(over) then
-			S = setmetatable(over, { __index = M.SwaySettings })
-		end
+		S = sway_settings(model, S)
 
 		local st = ent.tifSway
-		local m0 = CopyBone(ent, data[1].b, MOD_M)
-		if not m0 then return end
-
-		local _, p0 = rows(m0)
-		if EyePos and (EyePos() - p0):LengthSqr() > S.dist * S.dist then
+		if not sway_near(ent, data[1].b, S.dist) then
 			ent.tifSway = nil
 			return
 		end
@@ -715,8 +792,8 @@ if CLIENT then
 			local m = CopyBone(ent, c.b, MOD_M)
 
 			if m then
-				local R, o = rows(m)
-				local ox, oy, oz = o.x, o.y, o.z
+				local R = SW_R
+				local ox, oy, oz = rows_into(m, R)
 				local coff = c.off
 				local offX = R[1] * coff[1] + R[2] * coff[2] + R[3] * coff[3]
 				local offY = R[4] * coff[1] + R[5] * coff[2] + R[6] * coff[3]
@@ -777,11 +854,11 @@ if CLIENT then
 				end
 
 				local ux, uy, uz, ulen = Unit(px - ox, py - oy, pz - oz)
-				local D = ulen > 0 and swing_rot(tx, ty, tz, ux, uy, uz) or nil
+				local D = ulen > 0 and swing_rot_into(SW_D, tx, ty, tz, ux, uy, uz) or nil
 
 				if D then
-					set(ent, c.b, mul(D, R), o)
-					turn_bones(ent, c.desc, D, o)
+					set_at(ent, c.b, mul_into(SW_M, D, R), ox, oy, oz)
+					turn_bones(ent, c.desc, D, ox, oy, oz)
 				end
 			end
 		end
@@ -796,6 +873,7 @@ if CLIENT then
 		end
 	end
 
+	local EYE_R, EYE_W, EYE_T = {}, {}, Vector()
 	local cvEyes = CreateClientConVar("tif_eyes", "1", true, false, "Modular faction heads: eyes look where the head points")
 	local eyeData = {}
 	local function eye_data(model)
@@ -812,11 +890,13 @@ if CLIENT then
 		if not cvEyes:GetBool() then return end
 
 		local d = eye_data(f:GetModel() or "")
-		local m = d and f:GetBoneMatrix(d.head)
+		local m = d and CopyBone(f, d.head, MOD_M)
 		if not m then return end
 
-		local w = app(rows(m), d.fwd)
-		local target = m:GetTranslation() + Vector(w[1], w[2], w[3]) * 200
+		local tx, ty, tz = rows_into(m, EYE_R)
+		local w = app_into(EYE_W, EYE_R, d.fwd)
+		local target = EYE_T
+		target:SetUnpacked(tx + w[1] * 200, ty + w[2] * 200, tz + w[3] * 200)
 
 		f.tifEyesAtt = f.tifEyesAtt or f:LookupAttachment("eyes") or 0
 		local a = f.tifEyesAtt > 0 and f:GetAttachment(f.tifEyesAtt)

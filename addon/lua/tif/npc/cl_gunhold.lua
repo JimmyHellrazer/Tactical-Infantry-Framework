@@ -207,8 +207,8 @@ local function finger_bones(e)
 	return list
 end
 
-local FINGER_OFFS = {}
-local F_WB, F_WP = Matrix(), Matrix()
+local FINGER_OFFS, FINGER_OK = {}, {}
+local F_WB, F_WP, F_INV, F_OUT = Matrix(), Matrix(), Matrix(), Matrix()
 
 local function apply_fingers(e, F)
 	local list = finger_bones(e)
@@ -218,7 +218,16 @@ local function apply_fingers(e, F)
 		local f = list[i]
 		local wb = CopyBone(e, f.b, F_WB)
 		local wp = CopyBone(e, f.p, F_WP)
-		FINGER_OFFS[i] = (wb and wp) and (wp:GetInverseTR() * wb):GetTranslation() or false
+		FINGER_OK[i] = wb ~= nil and wp ~= nil
+
+		if FINGER_OK[i] then
+			F_INV:Set(wp)
+			F_INV:InvertTR()
+			F_INV:Mul(wb)
+			local o = FINGER_OFFS[i] or Vector()
+			FINGER_OFFS[i] = o
+			o:SetUnpacked(F_INV:GetField(1, 4), F_INV:GetField(2, 4), F_INV:GetField(3, 4))
+		end
 	end
 
 	F._m = F._m or {}
@@ -226,7 +235,7 @@ local function apply_fingers(e, F)
 	for i = 1, n do
 		local f = list[i]
 		local r = F[f.name]
-		local off = FINGER_OFFS[i]
+		local off = FINGER_OK[i] and FINGER_OFFS[i]
 		local wp = off and CopyBone(e, f.p, F_WP)
 
 		if r and wp then
@@ -237,7 +246,9 @@ local function apply_fingers(e, F)
 			end
 
 			m:SetTranslation(off)
-			e:SetBoneMatrix(f.b, wp * m)
+			F_OUT:Set(wp)
+			F_OUT:Mul(m)
+			e:SetBoneMatrix(f.b, F_OUT)
 		end
 	end
 end
@@ -252,7 +263,33 @@ local VERT_OFF = Vector(2.0, -2.05, -0.8)
 
 M.FINGER_RANGE = 700
 local R_NEAR, R_FAR = 12, 20
-local IK_LM, IK_RM = Matrix(), Matrix()
+local IK_LM, IK_RM, IK_FULL = Matrix(), Matrix(), Matrix()
+local IK_C, IK_T, IK_V = Vector(), Vector(), Vector()
+
+local function translation(m, out)
+	out:SetUnpacked(m:GetField(1, 4), m:GetField(2, 4), m:GetField(3, 4))
+	return out
+end
+
+local function lerp_into(out, w, a, b)
+	out:SetUnpacked(a.x + (b.x - a.x) * w, a.y + (b.y - a.y) * w, a.z + (b.z - a.z) * w)
+	return out
+end
+
+local function left_target(gi, hold, vert)
+	if vert then
+		IK_V:Set(gi.gripV)
+		IK_V:Add(VERT_OFF)
+		return IK_V
+	end
+
+	local hgl = hold and hold.gripL
+	if hgl and not hold.gripLVec then
+		hold.gripLVec = Vector(hgl[1], hgl[2], hgl[3])
+	end
+
+	return gi.gripL or gi.gripV or (hgl and hold.gripLVec)
+end
 
 local function ik_solve(e)
 	local st = Bd.State and Bd.State(e)
@@ -276,11 +313,11 @@ local function ik_solve(e)
 		local mH = a and CopyBone(e, a.h, IK_RM)
 
 		if mH then
-			local C = mH:GetTranslation()
+			local C = translation(mH, IK_C)
 			local w = wR0 * Clamp01(1 - (C:Distance(pos) - R_NEAR) / (R_FAR - R_NEAR))
 
 			if w > 0.01 then
-				solve_arm(e, a, LerpVector(w, C, pos), BlendMatrix(mH, rot_of(ang, ROT_SCRATCH), w, HAND_ROT_MAT))
+				solve_arm(e, a, lerp_into(IK_T, w, C, pos), BlendMatrix(mH, rot_of(ang, ROT_SCRATCH), w, HAND_ROT_MAT))
 			end
 		end
 	end
@@ -288,20 +325,15 @@ local function ik_solve(e)
 	local hold = st.gun.tifHold
 	local fp = hold and hold.fingerPose or ""
 	local vert = gi.gripV and string.find(fp, "grip", 1, true) and not string.find(fp, "ang", 1, true)
-	local hgl = hold and hold.gripL
-	local tgt = gi.gripL or gi.gripV or (hgl and Vector(hgl[1], hgl[2], hgl[3]))
+	local tgt = left_target(gi, hold, vert)
 	if wL0 < 0.01 or not tgt then return end
-
-	if vert then
-		tgt = gi.gripV + VERT_OFF
-	end
 
 	local a = la
 	local mH = lm
 	if not mH then return end
 
 	local target = LocalToWorld(tgt, angle_zero, pos, ang)
-	local C = mH:GetTranslation()
+	local C = translation(mH, IK_C)
 	local w = wL0 * Clamp01(1 - (C:Distance(target) - IK_NEAR) / (IK_FAR - IK_NEAR))
 	if w < 0.01 then return end
 
@@ -318,12 +350,13 @@ local function ik_solve(e)
 		ROT_SCRATCH:SetUp(U)
 		handRot = BlendMatrix(mH, ROT_SCRATCH, w, HAND_ROT_MAT)
 	elseif st.wkind ~= "rpg" then
-		local full = rot_of(ang, ROT_SCRATCH) * TURN_LH
-		full:SetTranslation(vector_origin)
-		handRot = BlendMatrix(mH, full, w, HAND_ROT_MAT)
+		IK_FULL:Set(rot_of(ang, ROT_SCRATCH))
+		IK_FULL:Mul(TURN_LH)
+		IK_FULL:SetTranslation(vector_origin)
+		handRot = BlendMatrix(mH, IK_FULL, w, HAND_ROT_MAT)
 	end
 
-	solve_arm(e, a, LerpVector(w, C, target), handRot)
+	solve_arm(e, a, lerp_into(IK_T, w, C, target), handRot)
 
 	if hold and hold.fingers and w > 0.5 and e:GetPos():DistToSqr(EyePos()) < M.FINGER_RANGE * M.FINGER_RANGE then
 		apply_fingers(e, hold.fingers)
