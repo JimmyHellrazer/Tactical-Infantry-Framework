@@ -71,6 +71,27 @@ local function open_lane(a, b)
 	return not util.TraceLine(laneTr).Hit
 end
 
+G.MATE_SPACE = 300
+local mateBuf = {}
+
+local function nearest_mate(npc, pos)
+	local near, n = TIF.Spatial.Near(pos, G.MATE_SPACE, mateBuf, TIF.Spatial.SOLDIER)
+	local fac = npc:GetTIFFaction()
+	local best, bestD
+
+	for i = 1, n do
+		local o = near[i]
+		if o ~= npc and o:GetTIFFaction() == fac then
+			local d = o:GetPos():DistToSqr(pos)
+			if not bestD or d < bestD then
+				best, bestD = o, d
+			end
+		end
+	end
+
+	return best
+end
+
 local function lateral_spot(npc, threatPos, avoid, span)
 	local pos = npc:GetPos()
 	local ux, uy = Unit(threatPos.x - pos.x, threatPos.y - pos.y, 0)
@@ -78,6 +99,9 @@ local function lateral_spot(npc, threatPos, avoid, span)
 
 	local sx, sy = -uy, ux
 	local first = math.random() < 0.5 and -1 or 1
+	if not IsValid(avoid) then
+		avoid = nearest_mate(npc, pos)
+	end
 	if IsValid(avoid) then
 		local ap = avoid:GetPos()
 		first = ((ap.x - pos.x) * sx + (ap.y - pos.y) * sy) > 0 and -1 or 1

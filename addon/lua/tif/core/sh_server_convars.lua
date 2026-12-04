@@ -11,7 +11,7 @@ local LIST = {
 	{ "tif_indoor_cqb", "1", A + N, "Soldiers fighting indoors slow down: no sprints, aimed walks, CQB posture, room-local cover (1/0)" },
 	{ "tif_professional", "1", A + N, "Squad leaders and a few soldiers of composed factions move and fight with a drilled, professional style (1/0)" },
 	{ "tif_difficulty", "3", A + N, "Soldier difficulty: 1 recruit, 2 regular, 3 veteran, 4 elite (aim, reactions, decision speed, squad tactics, dodging)" },
-	{ "tif_combat_style", "classic", A + N, "classic: hold cover, peek and shoot, steady pushes. tactical: dodging, line-of-sight breaks, frequent flanks and flushes" },
+	{ "tif_combat_style", "tactical", A + N, "classic: hold cover, peek and shoot, steady pushes. tactical: dodging, line-of-sight breaks, frequent flanks and flushes" },
 	{ "tif_difficulty_allies", "0", A, "Difficulty for soldiers on the players' side: 0 same as tif_difficulty, 1-4 their own level" },
 	{ "tif_damage_scale", "1", A, "Multiplier on soldier weapon damage" },
 	{ "tif_damage_friendly", "1", A, "Multiplier on damage dealt by soldiers on the players' side" },

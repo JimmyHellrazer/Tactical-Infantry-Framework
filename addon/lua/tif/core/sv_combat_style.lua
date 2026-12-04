@@ -28,7 +28,7 @@ ST.PROFILES = {
 local cv = GetConVar("tif_combat_style")
 
 function ST.Profile()
-	return ST.PROFILES[cv:GetString()] or ST.PROFILES.classic
+	return ST.PROFILES[cv:GetString()] or ST.PROFILES.tactical
 end
 
 function ST.Get(key)

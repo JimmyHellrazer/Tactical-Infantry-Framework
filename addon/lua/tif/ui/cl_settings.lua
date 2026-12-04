@@ -229,10 +229,6 @@ local function server_general(ui)
 	ui.Slider("Friendly kill forgotten after (seconds)", "tif_teamkill_forgive", 10, 1800, 0)
 	ui.Check("HL2 & addon NPC relations", "tif_hl2_npcs")
 	ui.Check("Crowd steering & unstacking", "tif_crowd")
-	ui.Check("Indoor CQB pacing", "tif_indoor_cqb")
-	ui.Check("Professional animations", "tif_professional")
-	ui.Check("Avoid blank bodygroups", "tif_no_blank_bodygroups",
-		"Skips empty submodels when randomizing NPCs (applies to new spawns)")
 end
 
 local function server_damage(ui)

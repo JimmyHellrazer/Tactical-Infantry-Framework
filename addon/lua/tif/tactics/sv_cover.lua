@@ -16,6 +16,9 @@ C.CHEST = 44
 C.HEAD = 60
 C.EDGE_STEP = 36
 C.EXCLUSION = 96
+C.SPREAD = 280
+C.SPREAD_WEIGHT = 1.4
+C.SPREAD_MAX = 2.5
 C.CACHE_TIME = 20
 C.MAX_TRACES = 110
 C.MAX_CANDIDATES = 16
@@ -242,6 +245,33 @@ function C.IsCoverEntity(ent)
 	return h >= 28 and w >= 20
 end
 
+local function crowd_penalty(npc, pos)
+	local spread, pen, stacked = C.SPREAD, 0, false
+	local near, n = Spatial.Near(pos, spread, crowdBuf, Spatial.SOLDIER)
+
+	for i = 1, n do
+		local other = near[i]
+		if other ~= npc then
+			local d = other:GetPos():Distance(pos)
+			if d < spread then
+				pen = pen + (1 - d / spread)
+				stacked = stacked or d < 80
+			end
+		end
+	end
+
+	for _, r in pairs(C.Reserved) do
+		if r.npc ~= npc and IsValid(r.npc) then
+			local d = r.pos:Distance(pos)
+			if d < spread then
+				pen = pen + (1 - d / spread)
+			end
+		end
+	end
+
+	return math.min(C.SPREAD_MAX, pen * C.SPREAD_WEIGHT) + (stacked and 2 or 0)
+end
+
 local function too_close_to_reserved(pos, npc)
 	for _, r in pairs(C.Reserved) do
 		if r.npc ~= npc and IsValid(r.npc) and r.pos:DistToSqr(pos) < C.EXCLUSION * C.EXCLUSION then
@@ -294,14 +324,7 @@ local function score(pt, npc, threat)
 		s = s - (1 - arch.aggression) * 1.2
 	end
 
-	local near, n = Spatial.Near(pt.pos, 80, crowdBuf, Spatial.SOLDIER)
-	for i = 1, n do
-		local other = near[i]
-		if other ~= npc and other:GetPos():DistToSqr(pt.pos) < 80 * 80 then
-			s = s - 2
-			break
-		end
-	end
+	s = s - crowd_penalty(npc, pt.pos)
 
 	if TIF.GOAP and TIF.GOAP.KillzonesEnabled() then
 		local kzPen = TIF.GOAP.KillzonePenalty(TIF.FactionOf(npc), pt.pos, CurTime())
