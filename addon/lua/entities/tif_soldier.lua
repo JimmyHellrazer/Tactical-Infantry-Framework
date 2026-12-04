@@ -402,6 +402,15 @@ function ENT:TIFHear(kind, pos, d2, src, faction)
 	TIF.Perception.Hear(self, kind, pos, d2, src, faction)
 end
 
+ENT.IDLE_THINK = 0.25
+
+function ENT:TIFIdleFar()
+	if self.tifTier ~= 3 or self.tifAct or self.tifSwitch or self.tifVeh or self.tifDying then return false end
+
+	local m, f, w = self.tifMove, self.tifFire, self.tifWep
+	return not (m and m.goal) and not (f and f.want) and not (w and w.reloadEnd > 0)
+end
+
 function ENT:RunBehaviour()
 	while true do
 		if not self.tifDead and not TIF.AIDisabled() then
@@ -410,7 +419,11 @@ function ENT:RunBehaviour()
 			TIF.Prof.End()
 		end
 
-		coroutine.yield()
+		if self:TIFIdleFar() then
+			coroutine.wait(self.IDLE_THINK)
+		else
+			coroutine.yield()
+		end
 	end
 end
 
@@ -543,7 +556,7 @@ function ENT:Think()
 		TIF.Prof.End()
 	end
 
-	self:NextThink(now)
+	self:NextThink(self:TIFIdleFar() and now + self.IDLE_THINK or now)
 	return true
 end
 

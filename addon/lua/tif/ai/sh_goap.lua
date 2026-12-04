@@ -4,7 +4,7 @@ local G = TIF.GOAP
 
 local FLAGS = bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED)
 
-local cvEnable = CreateConVar("tif_exp_goap", "0", FLAGS,
+local cvEnable = CreateConVar("tif_exp_goap", "1", FLAGS,
 	"Experimental: F.E.A.R.-style Goal-Oriented Action Planning (GOAP) combat AI (0 = legacy brain, 1 = GOAP)")
 local cvSquad = CreateConVar("tif_exp_goap_squad", "1", FLAGS,
 	"Experimental GOAP: Squad blackboard with suppress-and-flank handshakes, grenade flushes, and push windows")

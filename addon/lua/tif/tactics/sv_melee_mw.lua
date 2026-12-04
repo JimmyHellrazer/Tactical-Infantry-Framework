@@ -441,7 +441,7 @@ timer.Create("tif_melee_pairs", M.PAIR_EVERY, 0, function()
 	end
 end)
 
-hook.Add("EntityTakeDamage", "tif_melee_fight", function(ent, dmg)
+TIF.Damage.Add("react", "tif_melee_fight", function(ent, dmg)
 	local m = ent.tifMelee
 	if not (m and m.fight) then return end
 

@@ -255,7 +255,7 @@ hook.Add("EntityFireBullets", "tif_civilians", function(ent, data)
 	end
 end)
 
-hook.Add("EntityTakeDamage", "tif_civilians", function(target, dmg)
+TIF.Damage.Add("notify", "tif_civilians", function(target, dmg)
 	if next(list) == nil or not dmg:IsDamageType(DMG_BLAST) then return end
 
 	Civ.Scare(dmg:GetDamagePosition(), Civ.BLAST_RADIUS, 1)

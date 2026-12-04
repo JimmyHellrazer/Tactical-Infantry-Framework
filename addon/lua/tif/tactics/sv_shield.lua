@@ -571,7 +571,7 @@ function SH.Try(npc, c, now)
 	return SH.Start(npc, best, { yaw = byaw }) ~= nil
 end
 
-hook.Add("EntityTakeDamage", "tif_shield", function(ent, dmg)
+TIF.Damage.Add("pre", "tif_shield", function(ent, dmg)
 	local sc = ent.tifShield
 	if sc and not sc.done and not ent.tifShieldKilling then
 		local att = dmg:GetAttacker()

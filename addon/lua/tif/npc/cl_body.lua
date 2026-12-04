@@ -1924,21 +1924,21 @@ local function update(ent, st, dt, now)
 	local L = Bd.LOD
 	local off = L.on and not L.OnScreen(ent, st) and not ent:GetNW2Bool("tif_light", false)
 
-	if off then
-		st.lodN = (st.lodN or 0) + 1
+	if off and not woke and now < (st.offNext or 0) then
+		st.lodDt = (st.lodDt or 0) + dt
+		Bd.Stats.lodSkipped = (Bd.Stats.lodSkipped or 0) + 1
+		hide_placed(st)
+		return
+	end
 
-		if st.lodN < L.every and not woke then
-			st.lodDt = (st.lodDt or 0) + dt
-			Bd.Stats.lodSkipped = (Bd.Stats.lodSkipped or 0) + 1
-			hide_placed(st)
-			return
-		end
+	if off then
+		st.offNext = now + L.offInterval
 	end
 
 	if not off and not woke and far_skip(ent, st, dt, now) then return end
 
 	dt = dt + (st.lodDt or 0)
-	st.lodN, st.lodDt = 0, 0
+	st.lodDt = 0
 	st.offScreen = off
 	ent:SetPlaybackRate(0)
 	st.magClip, st.magU, st.magKey = nil, nil, nil
@@ -2023,12 +2023,12 @@ local function update(ent, st, dt, now)
 end
 
 local cvLOD = CreateClientConVar("tif_anim_lod", "1", true, false, "Soldiers out of view animate cheaply (no bone build, fewer updates)", 0, 1)
-local cvLODEvery = CreateClientConVar("tif_anim_lod_every", "4", true, false, "Soldiers out of view update every this many frames", 1, 16)
+local cvLODRate = CreateClientConVar("tif_anim_lod_rate", "10", true, false, "Soldiers out of view update this many times per second", 2, 30)
 local cvLODFar = CreateClientConVar("tif_anim_lod_far", "1", true, false, "Distant on-screen soldiers animate at a lower rate (60/30/20 Hz past 800/2000/4000 units)", 0, 1)
 Bd.LOD = Bd.LOD or {}
 local L = Bd.LOD
 L.NEAR, L.RADIUS, L.MARGIN, L.OFF_AFTER = 160, 64, 12, 0.3
-L.on, L.every = true, 4
+L.on, L.offInterval = true, 0.1
 L.eye, L.fwd, L.half = Vector(), Vector(1, 0, 0), math.pi
 L.view = nil
 L.FAR = { { 800, 0 }, { 2000, 1 / 60 }, { 4000, 1 / 30 } }
@@ -2058,7 +2058,7 @@ end)
 
 function L.Frame()
 	L.on = cvLOD:GetBool()
-	L.every = math.max(1, cvLODEvery:GetInt())
+	L.offInterval = 1 / math.Clamp(cvLODRate:GetFloat(), 2, 30)
 	local v = L.view
 
 	if not L.on or not v or RealTime() - v.t > 0.5 then

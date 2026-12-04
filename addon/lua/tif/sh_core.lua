@@ -23,6 +23,20 @@ function TIF.CanUseDev(ply)
 	return ply:IsSuperAdmin()
 end
 
+TIF.Damage = TIF.Damage or { Handlers = { pre = {}, scale = {}, react = {}, notify = {} } }
+
+function TIF.Damage.Add(stage, name, fn)
+	local list = TIF.Damage.Handlers[stage]
+	for _, h in ipairs(list) do
+		if h.name == name then
+			h.fn = fn
+			return
+		end
+	end
+
+	list[#list + 1] = { name = name, fn = fn }
+end
+
 function TIF.RequireDev(ply, what)
 	if TIF.CanUseDev(ply) then return true end
 

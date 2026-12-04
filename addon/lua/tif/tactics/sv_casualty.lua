@@ -301,7 +301,7 @@ timer.Create("tif_casualty_tick", 0.5, 0, function()
 	end
 end)
 
-hook.Add("EntityTakeDamage", "tif_casualty", function(ent, dmg)
+TIF.Damage.Add("react", "tif_casualty", function(ent, dmg)
 	if ent.TIFSoldier then
 		CAS.TryDown(ent, dmg)
 	end

@@ -32,7 +32,7 @@ function TIF.ViewScale()
 	return math.max(0.1, cvView:GetFloat())
 end
 
-hook.Add("EntityTakeDamage", "tif_side_damage", function(target, dmg)
+TIF.Damage.Add("scale", "tif_side_damage", function(target, dmg)
 	if not dmg:IsDamageType(DMG_BLAST) then return end
 
 	local att = dmg:GetAttacker()

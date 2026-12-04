@@ -325,7 +325,7 @@ local function ClientPanel(panel)
 
 	Section(panel, "Animation & IK", true, function(ui)
 		ui.Check("Out-of-view animation LOD", "tif_anim_lod")
-		ui.Slider("Out-of-view update interval", "tif_anim_lod_every", 1, 16, 0, "Frames skipped per off-screen soldier")
+		ui.Slider("Out-of-view updates per second", "tif_anim_lod_rate", 2, 30, 0, "How often soldiers you can't see animate")
 		ui.Check("Distant soldiers animate at a lower rate", "tif_anim_lod_far", "60/30/20 updates per second past 800/2000/4000 units")
 		ui.Check("Foot IK on slopes & steps", "tif_foot_ik")
 		ui.Slider("Foot IK range", "tif_foot_ik_range", 300, 4000, 0)
@@ -613,10 +613,10 @@ end
 
 local function ExperimentalPanel(panel)
 	panel:ClearControls()
-	panel:Help("Experimental features (off by default)")
+	panel:Help("Experimental features")
 
 	Section(panel, "GOAP AI", true, function(ui)
-		ui.Check("GOAP combat AI", "tif_exp_goap", "Replaces the legacy combat brain")
+		ui.Check("GOAP combat AI", "tif_exp_goap", "On by default. Turn off to use the legacy combat brain")
 		ui.Check("Squad tactics", "tif_exp_goap_squad")
 		ui.Check("Avoid killzones", "tif_exp_goap_killzones")
 		ui.Check("Read enemy state", "tif_exp_goap_player_read")

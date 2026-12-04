@@ -78,7 +78,7 @@ hook.Add("PlayerFootstep", "tif_events", function(ply, pos)
 end)
 
 local lastBlast = 0
-hook.Add("EntityTakeDamage", "tif_events", function(target, dmg)
+TIF.Damage.Add("notify", "tif_events", function(target, dmg)
 	if not dmg:IsDamageType(DMG_BLAST) then return end
 
 	local now = CurTime()

@@ -6,7 +6,7 @@ local function npcish(e)
 	return IsValid(e) and (e:IsNPC() or (e.IsNextBot and e:IsNextBot()))
 end
 
-hook.Add("EntityTakeDamage", "tif_door_bump", function(ent, dmg)
+TIF.Damage.Add("pre", "tif_door_bump", function(ent, dmg)
 	if not cv:GetBool() or not IsValid(ent) or ent:GetClass() ~= "prop_door_rotating" then
 		return
 	end

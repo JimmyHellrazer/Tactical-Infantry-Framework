@@ -543,7 +543,7 @@ function D.Recycle(list, now, maxD, onRemove, players)
 	end
 end
 
-hook.Add("EntityTakeDamage", "tif_director_intensity", function(target, dmg)
+TIF.Damage.Add("notify", "tif_director_intensity", function(target, dmg)
 	if not target:IsPlayer() then return end
 	local a = dmg:GetAttacker()
 	if IsValid(a) and a.TIFSoldier then D.Intensity = D.Intensity + dmg:GetDamage() end

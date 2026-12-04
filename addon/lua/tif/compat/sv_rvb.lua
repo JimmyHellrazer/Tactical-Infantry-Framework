@@ -808,7 +808,7 @@ hook.Add("PlayerUse", "tif_rvb", function(ply, ent)
 	end
 end)
 
-hook.Add("EntityTakeDamage", "tif_rvb_npcff", function(target, dmg)
+TIF.Damage.Add("pre", "tif_rvb_npcff", function(target, dmg)
 	if not (IsValid(target) and target.TIFSoldier) then return end
 
 	local att = dmg:GetAttacker()

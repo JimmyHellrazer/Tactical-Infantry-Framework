@@ -993,7 +993,7 @@ Baseline bench (bench_50_battle_0_38_60.txt, gm_construct, 50 soldiers): client 
 feet 11 ms/s; server 2.57 ms a tick (17%), perception the largest share (0.89 ms).
 - Cause: cl_body update ends in ent:SetupBones() for every soldier every frame (to place the gun from the hand): an
   8-layer bone build plus the IK / feet callbacks, also for soldiers behind the camera the engine would never build.
-- cl_body Bd.LOD (tif_anim_lod 1, tif_anim_lod_every 4): MW19 soldiers outside the view cone (EyePos / EyeAngles, the
+- cl_body Bd.LOD (tif_anim_lod 1, tif_anim_lod_rate 10): MW19 soldiers outside the view cone (EyePos / EyeAngles, the
   wider of the player's and the view setup's fov, 16:9 aware, +12 deg and the body's radius; always full within 160;
   flashlight carriers always full: their beam lights what's on screen) compose every 4th frame with the skipped time
   carried in (foot phase, footsteps: cl_foley takes the range crossed) and skip the bone build, gun / mag / sling /

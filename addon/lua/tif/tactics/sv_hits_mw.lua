@@ -474,7 +474,7 @@ end)
 
 hook.Add("EntityRemoved", "tif_long_death_list", function(ent) H.DyingLong[ent] = nil end)
 
-hook.Add("EntityTakeDamage", "tif_long_death_hit", function(ent, dmg)
+TIF.Damage.Add("react", "tif_long_death_hit", function(ent, dmg)
 	local dy = ent.TIFSoldier and ent.tifDying
 	if dy and dy.chain and not dy.shotEnd and dmg:GetDamage() > 0 then
 		H.ShotEnd(ent, dmg:GetDamagePosition(), dmg:GetDamageForce())
@@ -883,7 +883,7 @@ local function knock_think(npc, now)
 	return true
 end
 
-hook.Add("EntityTakeDamage", "tif_knock_damage", function(ent, dmg)
+TIF.Damage.Add("pre", "tif_knock_damage", function(ent, dmg)
 	local owner = ent.tifKnockOwner
 	if IsValid(owner) and owner.tifKnock and owner.tifKnock.rag == ent and not owner.tifDead then
 		owner:TakeDamageInfo(dmg)
@@ -910,7 +910,7 @@ end
 
 local cvBlast = GetConVar("tif_blast_scale")
 
-hook.Add("EntityTakeDamage", "tif_blast_scale", function(ent, dmg)
+TIF.Damage.Add("scale", "tif_blast_scale", function(ent, dmg)
 	if ent.TIFSoldier and real_blast(dmg) then
 		dmg:ScaleDamage(math.max(0, cvBlast:GetFloat()))
 	end

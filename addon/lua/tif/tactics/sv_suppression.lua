@@ -142,7 +142,7 @@ hook.Add("EntityFireBullets", "tif_suppression", function(shooter, data)
 end)
 
 local lastBlast = { pos = Vector(), time = 0 }
-hook.Add("EntityTakeDamage", "tif_suppression", function(target, dmg)
+TIF.Damage.Add("notify", "tif_suppression", function(target, dmg)
 	if not dmg:IsDamageType(DMG_BLAST) then return end
 
 	local blastPos = dmg:GetDamagePosition()
