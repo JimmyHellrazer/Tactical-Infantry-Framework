@@ -27,9 +27,7 @@ local function clip(npc, name)
 end
 
 local function trace(a, b, skip)
-	return util.TraceLine({ start = a, endpos = b, mask = MASK, filter = function(x)
-		return x ~= skip and not (x:IsNPC() or x:IsNextBot() or x:IsPlayer())
-	end })
+	return TIF.TraceWorld(a, b, skip, MASK)
 end
 
 local function standable(npc, p)

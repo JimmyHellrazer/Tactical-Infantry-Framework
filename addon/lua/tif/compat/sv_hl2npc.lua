@@ -152,23 +152,44 @@ TIF.DRG_PRIO = 10
 local DISP = { [TIF.REL_HOSTILE] = D_HT, [TIF.REL_ALLY] = D_LI, [TIF.REL_NEUTRAL] = D_NU }
 local NOTICE_RANGE = 4000
 
+local NOTICE_CHECKS = 4
+local noticeList, noticePool = {}, {}
+
+local function by_dist(a, b)
+	return a.d < b.d
+end
+
 local function notice_soldiers(npc)
 	local enemy = npc:GetEnemy()
 	if IsValid(enemy) and enemy:Health() > 0 then return end
 
-	local pos, best, bestD = npc:GetPos(), nil, NOTICE_RANGE * NOTICE_RANGE
+	local pos, r2, n = npc:GetPos(), NOTICE_RANGE * NOTICE_RANGE, 0
 	for s, d in pairs(npc.tifRelTo) do
 		if d == D_HT and IsValid(s) and not s.tifDead then
 			local dist = pos:DistToSqr(s:GetPos())
-			if dist < bestD and npc:Visible(s) then
-				best, bestD = s, dist
+			if dist < r2 then
+				n = n + 1
+				local slot = noticePool[n] or {}
+				noticePool[n] = slot
+				slot.s, slot.d = s, dist
+				noticeList[n] = slot
 			end
 		end
 	end
 
-	if best then
-		npc:UpdateEnemyMemory(best, best:GetPos())
-		npc:SetEnemy(best, true)
+	for i = #noticeList, n + 1, -1 do
+		noticeList[i] = nil
+	end
+
+	table.sort(noticeList, by_dist)
+
+	for i = 1, math.min(n, NOTICE_CHECKS) do
+		local s = noticeList[i].s
+		if npc:Visible(s) then
+			npc:UpdateEnemyMemory(s, s:GetPos())
+			npc:SetEnemy(s, true)
+			return
+		end
 	end
 end
 
@@ -192,7 +213,7 @@ local function sync()
 		if not IsValid(npc) then
 			table.remove(TIF.NPCs, i)
 		elseif npc:IsNPC() and npc:Health() > 0 and TIF.FactionOf(npc) then
-			npc.tifRelTo = npc.tifRelTo or {}
+			npc.tifRelTo = npc.tifRelTo or setmetatable({}, { __mode = "k" })
 
 			for _, s in ipairs(TIF.Soldiers) do
 				if IsValid(s) and not s.tifDead then
@@ -206,7 +227,7 @@ local function sync()
 
 			notice_soldiers(npc)
 		elseif npc.IsDrGNextbot and isfunction(npc.SetEntityRelationship) and npc:Health() > 0 and TIF.FactionOf(npc) then
-			npc.tifRelTo = npc.tifRelTo or {}
+			npc.tifRelTo = npc.tifRelTo or setmetatable({}, { __mode = "k" })
 
 			for _, s in ipairs(TIF.Soldiers) do
 				if IsValid(s) and not s.tifDead then

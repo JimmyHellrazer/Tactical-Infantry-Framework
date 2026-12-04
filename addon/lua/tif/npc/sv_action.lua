@@ -150,10 +150,46 @@ local smoothstep = rtxlib.math.Smoothstep
 local HULL_MIN = Vector(-12, -12, 0)
 local HULL_MAX = Vector(12, 12, 40)
 local STEP_UP = Vector(0, 0, 4)
+local ROOT_POS, ROOT_LIFT, ROOT_SLIDE = Vector(), Vector(), Vector()
 local SCRATCH_ANG = Angle(0, 0, 0)
 local hullOut1, hullOut2 = {}, {}
 local hullTrace1 = { mins = HULL_MIN, maxs = HULL_MAX, mask = MASK_NPCSOLID_BRUSHONLY, output = hullOut1 }
 local hullTrace2 = { mins = HULL_MIN, maxs = HULL_MAX, mask = MASK_NPCSOLID_BRUSHONLY, output = hullOut2 }
+
+local function root_move(npc, curPos, pos)
+	local liftedTarget = ROOT_LIFT
+	liftedTarget:SetUnpacked(pos.x, pos.y, pos.z + STEP_UP.z)
+	curPos.z = curPos.z + STEP_UP.z
+	hullTrace1.start, hullTrace1.endpos, hullTrace1.filter = curPos, liftedTarget, npc
+	local tr = util.TraceHull(hullTrace1)
+	local hitPos = tr.HitPos
+
+	if tr.Hit and not tr.StartSolid and tr.HitNormal then
+		local normX, normY = tr.HitNormal.x, tr.HitNormal.y
+		local normLenSqr = normX * normX + normY * normY
+
+		if normLenSqr > 0.01 then
+			local invLen = 1 / math.sqrt(normLenSqr)
+			normX, normY = normX * invLen, normY * invLen
+			local remX, remY = liftedTarget.x - hitPos.x, liftedTarget.y - hitPos.y
+			local dot = remX * normX + remY * normY
+			local slideX, slideY = remX - normX * dot, remY - normY * dot
+
+			if slideX * slideX + slideY * slideY > 0.01 then
+				ROOT_SLIDE:SetUnpacked(hitPos.x + slideX, hitPos.y + slideY, hitPos.z)
+				hullTrace2.start, hullTrace2.endpos, hullTrace2.filter = hitPos, ROOT_SLIDE, npc
+				local slideTr = util.TraceHull(hullTrace2)
+
+				if not slideTr.StartSolid then
+					hitPos = slideTr.HitPos
+				end
+			end
+		end
+	end
+
+	ROOT_POS:SetUnpacked(hitPos.x, hitPos.y, hitPos.z - STEP_UP.z)
+	npc:SetPos(ROOT_POS)
+end
 
 function Action.Tick(npc, now)
 	local act = npc.tifAct
@@ -181,9 +217,14 @@ function Action.Tick(npc, now)
 		npc:SetAngles(SCRATCH_ANG)
 	elseif act.root then
 		local rootX, rootY, rootYaw = Action.RootAt(act.clip, progress)
-		local rad = math.rad(act.startYaw)
-		local cosY, sinY = math.cos(rad), math.sin(rad)
-		local pos = Vector(act.startPos.x + rootX * cosY - rootY * sinY, act.startPos.y + rootX * sinY + rootY * cosY, targetZ)
+		if not act.cosY then
+			local rad = math.rad(act.startYaw)
+			act.cosY, act.sinY = math.cos(rad), math.sin(rad)
+		end
+
+		local cosY, sinY = act.cosY, act.sinY
+		local pos = ROOT_POS
+		pos:SetUnpacked(act.startPos.x + rootX * cosY - rootY * sinY, act.startPos.y + rootX * sinY + rootY * cosY, targetZ)
 
 		if act.warp then
 			pos.x, pos.y = pos.x + act.warp.dx * warpFrac, pos.y + act.warp.dy * warpFrac
@@ -193,34 +234,7 @@ function Action.Tick(npc, now)
 		if act.noTrace then
 			npc:SetPos(pos)
 		else
-			local liftedTarget = pos + STEP_UP
-			hullTrace1.start, hullTrace1.endpos, hullTrace1.filter = curPos + STEP_UP, liftedTarget, npc
-			local tr = util.TraceHull(hullTrace1)
-			local hitPos = tr.HitPos
-
-			if tr.Hit and not tr.StartSolid and tr.HitNormal then
-				local normX, normY = tr.HitNormal.x, tr.HitNormal.y
-				local normLenSqr = normX * normX + normY * normY
-
-				if normLenSqr > 0.01 then
-					local invLen = 1 / math.sqrt(normLenSqr)
-					normX, normY = normX * invLen, normY * invLen
-					local remX, remY = liftedTarget.x - hitPos.x, liftedTarget.y - hitPos.y
-					local dot = remX * normX + remY * normY
-					local slideX, slideY = remX - normX * dot, remY - normY * dot
-
-					if slideX * slideX + slideY * slideY > 0.01 then
-						hullTrace2.start, hullTrace2.endpos, hullTrace2.filter = hitPos, Vector(hitPos.x + slideX, hitPos.y + slideY, hitPos.z), npc
-						local slideTr = util.TraceHull(hullTrace2)
-
-						if not slideTr.StartSolid then
-							hitPos = slideTr.HitPos
-						end
-					end
-				end
-			end
-
-			npc:SetPos(hitPos - STEP_UP)
+			root_move(npc, curPos, pos)
 		end
 
 		SCRATCH_ANG.y = act.startYaw + rootYaw

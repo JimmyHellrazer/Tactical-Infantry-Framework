@@ -403,6 +403,33 @@ function ENT:TIFHear(kind, pos, d2, src, faction)
 end
 
 ENT.IDLE_THINK = 0.25
+ENT.AIM_SYNC = 0.05
+
+function ENT:TIFSyncAim()
+	if math.abs(self.tifPitch - self:GetTIFAimPitch()) > 0.75 then
+		self:SetTIFAimPitch(self.tifPitch)
+	end
+
+	local fw = self.tifFire
+	local look = (fw and fw.want and fw.aimPos) or self.tifAimAt or self.tifFace
+	local sent = self.tifLookSent
+
+	if look then
+		if not sent or sent:DistToSqr(look) > 32 * 32 then
+			if sent then
+				sent.x, sent.y, sent.z = look.x, look.y, look.z
+			else
+				sent = Vector(look)
+				self.tifLookSent = sent
+			end
+
+			self:SetNW2Vector("tif_look", sent)
+		end
+	elseif sent then
+		self.tifLookSent = nil
+		self:SetNW2Vector("tif_look", vector_origin)
+	end
+end
 
 function ENT:TIFIdleFar()
 	if self.tifTier ~= 3 or self.tifAct or self.tifSwitch or self.tifVeh or self.tifDying then return false end
@@ -522,28 +549,9 @@ function ENT:Think()
 
 		self.tifPitch = math.Approach(self.tifPitch or 0, want, 220 * dt)
 
-		if math.abs(self.tifPitch - self:GetTIFAimPitch()) > 0.75 then
-			self:SetTIFAimPitch(self.tifPitch)
-		end
-
-		local fw = self.tifFire
-		local look = (fw and fw.want and fw.aimPos) or self.tifAimAt or self.tifFace
-		local sent = self.tifLookSent
-
-		if look then
-			if not sent or sent:DistToSqr(look) > 32 * 32 then
-				if sent then
-					sent.x, sent.y, sent.z = look.x, look.y, look.z
-				else
-					sent = Vector(look)
-					self.tifLookSent = sent
-				end
-
-				self:SetNW2Vector("tif_look", sent)
-			end
-		elseif sent then
-			self.tifLookSent = nil
-			self:SetNW2Vector("tif_look", vector_origin)
+		if now >= (self.tifAimSyncAt or 0) then
+			self.tifAimSyncAt = now + self.AIM_SYNC
+			self:TIFSyncAim()
 		end
 
 		TIF.Weapon.Think(self, now)

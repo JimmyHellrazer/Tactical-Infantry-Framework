@@ -3,6 +3,8 @@ TIF.Move = TIF.Move or {}
 local Move = TIF.Move
 
 TIF.Building = TIF.Building or {}
+TIF.Prof = TIF.Prof or {}
+local Prof = TIF.Prof
 local BLD = TIF.Building
 
 BLD.MAX_ROOM_AREAS = 60
@@ -248,6 +250,7 @@ end
 
 function BLD.Scan(pos, radius)
 	radius = radius or 1000
+	Prof.Begin("building_scan")
 
 	for _, ent in ipairs(ents.FindInSphere(pos, radius)) do
 		if BLD.DOOR_CLASSES[ent:GetClass()] then
@@ -270,6 +273,7 @@ function BLD.Scan(pos, radius)
 		end
 	end
 
+	Prof.End()
 	return out
 end
 
@@ -407,11 +411,14 @@ function BLD.RoomAt(pos)
 	return BLD.RoomOf(a)
 end
 
+local function in_room(area, room)
+	return IsValid(area) and BLD.RoomOfArea[area:GetID()] == room
+end
+
 function BLD.DoorsOf(room)
 	local out = {}
 	for _, d in ipairs(BLD.Doors) do
-		local ra, rb = BLD.RoomOf(d.areaA), BLD.RoomOf(d.areaB)
-		if ra == room or rb == room then
+		if in_room(d.areaA, room) or in_room(d.areaB, room) then
 			out[#out + 1] = d
 		end
 	end

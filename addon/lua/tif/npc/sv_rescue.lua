@@ -76,9 +76,7 @@ timer.Create("tif_rescue", 2, 0, function()
 	end
 
 	if cvRescueAll:GetBool() then
-		local allEnts = ents.GetAll()
-		for i = 1, #allEnts do
-			local ent = allEnts[i]
+		for _, ent in ents.Iterator() do
 			if (ent:IsNPC() or ent:IsNextBot()) and not ent.tifArchId then
 				candidates[#candidates + 1] = ent
 			end

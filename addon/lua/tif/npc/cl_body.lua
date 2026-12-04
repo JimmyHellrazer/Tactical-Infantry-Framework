@@ -1068,6 +1068,31 @@ local function track_velocity(ent, st, dt)
 	return speed, relAng
 end
 
+local slingActs, proneActs = {}, {}
+
+local function sling_act(name)
+	local v = slingActs[name]
+	if v ~= nil then return v end
+
+	local mwx = string.match(name, "^mwx_(%a+)_")
+	v = (mwx == "smoke" or mwx == "phone" or mwx == "water") or string.find(name, "_grenade", 1, true) ~= nil
+		or string.sub(name, 1, 10) == "mwg_throw_" or string.sub(name, 1, 10) == "mwls_help_" or string.sub(name, 1, 5) == "mwbr_"
+		or (string.sub(name, 1, 8) == "mws_sit_" and string.sub(name, 1, 11) ~= "mws_sit_gun")
+	slingActs[name] = v
+	return v
+end
+
+local function prone_act(name)
+	local v = proneActs[name]
+	if v ~= nil then return v end
+
+	v = string.sub(name, 1, 10) == "mwg_throw_" or name == "mwp_flash" or string.sub(name, 1, 8) == "mwp_csta"
+		or string.sub(name, 1, 8) == "mwp_csto" or string.sub(name, 1, 9) == "mwp_dive_" or string.sub(name, 1, 9) == "mwp_turn_"
+		or string.sub(name, 1, 12) == "mwz_fire_pr_"
+	proneActs[name] = v
+	return v
+end
+
 local function read_act(ent, st, now)
 	local actName = ent:GetNW2String("tif_act", "")
 
@@ -1103,10 +1128,7 @@ local function read_act(ent, st, now)
 	st.handLight = false
 	st.alertPosture = not st.cqbMode and (aware == 0 or aware == 1 or aware == 4)
 
-	local mwxAct = string.match(actName, "^mwx_(%a+)_")
-	local slingAct = (mwxAct == "smoke" or mwxAct == "phone" or mwxAct == "water") or string.find(actName, "_grenade", 1, true) ~= nil
-		or string.sub(actName, 1, 10) == "mwg_throw_" or string.sub(actName, 1, 10) == "mwls_help_" or string.sub(actName, 1, 5) == "mwbr_"
-		or (string.sub(actName, 1, 8) == "mws_sit_" and string.sub(actName, 1, 11) ~= "mws_sit_gun")
+	local slingAct = sling_act(actName)
 
 	local carried = IsValid(st.gun) and (st.gun.tifHold or st.gun.tifFree) and actClip ~= nil and Bd.ClipCarriesGun(actClip)
 	st.slung = (slingAct and not carried) or false
@@ -1516,9 +1538,7 @@ local function compose(ent, st, dt, now)
 	st.legCycle = st.legCycle or {}
 
 	local actName, actClip, baseClip, caim = read_act(ent, st, now)
-	local proneAct = actClip and (string.sub(actName, 1, 10) == "mwg_throw_" or actName == "mwp_flash" or string.sub(actName, 1, 8) == "mwp_csta"
-		or string.sub(actName, 1, 8) == "mwp_csto" or string.sub(actName, 1, 9) == "mwp_dive_" or string.sub(actName, 1, 9) == "mwp_turn_"
-		or string.sub(actName, 1, 12) == "mwz_fire_pr_")
+	local proneAct = actClip and prone_act(actName)
 	local PR = (st.vbProne and not proneAct) and legs.prone or nil
 	local LT
 

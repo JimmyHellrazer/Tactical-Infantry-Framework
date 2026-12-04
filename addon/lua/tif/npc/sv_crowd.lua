@@ -1,5 +1,6 @@
 local TIF = TIF
 TIF.Crowd = TIF.Crowd or {}
+TIF.Civ = TIF.Civ or {}
 local Crowd = TIF.Crowd
 TIF.Prof = TIF.Prof or {}
 local Prof = TIF.Prof
@@ -47,31 +48,34 @@ local function clear_query(n)
 	end
 end
 
+local bodyCount = 0
+
+local function add_body(ent, isTif)
+	bodyCount = bodyCount + 1
+	local body = bodyPool[bodyCount]
+
+	if not body then
+		body = { vel = Vector() }
+		bodyPool[bodyCount] = body
+	end
+
+	local vel = (ent.loco and ent.loco:GetVelocity()) or ent:GetVelocity()
+	local pos = ent:GetPos()
+	body.idx = bodyCount
+	body.e = ent
+	body.pos = pos
+	body.vel.x, body.vel.y, body.vel.z = vel.x, vel.y, 0
+	body.tif = isTif
+	bodyList[bodyCount] = body
+	bodyHash:Insert(body, pos.x, pos.y, pos.z)
+end
+
 function Crowd.Bodies(now)
 	if now - lastScanTime < 0.1 then return bodyList end
 
 	lastScanTime = now
 	bodyHash:Clear()
-	local count = 0
-	local function add_body(ent, isTif)
-		count = count + 1
-		local body = bodyPool[count]
-
-		if not body then
-			body = { vel = Vector() }
-			bodyPool[count] = body
-		end
-
-		local vel = (ent.loco and ent.loco:GetVelocity()) or ent:GetVelocity()
-		local pos = ent:GetPos()
-		body.idx = count
-		body.e = ent
-		body.pos = pos
-		body.vel.x, body.vel.y, body.vel.z = vel.x, vel.y, 0
-		body.tif = isTif
-		bodyList[count] = body
-		bodyHash:Insert(body, pos.x, pos.y, pos.z)
-	end
+	bodyCount = 0
 
 	local soldiers = TIF.Soldiers
 	if soldiers then
@@ -83,13 +87,9 @@ function Crowd.Bodies(now)
 		end
 	end
 
-	if TIF.Civ and TIF.Civ.List then
-		local civs = TIF.Civ.List()
-		for i = 1, #civs do
-			local civ = civs[i]
-			if not civ.gone and not civ.dead then
-				add_body(civ, true)
-			end
+	for civ in pairs(TIF.Civ.Set()) do
+		if IsValid(civ) and not civ.gone and not civ.dead then
+			add_body(civ, true)
 		end
 	end
 
@@ -111,7 +111,7 @@ function Crowd.Bodies(now)
 		end
 	end
 
-	for i = #bodyList, count + 1, -1 do
+	for i = #bodyList, bodyCount + 1, -1 do
 		bodyList[i] = nil
 	end
 

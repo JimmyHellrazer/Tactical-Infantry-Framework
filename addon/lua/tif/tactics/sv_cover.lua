@@ -389,10 +389,36 @@ local function is_avoided(avoid, pos)
 		return false
 end
 
+C.RANK_MAX = 14
+local rankPool, rankOut = {}, {}
+
+local function rank_insert(n, spot, pre)
+	if n >= C.RANK_MAX and pre <= rankOut[n].pre then return n end
+
+	local slot
+	if n < C.RANK_MAX then
+		n = n + 1
+		slot = rankPool[n] or {}
+		rankPool[n] = slot
+	else
+		slot = rankOut[n]
+	end
+
+	slot.spot, slot.pre = spot, pre
+	local i = math_min(n, C.RANK_MAX)
+	while i > 1 and rankOut[i - 1].pre < pre do
+		rankOut[i] = rankOut[i - 1]
+		i = i - 1
+	end
+
+	rankOut[i] = slot
+	return n
+end
+
 local function rank_baked(npc, threat, center, radius, npcPos, maxTravel2, avoid)
 	local CM = TIF.CoverMap
 	local found, count = CM.Query(center, radius, octreeScratch)
-	local ranked = {}
+	local n, total = 0, 0
 	local arch = npc.tifArch
 	local lo, hi = arch.prefRange[1], arch.prefRange[2]
 
@@ -413,19 +439,22 @@ local function rank_baked(npc, threat, center, radius, npcPos, maxTravel2, avoid
 				local pre = dot * 1.5 - off / 400 - travel / 350
 					+ ((not spot.high or spot.edgeL or spot.edgeR) and 1.2 or 0)
 					+ (spot.source == "ain_hint" and 0.6 or (spot.source == "ain" and 0.2 or 0))
-				ranked[#ranked + 1] = { spot = spot, pre = pre }
+				total = total + 1
+				n = rank_insert(n, spot, pre)
 			end
 		end
 	end
 
-	table.sort(ranked, function(a, b) return a.pre > b.pre end)
+	for i = #rankOut, n + 1, -1 do
+		rankOut[i] = nil
+	end
 
-	return ranked
+	return rankOut, total
 end
 
-local function search_baked(npc, threat, threatEye, ranked, traces, stats, opts)
+local function search_baked(npc, threat, threatEye, ranked, total, traces, stats, opts)
 	local best, bestScore, tested, bakedUsable = nil, nil, 0, 0
-	stats.baked = #ranked
+	stats.baked = total
 
 	local limit = math_min(#ranked, 14)
 	for i = 1, limit do
@@ -503,9 +532,9 @@ local function wall_probes(threat, center, radius, traces, now, seen)
 
 	for _, off in ipairs({ side * radius * 0.45, -side * radius * 0.45, fwd * radius * 0.35 }) do
 		local o = center + off
-		local g = line(o + Vector(0, 0, 40), o - Vector(0, 0, 120))
+		local g = spend(traces, 1) and line(o + Vector(0, 0, 40), o - Vector(0, 0, 120))
 
-		if g.Hit and not g.StartSolid then
+		if g and g.Hit and not g.StartSolid then
 			fan(Vector(g.HitPos), toThreat, 110, 6, radius * 0.6)
 		end
 	end
@@ -637,17 +666,17 @@ function C.Find(npc, threat, opts)
 	local bakedUsable = 0
 	local CM = TIF.CoverMap
 	if CM and CM.Enabled and CM.Enabled() and CM.Query then
-		local ranked = rank_baked(npc, threat, center, radius, npcPos, maxTravel2, avoid)
-		best, bestScore, tested, bakedUsable = search_baked(npc, threat, threatEye, ranked, traces, stats, opts)
+		local ranked, total = rank_baked(npc, threat, center, radius, npcPos, maxTravel2, avoid)
+		best, bestScore, tested, bakedUsable = search_baked(npc, threat, threatEye, ranked, total, traces, stats, opts)
 	end
 
 	local seen = {}
-	local probes = {}
+	local probes, propProbes = {}, {}
 	if not best or not best.canShoot or bakedUsable < 3 then
 		probes = wall_probes(threat, center, radius, traces, now, seen)
+		propProbes = prop_probes(threat, threatEye, center, radius, npcPos, maxTravel2, traces, seen)
 	end
 
-	local propProbes = prop_probes(threat, threatEye, center, radius, npcPos, maxTravel2, traces, seen)
 	stats.props = #propProbes
 
 	for _, p in ipairs(probes) do

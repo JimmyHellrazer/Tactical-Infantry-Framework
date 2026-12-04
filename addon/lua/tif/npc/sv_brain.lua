@@ -1297,10 +1297,6 @@ function B.Think(npc, dt)
 	npc.tifPrimary = c and c.ent or nil
 	npc.tifPrimaryC = c
 
-	if (npc.tifAware or AW.UNAWARE) > AW.UNAWARE or (npc.tifMove and npc.tifMove.goal ~= nil) then
-		Move.UpdateThreatAreas(npc)
-	end
-
 	update_awareness(npc, c, now)
 
 	local st = npc.tifAware

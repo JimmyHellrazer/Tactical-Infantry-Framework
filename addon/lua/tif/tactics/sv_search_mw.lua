@@ -18,9 +18,7 @@ local function yaw_dir(y)
 end
 
 local function trace(a, b, skip)
-	return util.TraceLine({ start = a, endpos = b, mask = MASK_SOLID, filter = function(x)
-		return x ~= skip and not (x:IsNPC() or x:IsNextBot() or x:IsPlayer())
-	end })
+	return TIF.TraceWorld(a, b, skip, MASK_SOLID)
 end
 
 function S.Use(npc)

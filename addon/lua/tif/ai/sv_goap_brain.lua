@@ -193,6 +193,20 @@ function G.Clear(npc)
 	end
 end
 
+local function build_world(npc, c, now)
+	Prof.Begin("goap_world")
+	local world = G.BuildWorld(npc, c, now)
+	Prof.End()
+	return world
+end
+
+local function choose(world, npc)
+	Prof.Begin("goap_plan")
+	local goal, plan, cost, prio = RGOAP.Choose(G.Planner, G.Goals, world, npc)
+	Prof.End()
+	return goal, plan, cost, prio
+end
+
 function G.Think(npc, c, awareState, now)
 	if Prof then Prof.Begin("goap") end
 
@@ -222,7 +236,7 @@ function G.Think(npc, c, awareState, now)
 	end
 
 	local st = state_of(npc)
-	local world = G.BuildWorld(npc, c, now)
+	local world = build_world(npc, c, now)
 	local ctx = { c = c, world = world, aware = awareState, actionData = st.actionData }
 
 	local urgent = needs_urgent_replan(st, world)
@@ -230,7 +244,7 @@ function G.Think(npc, c, awareState, now)
 
 	if urgent or periodic then
 		st.nextReplan = now + G.REPLAN_INTERVAL
-		local bestGoal, bestPlan, _, bestPrio = RGOAP.Choose(G.Planner, G.Goals, world, npc)
+		local bestGoal, bestPlan, _, bestPrio = choose(world, npc)
 
 		local curPrio = 0
 		if st.goal and st.plan then
@@ -268,7 +282,7 @@ function G.Think(npc, c, awareState, now)
 			st.lastOrder = world.squadOrder
 
 			if not start_step(npc, st, ctx, now) then
-				local retryGoal, retryPlan, _, retryPrio = RGOAP.Choose(G.Planner, G.Goals, world, npc)
+				local retryGoal, retryPlan, _, retryPrio = choose(world, npc)
 				if retryGoal and retryPlan then
 					st.goal, st.priority, st.plan, st.step = retryGoal, retryPrio, retryPlan, 1
 					start_step(npc, st, ctx, now)
@@ -302,7 +316,7 @@ function G.Think(npc, c, awareState, now)
 			TIF.Event("goap", "stalled in ", name, ", replanning: ", npc.EntIndex and npc:EntIndex() or "?")
 		end
 
-		local g2, p2, _, pr2 = RGOAP.Choose(G.Planner, G.Goals, world, npc)
+		local g2, p2, _, pr2 = choose(world, npc)
 		if g2 and p2 then
 			if g2 ~= st.goal then st.goalSince = now end
 			st.goal, st.priority, st.plan, st.step = g2, pr2, p2, 1
@@ -335,7 +349,7 @@ function G.Think(npc, c, awareState, now)
 		end
 
 		if not st.action then
-			local g2, p2, _, pr2 = RGOAP.Choose(G.Planner, G.Goals, world, npc)
+			local g2, p2, _, pr2 = choose(world, npc)
 			if g2 and p2 then
 				if g2 ~= st.goal then st.goalSince = now end
 				st.goal, st.priority, st.plan, st.step = g2, pr2, p2, 1

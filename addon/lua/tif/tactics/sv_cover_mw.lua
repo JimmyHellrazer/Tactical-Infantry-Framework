@@ -1761,25 +1761,32 @@ local arcNpc
 local arcTr = { mins = Vector(-3, -3, -3), maxs = Vector(3, 3, 3), mask = MASK_SOLID,
 	filter = function(e) return e ~= arcNpc and not GR.IsGlass(e) end }
 
+GR.PLAN_TRACE_MAX = 900
+local planLeft = math.huge
+local flyA, flyB = Vector(), Vector()
+
 function GR.Fly(npc, src, vel, grav, T)
 	arcNpc = npc
 	local n = math.max(4, math.ceil(T / GR.STEP))
 	local dt = T / n
-	local prev = src
+	local prev, p = flyA, flyB
+	prev:Set(src)
 
 	for i = 1, n + GR.OVERSHOOT do
+		planLeft = planLeft - 1
+		if planLeft < 0 then return nil end
+
 		local t = i * dt
-		local p = src + vel * t
-		p.z = p.z - 0.5 * grav * t * t
+		p:SetUnpacked(src.x + vel.x * t, src.y + vel.y * t, src.z + vel.z * t - 0.5 * grav * t * t)
 		arcTr.start, arcTr.endpos = prev, p
 		local tr = util.TraceHull(arcTr)
 		if tr.StartSolid then return nil end
 		if tr.Hit then return tr.HitPos, tr.Entity end
 
-		prev = p
+		prev, p = p, prev
 	end
 
-	return prev, nil
+	return Vector(prev), nil
 end
 
 function GR.Clear(npc, land, target)
@@ -2014,7 +2021,7 @@ local function plan_at(npc, aim, srcs, want)
 	return nil, why
 end
 
-function GR.Plan(npc, target, srcs, exact)
+local function plan_search(npc, target, srcs, exact)
 	local plan, why = plan_at(npc, target, srcs, target)
 	if plan or exact then return plan, why end
 
@@ -2022,9 +2029,19 @@ function GR.Plan(npc, target, srcs, exact)
 	for i = 1, #aims do
 		plan = plan_at(npc, aims[i], srcs, target)
 		if plan then return plan end
+		if planLeft <= 0 then return nil, "trace budget" end
 	end
 
 	return nil, why
+end
+
+function GR.Plan(npc, target, srcs, exact)
+	Prof.Begin("grenade_plan")
+	planLeft = GR.PLAN_TRACE_MAX
+	local plan, why = plan_search(npc, target, srcs, exact)
+	planLeft = math.huge
+	Prof.End()
+	return plan, why
 end
 
 function GR.Srcs(npc, target, height, edgeSide)

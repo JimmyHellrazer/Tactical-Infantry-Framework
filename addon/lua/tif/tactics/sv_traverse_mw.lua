@@ -23,9 +23,7 @@ local CONTACT = { mantle = "warp_up_end", vault = "warp_up_apex", step = "warp_u
 local HANDBACK = { "code_move", "finish" }
 
 local function trace(a, b, skip)
-	return util.TraceLine({ start = a, endpos = b, mask = MASK_NPCSOLID, filter = function(x)
-		return x ~= skip and not (x:IsNPC() or x:IsNextBot() or x:IsPlayer())
-	end })
+	return TIF.TraceWorld(a, b, skip, MASK_NPCSOLID)
 end
 
 function T.Use(npc)

@@ -298,8 +298,8 @@ local function cost_fn(npc, now)
 	local loco = npc.loco
 	local step = loco:GetStepHeight() + 6
 	local drop = -loco:GetDeathDropHeight()
-	local threats = npc.tifThreatAreas or {}
-	local lanes = npc.tifFireLanes or {}
+	M.UpdateThreatAreas(npc)
+	local threats, lanes = npc.tifThreatAreas, npc.tifFireLanes
 	local nThreats, nLanes = #threats, #lanes
 	local rush = npc.tifArch and npc.tifArch.bomber
 	if rush then

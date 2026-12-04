@@ -37,6 +37,18 @@ function TIF.Damage.Add(stage, name, fn)
 	list[#list + 1] = { name = name, fn = fn }
 end
 
+local worldTr, worldSkip = {}
+
+local function world_filter(x)
+	return x ~= worldSkip and not (x:IsNPC() or x:IsNextBot() or x:IsPlayer())
+end
+
+function TIF.TraceWorld(a, b, skip, mask)
+	worldSkip = skip
+	worldTr.start, worldTr.endpos, worldTr.mask, worldTr.filter = a, b, mask, world_filter
+	return util.TraceLine(worldTr)
+end
+
 function TIF.RequireDev(ply, what)
 	if TIF.CanUseDev(ply) then return true end
 

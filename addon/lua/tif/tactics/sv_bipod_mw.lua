@@ -21,9 +21,7 @@ B.PRONE_HOLD = 1.2
 local UP40 = Vector(0, 0, 40)
 
 local function trace(a, b, skip)
-	return util.TraceLine({ start = a, endpos = b, mask = MASK_SOLID, filter = function(x)
-		return x ~= skip and not (x:IsNPC() or x:IsNextBot() or x:IsPlayer())
-	end })
+	return TIF.TraceWorld(a, b, skip, MASK_SOLID)
 end
 
 local function lmg(npc)

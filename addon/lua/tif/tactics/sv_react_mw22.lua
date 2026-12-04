@@ -587,7 +587,7 @@ hook.Add("Think", "tif_react22_vehicles", function()
 		nextList = now + 2
 		vehList = {}
 
-		for _, e in ipairs(ents.GetAll()) do
+		for _, e in ents.Iterator() do
 			if IsValid(e) and is_vehicle(e) then
 				vehList[#vehList + 1] = e
 			end
