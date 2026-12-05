@@ -1,9 +1,7 @@
 local CATEGORY = "TacticalInfantry"
-local CATEGORY_EXP = "TacticalInfantryExperimental"
 
 hook.Add("AddToolMenuCategories", "tif_menu_category", function()
 	spawnmenu.AddToolCategory("Options", CATEGORY, "Tactical Infantry")
-	spawnmenu.AddToolCategory("Options", CATEGORY_EXP, "Tactical Infantry (Experimental)")
 end)
 
 local function add_reset_button(form, convars, onReset)
@@ -325,22 +323,7 @@ end
 local function ClientPanel(panel)
 	panel:ClearControls()
 
-	Section(panel, "Animation & IK", true, function(ui)
-		ui.Check("Out-of-view animation LOD", "tif_anim_lod")
-		ui.Slider("Out-of-view updates per second", "tif_anim_lod_rate", 2, 30, 0, "How often soldiers you can't see animate")
-		ui.Check("Distant soldiers animate at a lower rate", "tif_anim_lod_far", "60/30/20 updates per second past 800/2000/4000 units")
-		ui.Check("Foot IK on slopes & steps", "tif_foot_ik")
-		ui.Slider("Foot IK range", "tif_foot_ik_range", 300, 4000, 0)
-		ui.Slider("Max foot IK per frame", "tif_foot_ik_max", 0, 32, 0)
-		ui.Check("Left-hand weapon IK", "tif_hand_ik")
-		ui.Check("Runners lean into turns", "tif_turn_lean")
-		ui.Check("Eye tracking", "tif_eyes")
-		ui.Slider("Recoil kick strength", "tif_recoil_scale", 0, 2, 2)
-		ui.Check("Draw faction models", "tif_cl_retarget")
-		ui.Check("Fast bone copy", "tif_fast_bones", "Reuses bone matrices to reduce client garbage")
-	end)
-
-	Section(panel, "Visuals & Effects", false, function(ui)
+	Section(panel, "Visuals & Effects", true, function(ui)
 		ui.Check("Dropped reload magazines", "tif_mag_drop")
 		ui.Slider("Max real flashlights", "tif_flashlight_max", 0, 16, 0)
 		ui.Slider("Flashlight draw distance", "tif_flashlight_dist", 500, 6000, 0)
@@ -613,12 +596,12 @@ local function FactionsPanel(panel)
 	end)
 end
 
-local function ExperimentalPanel(panel)
+local function CombatAIPanel(panel)
 	panel:ClearControls()
-	panel:Help("Experimental features")
+	panel:Help("Host or admin only")
 
-	Section(panel, "GOAP AI", true, function(ui)
-		ui.Check("GOAP combat AI", "tif_exp_goap", "On by default. Turn off to use the legacy combat brain")
+	Section(panel, "Planner", true, function(ui)
+		ui.Check("Planning combat AI", "tif_exp_goap", "On by default. Turn off to use the older combat brain")
 		ui.Check("Squad tactics", "tif_exp_goap_squad")
 		ui.Check("Avoid killzones", "tif_exp_goap_killzones")
 		ui.Check("Read enemy state", "tif_exp_goap_player_read")
@@ -632,8 +615,8 @@ local function ExperimentalPanel(panel)
 	end)
 
 	Section(panel, "Diagnostics", false, function(ui)
-		ui.Check("Show GOAP plans", "tif_exp_goap_debug")
-		ui.Check("Log GOAP decisions", "tif_exp_goap_log")
+		ui.Check("Show AI plans", "tif_exp_goap_debug")
+		ui.Check("Log AI decisions", "tif_exp_goap_log")
 	end)
 end
 
@@ -643,5 +626,5 @@ hook.Add("PopulateToolMenu", "tif_settings", function()
 	spawnmenu.AddToolMenuOption("Options", CATEGORY, "tif_directors", "Directors", "", "", DirectorsPanel)
 	spawnmenu.AddToolMenuOption("Options", CATEGORY, "tif_client", "Client", "", "", ClientPanel)
 	spawnmenu.AddToolMenuOption("Options", CATEGORY, "tif_factions_tab", "Factions", "", "", FactionsPanel)
-	spawnmenu.AddToolMenuOption("Options", CATEGORY_EXP, "tif_exp_ai", "GOAP AI", "", "", ExperimentalPanel)
+	spawnmenu.AddToolMenuOption("Options", CATEGORY, "tif_combat_ai", "Combat AI", "", "", CombatAIPanel)
 end)
