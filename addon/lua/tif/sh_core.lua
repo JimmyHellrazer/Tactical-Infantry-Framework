@@ -16,6 +16,18 @@ function TIF.Error(...)
 	MsgC(COLOR_TAG, "[TIF] ", COLOR_ERR, table.concat({ ... }, ""), "\n")
 end
 
+TIF.ConVars = TIF.ConVars or {}
+
+function TIF.ConVar(name, ...)
+	TIF.ConVars[name] = { client = false }
+	return CreateConVar(name, ...)
+end
+
+function TIF.ClientConVar(name, ...)
+	TIF.ConVars[name] = { client = true }
+	return CreateClientConVar(name, ...)
+end
+
 function TIF.CanUseDev(ply)
 	if not IsValid(ply) then return true end
 	if game.SinglePlayer() or ply:IsListenServerHost() then return true end
@@ -250,8 +262,8 @@ local CopyBone = rtxlib and rtxlib.bone and rtxlib.bone.Copy
 
 TIF.FAST_BONE_COPY = false
 
-if CLIENT and CreateClientConVar then
-	local cvFast = CreateClientConVar("tif_fast_bones", "1", true, false,
+if CLIENT then
+	local cvFast = TIF.ClientConVar("tif_fast_bones", "1", true, false,
 		"Read soldier bones into reused matrices instead of new ones (less garbage, 0/1)", 0, 1)
 	TIF.FAST_BONE_COPY = cvFast:GetBool()
 	cvars.AddChangeCallback("tif_fast_bones", function(_, _, new)
@@ -278,7 +290,7 @@ function TIF.CopyBone(ent, bone, out)
 	return ent:GetBoneMatrix(bone)
 end
 
-local cvNoBlankBg = CreateConVar("tif_no_blank_bodygroups", "1", bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED),
+local cvNoBlankBg = TIF.ConVar("tif_no_blank_bodygroups", "1", bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED),
 	"Avoid blank/empty bodygroups when randomizing NPC appearances (reads .mdl files, 1/0)", 0, 1)
 
 function TIF.NoBlankBodygroups()

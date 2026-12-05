@@ -5,7 +5,7 @@ RW.MAX = 64
 RW.SOUND = "buttons/bell1.wav"
 RW.List = RW.List or {}
 
-local cvSound = CreateClientConVar("tif_reward_sound", "1", true, false, "Chime when a survival wave reward is given")
+local cvSound = TIF.ClientConVar("tif_reward_sound", "1", true, false, "Chime when a survival wave reward is given")
 util.PrecacheSound(RW.SOUND)
 
 net.Receive("tif_reward_cue", function()

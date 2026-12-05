@@ -85,9 +85,9 @@ local function ghost(npc, on)
 	end
 end
 
-local cvDrop = CreateConVar("tif_seat_drop", "6", FCVAR_ARCHIVE, "Units soldiers sit lower on vehicles without their own TIF seats")
-local cvFwd = CreateConVar("tif_seat_forward", "0", FCVAR_ARCHIVE, "Units soldiers sit further forward on vehicles without their own TIF seats")
-local cvDrvFwd = CreateConVar("tif_driver_forward", "6", FCVAR_ARCHIVE, "Extra units the driver sits forward on vehicles without their own TIF seats")
+local cvDrop = TIF.ConVar("tif_seat_drop", "6", FCVAR_ARCHIVE, "Units soldiers sit lower on vehicles without their own TIF seats")
+local cvFwd = TIF.ConVar("tif_seat_forward", "0", FCVAR_ARCHIVE, "Units soldiers sit further forward on vehicles without their own TIF seats")
+local cvDrvFwd = TIF.ConVar("tif_driver_forward", "6", FCVAR_ARCHIVE, "Extra units the driver sits forward on vehicles without their own TIF seats")
 
 local function fit_stamp()
 	return cvDrop:GetFloat() .. ":" .. cvFwd:GetFloat() .. ":" .. cvDrvFwd:GetFloat()

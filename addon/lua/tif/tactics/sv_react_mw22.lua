@@ -123,7 +123,7 @@ R.SMOTHER_LEAK_R = 0.35
 R.SMOTHER_LEAK_DMG = 0.2
 R.SmotherStats = R.SmotherStats or { dives = 0, blasts = 0 }
 
-local cvSmother = CreateConVar("tif_grenade_smother", "75", FCVAR_ARCHIVE,
+local cvSmother = TIF.ConVar("tif_grenade_smother", "75", FCVAR_ARCHIVE,
 	"1 in N chance a soldier throws himself on a grenade that would hit his squadmates (0 = never)")
 
 local function blast_radius()
@@ -343,7 +343,7 @@ local function track(ent)
 	end
 end
 
-local cvToss = CreateConVar("tif_grenade_throwback", "0.45", FCVAR_ARCHIVE,
+local cvToss = TIF.ConVar("tif_grenade_throwback", "0.45", FCVAR_ARCHIVE,
 	"Chance a soldier next to an enemy grenade picks it up and throws it back (0 = never)", 0, 1)
 
 local function toss_time_ok(g, now)

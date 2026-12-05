@@ -4,9 +4,9 @@ local RBONE = rtxlib.bone
 local BoneId = RBONE.Id
 local CopyBone = TIF.CopyBone or RBONE.Copy
 
-local cvMaxLights = CreateClientConVar("tif_flashlight_max", "4", true, false, "Soldier flashlights drawn as real lights (nearest first)")
-local cvMaxDist = CreateClientConVar("tif_flashlight_dist", "3000", true, false, "How far soldier flashlights are drawn")
-local cvShadows = CreateClientConVar("tif_flashlight_shadows", "1", true, false, "Soldier flashlights cast shadows so they stop at walls (1/0)")
+local cvMaxLights = TIF.ClientConVar("tif_flashlight_max", "4", true, false, "Soldier flashlights drawn as real lights (nearest first)")
+local cvMaxDist = TIF.ClientConVar("tif_flashlight_dist", "3000", true, false, "How far soldier flashlights are drawn")
+local cvShadows = TIF.ClientConVar("tif_flashlight_shadows", "1", true, false, "Soldier flashlights cast shadows so they stop at walls (1/0)")
 
 local GLOW_MAT = Material("sprites/light_glow02_add")
 local LIGHT_COLOR = Color(255, 244, 225)

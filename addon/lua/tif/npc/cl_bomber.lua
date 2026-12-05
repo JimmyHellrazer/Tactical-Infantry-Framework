@@ -9,7 +9,7 @@ BC.MODEL = "models/tif_mw/props/ied_phone.mdl"
 BC.HAND = "ValveBiped.Bip01_R_Hand"
 BC.CHARGE = { "mwbm_charge1", "mwbm_charge2", "mwbm_charge3" }
 
-local cvOfs = CreateClientConVar("tif_bomber_phone_grip", "4.10 -1.97 -1.51 43.6 -166.6 -152.4", true, false,
+local cvOfs = TIF.ClientConVar("tif_bomber_phone_grip", "4.10 -1.97 -1.51 43.6 -166.6 -152.4", true, false,
 	"Phone in the bomber's right hand: x y z pitch yaw roll from the hand bone")
 
 local function parse()

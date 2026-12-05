@@ -1,7 +1,7 @@
 TIF.GunMag = TIF.GunMag or {}
 local GunMag = TIF.GunMag
 
-local cvDrop = CreateClientConVar("tif_mag_drop", "1", true, false, "Dropped magazines fall from reloading soldiers (0 = off)")
+local cvDrop = TIF.ClientConVar("tif_mag_drop", "1", true, false, "Dropped magazines fall from reloading soldiers (0 = off)")
 local L_HAND = "ValveBiped.Bip01_L_Hand"
 local MAG_BONE, ROOT_BONE = "tif_mag", "tif_gun"
 

@@ -7,8 +7,6 @@ FL.LIGHT_SHARE = 0.6
 FL.MAP_WORDS = { "night", "dark", "dusk", "nite", "evening", "midnight", "_n_" }
 FL.SKY_WORDS = { "night", "dark", "dusk", "borealis", "black", "_09", "moon" }
 
-FL.ON_BELOW = 0.008
-FL.OFF_ABOVE = 0.013
 FL.EYE = Vector(0, 0, 48)
 
 local cv = GetConVar("tif_flashlights")
@@ -62,7 +60,7 @@ local function dark_at(npc, wasOn)
 	npc.tifLightLum = lum
 
 	local scale = math.max(0.01, cvDark:GetFloat())
-	return lum < (wasOn and FL.OFF_ABOVE or FL.ON_BELOW) * scale
+	return lum < TIF.MapLight.Limit(wasOn) * scale
 end
 
 local function carries(npc)

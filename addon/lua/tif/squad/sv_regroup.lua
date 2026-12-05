@@ -8,6 +8,10 @@ RG.EVERY = 3
 RG.SMALL = 2
 RG.RADIUS = 1500
 
+local function depleted(sq, count)
+	return sq.lastContact ~= nil and (sq.peakSize or 0) > count
+end
+
 local function mergeable(sq)
 	if sq.static or sq.cqb or (IsValid(sq.leader) and sq.leader:IsPlayer()) then return false end
 	return not (TIF.Mounted and TIF.Mounted.Busy(sq))
@@ -57,7 +61,7 @@ end
 function RG.Tick()
 	for _, sq in pairs(SQ.List) do
 		local members = SQ.Members(sq)
-		if #members > 0 and #members <= RG.SMALL and mergeable(sq) then
+		if #members > 0 and #members <= RG.SMALL and depleted(sq, #members) and mergeable(sq) then
 			local host = host_for(sq, members, TIF.Centroid(members))
 			if host then
 				RG.Merge(sq, host)

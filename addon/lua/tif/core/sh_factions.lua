@@ -2,7 +2,7 @@ local TIF = TIF
 
 TIF.REL_HOSTILE, TIF.REL_NEUTRAL, TIF.REL_ALLY = -1, 0, 1
 
-local cvPlayer = CreateConVar("tif_player_faction", "usmc", bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED),
+local cvPlayer = TIF.ConVar("tif_player_faction", "usmc", bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED),
 	"Faction players belong to. Soldiers of this faction treat players as allies.")
 
 local NPC_SIDE = {}
@@ -203,6 +203,8 @@ local relCache, relEpoch = {}, nil
 function TIF.ClearRelationCache()
 	TIF.RelationEpoch = (TIF.RelationEpoch or 0) + 1
 end
+
+timer.Create("tif_relation_cache", 1, 0, TIF.ClearRelationCache)
 
 local relation_of
 function TIF.FactionRelation(fa, fb)

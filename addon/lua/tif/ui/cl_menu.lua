@@ -55,9 +55,9 @@ local MENUS = {
 	},
 }
 
-local cvKey = CreateClientConVar("tif_cl_key_squad", "", true, false,
+local cvKey = TIF.ClientConVar("tif_cl_key_squad", "", true, false,
 	"Key that opens the squad wheel while held (key name, empty = unbound)")
-local cvPing = CreateClientConVar("tif_cl_key_ping", "", true, false,
+local cvPing = TIF.ClientConVar("tif_cl_key_ping", "", true, false,
 	"Key to ping: tap to mark what is under your crosshair, hold for the ping wheel (key name, empty = unbound)")
 local TAP = 0.2
 

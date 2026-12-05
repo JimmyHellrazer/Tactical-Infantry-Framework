@@ -6,13 +6,36 @@ local LUMP_PLANES, LUMP_NODES, LUMP_LEAFS = 1, 5, 10
 local LUMP_AMBIENT_INDEX, LUMP_AMBIENT_INDEX_HDR = 52, 51
 local LUMP_AMBIENT, LUMP_AMBIENT_HDR = 56, 55
 
+local function fits(l, stride, size)
+	return l.ofs > 0 and l.len > 0 and l.ofs + l.len <= size and l.len % stride == 0
+end
+
+local function layout(raw, iOfs, iLen, iVer, size)
+	local lumps = {}
+	for i = 0, 63 do
+		local r = raw[i]
+		lumps[i] = { ofs = r[iOfs], len = r[iLen], ver = r[iVer], cc = r[4] }
+	end
+
+	if fits(lumps[LUMP_PLANES], 20, size) and fits(lumps[LUMP_NODES], 32, size) then return lumps end
+end
+
 local function read_header(f)
 	if f:Read(4) ~= "VBSP" then return nil end
 	f:ReadLong()
 
-	local lumps = {}
+	local raw = {}
 	for i = 0, 63 do
-		lumps[i] = { ofs = f:ReadLong(), len = f:ReadLong(), ver = f:ReadLong(), cc = f:ReadLong() }
+		raw[i] = { f:ReadLong(), f:ReadLong(), f:ReadLong(), f:ReadLong() }
+	end
+
+	local size = f:Size()
+	local lumps = layout(raw, 1, 2, 3, size)
+	if lumps then return lumps end
+
+	lumps = layout(raw, 2, 3, 1, size)
+	if lumps then
+		lumps.dimScale = true
 	end
 
 	return lumps
@@ -41,25 +64,33 @@ local function read_nodes(f, l)
 end
 
 local function cube_lum(f)
-	local sum = 0
+	local best = 0
 	for _ = 1, 6 do
 		local r, g, b, e = f:ReadByte(), f:ReadByte(), f:ReadByte(), f:ReadByte()
 		if e > 127 then e = e - 256 end
-		sum = sum + (0.2126 * r + 0.7152 * g + 0.0722 * b) * 2 ^ e
+		best = math.max(best, (0.2126 * r + 0.7152 * g + 0.0722 * b) * 2 ^ e)
 	end
 
-	return sum / 6
+	return best
 end
 
 local function usable(l)
 	return l and l.len > 0 and l.cc == 0
 end
 
-local function read_ambient(f, lumps)
-	local idx, amb = lumps[LUMP_AMBIENT_INDEX], lumps[LUMP_AMBIENT]
-	if not (usable(idx) and usable(amb)) then
-		idx, amb = lumps[LUMP_AMBIENT_INDEX_HDR], lumps[LUMP_AMBIENT_HDR]
+local function read_ambient_v19(f, l)
+	if not usable(l) or l.ver ~= 0 then return nil end
+
+	local leafLum = {}
+	for leaf = 0, math.floor(l.len / 56) - 1 do
+		f:Seek(l.ofs + leaf * 56 + 30)
+		leafLum[leaf] = cube_lum(f)
 	end
+
+	return leafLum
+end
+
+local function read_ambient(f, idx, amb)
 	if not (usable(idx) and usable(amb)) then return nil end
 
 	local sampleLum = {}
@@ -82,19 +113,32 @@ local function read_ambient(f, lumps)
 		end
 	end
 
-	return leafLum
+	return next(leafLum) and leafLum or nil
 end
 
-local function read_ambient_v19(f, l)
-	if not usable(l) or l.ver ~= 0 then return nil end
-
-	local leafLum = {}
-	for leaf = 0, math.floor(l.len / 56) - 1 do
-		f:Seek(l.ofs + leaf * 56 + 30)
-		leafLum[leaf] = cube_lum(f)
+local function percentile(leafLum, p)
+	local list = {}
+	for _, v in pairs(leafLum) do
+		list[#list + 1] = v
 	end
 
-	return leafLum
+	table.sort(list)
+	return list[math.max(1, math.ceil(#list * p))] or 0
+end
+
+ML.DEAD = 0.0001
+ML.ON, ML.OFF = 0.010, 0.016
+ML.REL_ON, ML.REL_OFF = 0.12, 0.18
+ML.REL_AT = 0.75
+
+local function pick_lighting(f, lumps)
+	local ldr = read_ambient(f, lumps[LUMP_AMBIENT_INDEX], lumps[LUMP_AMBIENT])
+	if ldr and percentile(ldr, 0.9) > ML.DEAD then return ldr, nil end
+
+	local hdr = read_ambient(f, lumps[LUMP_AMBIENT_INDEX_HDR], lumps[LUMP_AMBIENT_HDR])
+	if hdr then return hdr, lumps.dimScale and percentile(hdr, ML.REL_AT) or nil end
+
+	return read_ambient_v19(f, lumps[LUMP_LEAFS]), nil
 end
 
 local function load()
@@ -104,9 +148,9 @@ local function load()
 	local lumps = read_header(f)
 	local data
 	if lumps and usable(lumps[LUMP_PLANES]) and usable(lumps[LUMP_NODES]) then
-		local leafLum = read_ambient(f, lumps) or read_ambient_v19(f, lumps[LUMP_LEAFS])
+		local leafLum, ref = pick_lighting(f, lumps)
 		if leafLum and next(leafLum) then
-			data = { planes = read_planes(f, lumps[LUMP_PLANES]), nodes = read_nodes(f, lumps[LUMP_NODES]), leafLum = leafLum }
+			data = { planes = read_planes(f, lumps[LUMP_PLANES]), nodes = read_nodes(f, lumps[LUMP_NODES]), leafLum = leafLum, ref = ref }
 		end
 	end
 
@@ -118,7 +162,7 @@ function ML.Data()
 	if ML.data == nil then
 		local ok, data = pcall(load)
 		ML.data = ok and data or false
-		TIF.Event("maplight", ML.data and "read leaf ambient lighting" or "no usable leaf lighting, using map name")
+		TIF.Event("maplight", ML.data and (ML.data.ref and "read leaf lighting, judged relative to the map" or "read leaf lighting") or "no usable leaf lighting, using map name")
 	end
 
 	return ML.data or nil
@@ -143,4 +187,11 @@ end
 function ML.Lum(pos)
 	local leaf = ML.Leaf(pos)
 	return leaf and ML.data.leafLum[leaf] or nil
+end
+
+function ML.Limit(wasOn)
+	local d = ML.Data()
+	if d and d.ref then return d.ref * (wasOn and ML.REL_OFF or ML.REL_ON) end
+
+	return wasOn and ML.OFF or ML.ON
 end

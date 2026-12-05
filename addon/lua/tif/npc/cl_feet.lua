@@ -8,10 +8,10 @@ local RMATH, REASE, RBONE, RIK = rtxlib.math, rtxlib.ease, rtxlib.bone, rtxlib.i
 local Clamp01, TurnMatrix, Damp = RMATH.Clamp01, RMATH.TurnMatrix, REASE.Damp
 local BoneId, BoneChildren, SolveIK = RBONE.Id, RBONE.Children, RIK.Solve
 
-local cvIK = CreateClientConVar("tif_foot_ik", "1", true, false, "Soldiers' feet stand on the real ground (slopes, steps, kerbs)", 0, 1)
-local cvRange = CreateClientConVar("tif_foot_ik_range", "1200", true, false, "No foot IK on soldiers further than this", 100, 6000)
-local cvMax = CreateClientConVar("tif_foot_ik_max", "8", true, false, "At most this many soldiers get foot IK per frame", 0, 64)
-local cvLean = CreateClientConVar("tif_turn_lean", "1", true, false, "Running soldiers lean into turns", 0, 1)
+local cvIK = TIF.ClientConVar("tif_foot_ik", "1", true, false, "Soldiers' feet stand on the real ground (slopes, steps, kerbs)", 0, 1)
+local cvRange = TIF.ClientConVar("tif_foot_ik_range", "1200", true, false, "No foot IK on soldiers further than this", 100, 6000)
+local cvMax = TIF.ClientConVar("tif_foot_ik_max", "8", true, false, "At most this many soldiers get foot IK per frame", 0, 64)
+local cvLean = TIF.ClientConVar("tif_turn_lean", "1", true, false, "Running soldiers lean into turns", 0, 1)
 
 Feet.UP = Vector(0, 0, 1)
 Feet.SPEED_FULL, Feet.SPEED_OFF = 60, 170

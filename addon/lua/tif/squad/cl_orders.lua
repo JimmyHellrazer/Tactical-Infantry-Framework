@@ -30,7 +30,7 @@ O.flash = O.flash or {}
 O.flashUntil = O.flashUntil or 0
 O.marker = O.marker or nil
 
-local cvShow = CreateClientConVar("tif_cl_squad_markers", "1", true, false,
+local cvShow = TIF.ClientConVar("tif_cl_squad_markers", "1", true, false,
 	"Show your squad above their heads, where you sent them, and pings", 0, 1)
 
 local mats = {}

@@ -10,6 +10,7 @@ local RGOAP = rtxlib.goap
 local tconcat = table.concat
 
 G.REPLAN_INTERVAL = 0.7
+G.MELEE_TRY = 200
 G.GOAL_HYSTERESIS = 6
 G.MIN_COMMIT = 1.5
 G.STALL_TIME = 4.0
@@ -216,6 +217,10 @@ function G.Think(npc, c, awareState, now)
 	f.target = c.ent
 
 	if TIF.Shield and TIF.Shield.Try(npc, c, now) then
+		if Prof then Prof.End() end
+		return
+	end
+	if TIF.MeleeMW and c.visible and npc:GetPos():DistToSqr(c.pos) < G.MELEE_TRY * G.MELEE_TRY and TIF.MeleeMW.Try(npc, c, now) then
 		if Prof then Prof.End() end
 		return
 	end

@@ -29,7 +29,7 @@ function Rig.Clip(name, id)
 	return clips and clips[name] or nil
 end
 
-local cvSeatDrop = CreateConVar("tif_mw_seat_drop", "34", bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED),
+local cvSeatDrop = TIF.ConVar("tif_mw_seat_drop", "34", bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED),
 	"Units the generic MW seat pose sits below a Glide vehicle's seat (vehicles without TIF seat data)")
 local GENERIC_SEAT = { "mwck_s0_idle", "mwck_s1_idle", "mwck_s2_idle", "mwck_s3_idle" }
 

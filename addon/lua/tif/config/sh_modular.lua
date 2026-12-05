@@ -624,7 +624,7 @@ if CLIENT then
 	M.SwayModels = M.SwayModels or {}
 
 	local function sway_cv(name, key, def)
-		local c = CreateClientConVar(name, tostring(def), true, false)
+		local c = TIF.ClientConVar(name, tostring(def), true, false)
 		local function apply()
 			M.SwaySettings[key] = key == "on" and c:GetBool() or c:GetFloat()
 		end
@@ -872,7 +872,7 @@ if CLIENT then
 	end
 
 	local EYE_R, EYE_W, EYE_T = {}, {}, Vector()
-	local cvEyes = CreateClientConVar("tif_eyes", "1", true, false, "Modular faction heads: eyes look where the head points")
+	local cvEyes = TIF.ClientConVar("tif_eyes", "1", true, false, "Modular faction heads: eyes look where the head points")
 	local eyeData = {}
 	local function eye_data(model)
 		local key = string.lower(model)

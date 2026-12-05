@@ -32,7 +32,7 @@ local States = Bd.States
 Bd.Rags = Bd.Rags or {}
 Bd.Stats = { composed = 0, checks = 0, overwritten = 0, missingSlots = 0, soldiers = 0, missingNow = 0, refreshAsked = 0 }
 
-local cvRetarget = CreateClientConVar("tif_cl_retarget", "1", true, false, "Draw faction models on soldiers (0 = show the bare animation body)")
+local cvRetarget = TIF.ClientConVar("tif_cl_retarget", "1", true, false, "Draw faction models on soldiers (0 = show the bare animation body)")
 
 local MUZZLES = { "Gun_Muzzle", "muzzle", "muzzle_flash", "1" }
 local FLASH_MAT = Material("effects/muzzleflash2")
@@ -801,7 +801,7 @@ local KICK_SLOTS = { 5, 6, 7 }
 Bd.KICK_W = 1
 Bd.BIPOD_W = 0.4
 Bd.BIPOD_HOLD = 1.2
-local cvKick = CreateClientConVar("tif_recoil_scale", "1", true, false, "MW19 body: strength of the recoil kicks (0 = off)")
+local cvKick = TIF.ClientConVar("tif_recoil_scale", "1", true, false, "MW19 body: strength of the recoil kicks (0 = off)")
 
 local function pool_of(K, kind, st)
 	local p = K[kind] and K[kind][st]
@@ -925,7 +925,7 @@ end
 local SCRATCH_ANG = Angle(0, 0, 0)
 local SCRATCH_ANG2 = Angle(0, 0, 0)
 
-local cvTrim = CreateClientConVar("tif_aim_trim", "1.2", true, false, "MW19 body: degrees the aimed upper body is tipped down (gun level at ~1.2)")
+local cvTrim = TIF.ClientConVar("tif_aim_trim", "1.2", true, false, "MW19 body: degrees the aimed upper body is tipped down (gun level at ~1.2)")
 Bd.AIM_TRIM = 1.2
 Bd.KICK, Bd.KICK_T = 2.5, 0.09
 
@@ -2067,9 +2067,9 @@ local function update(ent, st, dt, now)
 	Prof.End()
 end
 
-local cvLOD = CreateClientConVar("tif_anim_lod", "1", true, false, "Soldiers out of view animate cheaply (no bone build, fewer updates)", 0, 1)
-local cvLODRate = CreateClientConVar("tif_anim_lod_rate", "10", true, false, "Soldiers out of view update this many times per second", 2, 30)
-local cvLODFar = CreateClientConVar("tif_anim_lod_far", "1", true, false, "Distant on-screen soldiers animate at a lower rate (60/30/20 Hz past 800/2000/4000 units)", 0, 1)
+local cvLOD = TIF.ClientConVar("tif_anim_lod", "1", true, false, "Soldiers out of view animate cheaply (no bone build, fewer updates)", 0, 1)
+local cvLODRate = TIF.ClientConVar("tif_anim_lod_rate", "10", true, false, "Soldiers out of view update this many times per second", 2, 30)
+local cvLODFar = TIF.ClientConVar("tif_anim_lod_far", "1", true, false, "Distant on-screen soldiers animate at a lower rate (60/30/20 Hz past 800/2000/4000 units)", 0, 1)
 Bd.LOD = Bd.LOD or {}
 local L = Bd.LOD
 L.NEAR, L.RADIUS, L.MARGIN, L.OFF_AFTER = 160, 64, 12, 0.3

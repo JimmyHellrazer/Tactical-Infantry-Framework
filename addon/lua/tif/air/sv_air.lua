@@ -2,7 +2,7 @@ local TIF = TIF
 TIF.Air = TIF.Air or {}
 local Air = TIF.Air
 
-CreateConVar("tif_heli_health_scale", "1", FCVAR_ARCHIVE, "Helicopter health multiplier")
+TIF.ConVar("tif_heli_health_scale", "1", FCVAR_ARCHIVE, "Helicopter health multiplier")
 
 Air.Active = Air.Active or {}
 

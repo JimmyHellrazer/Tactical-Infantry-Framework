@@ -5,7 +5,7 @@ local Bd = TIF.Body
 TIF.Rig = TIF.Rig or {}
 local Rig = TIF.Rig
 
-local cvIK = CreateClientConVar("tif_hand_ik", "1", true, false, "Soldiers' left hand holds the gun's handguard / foregrip (0 = off)")
+local cvIK = TIF.ClientConVar("tif_hand_ik", "1", true, false, "Soldiers' left hand holds the gun's handguard / foregrip (0 = off)")
 local IK_RANGE = 1600
 local IK_NEAR, IK_FAR = 8, 16
 

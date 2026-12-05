@@ -15,7 +15,7 @@ ST.PROFILES = {
 	},
 	classic = {
 		goalOff = { Dodge = true },
-		evadeHp = 0.5,
+		evadeHp = 0.8,
 		selfFlank = false,
 		replan = 1.6,
 		commit = 2.5,

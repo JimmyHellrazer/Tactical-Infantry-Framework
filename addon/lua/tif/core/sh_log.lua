@@ -7,9 +7,9 @@ L.PREV = SERVER and "tif/log_sv_prev.txt" or "tif/log_cl_prev.txt"
 L.MAX_BYTES = 2 * 1024 * 1024
 L.FLUSH = 1
 
-local cv = SERVER and CreateConVar("tif_logfile", "1", FCVAR_ARCHIVE,
+local cv = SERVER and TIF.ConVar("tif_logfile", "1", FCVAR_ARCHIVE,
 	"Write TIF's log to garrysmod/data/tif/log_sv.txt (errors, warnings, CQB / shield events, watchdog finds)")
-	or CreateClientConVar("tif_logfile_cl", "1", true, false, "Write TIF's client log to garrysmod/data/tif/log_cl.txt")
+	or TIF.ClientConVar("tif_logfile_cl", "1", true, false, "Write TIF's client log to garrysmod/data/tif/log_cl.txt")
 
 local buf, written, started, full = {}, 0, false, false
 

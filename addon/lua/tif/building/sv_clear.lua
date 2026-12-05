@@ -52,7 +52,7 @@ local breach_plan, pick_method
 
 CQB.NODOOR_CHANCE = 0.5
 CQB.METHOD_WEIGHTS = { open = 4, kick = 3, grenade = 3, hammer = 2 }
-local cvVariety = CreateConVar("tif_cqb_variety", "1", FCVAR_ARCHIVE,
+local cvVariety = TIF.ConVar("tif_cqb_variety", "1", FCVAR_ARCHIVE,
 	"Room entries vary: doors opened by hand, kicked, sledgehammered or grenaded, open doorways entered two at once (0: always the same)")
 CQB.Variety = function() return cvVariety:GetBool() end
 

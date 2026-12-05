@@ -347,6 +347,7 @@ function G.BuildWorld(npc, c, now)
 		targetFlanked = flanked,
 		targetSuppressed = false,
 		targetVulnerable = enemyInfo.vulnerable,
+		targetMelee = enemyInfo.melee == true,
 		targetClose = dist < 190 and (c ~= nil and c.visible == true),
 		targetEliminated = false,
 		targetPressed = false,
@@ -570,6 +571,7 @@ action({
 	end,
 })
 
+G.MELEE_KEEP = 380
 G.DODGE_DIST = { 120, 190 }
 G.DODGE_TIME = 1.1
 G.DODGE_REST = { 3, 5 }
@@ -1316,7 +1318,7 @@ action({
 		return not action_cooled(npc, "FallbackMove", CurTime())
 	end,
 	cost = function(npc, w)
-		if w.squadOrder == "fallback" then return 2.0 end
+		if w.squadOrder == "fallback" or w.targetMelee then return 2.0 end
 		return w._hpFrac < 0.3 and 3.5 or 7.0
 	end,
 	enter = function(npc, ctx, now)
@@ -1422,6 +1424,7 @@ goal({
 	desired = { atSafePosition = true },
 	priority = function(npc, w)
 		if w.squadOrder == "fallback" then return 90 end
+		if w.targetMelee and w._dist < G.MELEE_KEEP and not action_cooled(npc, "FallbackMove", CurTime()) then return 86 end
 		if w._hpFrac < 0.18 and w.underFire and not w.atCover then return 84 end
 		return 0
 	end,
@@ -1450,7 +1453,7 @@ goal({
 	name = "AdvanceToCover",
 	desired = { advancedCover = true },
 	priority = function(npc, w)
-		return (w.squadOrder == "advance" and not w.advancedCover) and 74 or 0
+		return (w.squadOrder == "advance" and not w.advancedCover and not w.targetMelee) and 74 or 0
 	end,
 })
 
@@ -1471,7 +1474,7 @@ goal({
 	name = "ExecuteFlank",
 	desired = { targetFlanked = true },
 	priority = function(npc, w)
-		if w.targetFlanked then return 0 end
+		if w.targetFlanked or w.targetMelee then return 0 end
 		if w.squadOrder == "flank" then return 78 end
 		if TIF.Style.Get("selfFlank") and w.targetInCover and not w.hasGrenade and w._aggression >= 0.6 and w._dist > 350 then return 58 end
 		return 0
@@ -1482,7 +1485,7 @@ goal({
 	name = "ExploitPush",
 	desired = { targetEliminated = true, targetPressed = true },
 	priority = function(npc, w)
-		if w._reachable == false then return 0 end
+		if w._reachable == false or w.targetMelee then return 0 end
 		if w.squadOrder == "push" then return 76 end
 		if w._recentDanger then return 0 end
 		if w.targetVulnerable and w._dist < 850 and not w.underFire then

@@ -783,7 +783,7 @@ function ENT:PhysicsCollide(data)
 	end
 end
 
-local cvWreck = CreateConVar("tif_heli_wreck_time", "120", FCVAR_ARCHIVE, "Seconds a shot-down helicopter's wreck stays (0 = until cleanup)")
+local cvWreck = TIF.ConVar("tif_heli_wreck_time", "120", FCVAR_ARCHIVE, "Seconds a shot-down helicopter's wreck stays (0 = until cleanup)")
 
 function ENT:Explode()
 	if self.exploded then return end

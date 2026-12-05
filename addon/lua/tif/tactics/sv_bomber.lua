@@ -27,10 +27,10 @@ B.DIRECT_DZ = 36
 B.GIBS = { "models/Gibs/Fast_Zombie_Torso.mdl", "models/Zombie/Classic_legs.mdl" }
 B.GIB_SPEED = { 260, 520 }
 
-local cvOn = CreateConVar("tif_bomber", "1", FCVAR_ARCHIVE + FCVAR_NOTIFY,
+local cvOn = TIF.ConVar("tif_bomber", "1", FCVAR_ARCHIVE + FCVAR_NOTIFY,
 	"Suicide bombers charge and detonate (1) or behave as unarmed riflemen (0)")
-local cvDamage = CreateConVar("tif_bomber_damage", "260", FCVAR_ARCHIVE, "Suicide bomber blast damage at the centre")
-local cvRadius = CreateConVar("tif_bomber_radius", "420", FCVAR_ARCHIVE, "Suicide bomber blast radius")
+local cvDamage = TIF.ConVar("tif_bomber_damage", "260", FCVAR_ARCHIVE, "Suicide bomber blast damage at the centre")
+local cvRadius = TIF.ConVar("tif_bomber_radius", "420", FCVAR_ARCHIVE, "Suicide bomber blast radius")
 
 for _, ring in ipairs(B.RINGS) do
 	sound.Add({ name = ring.name, channel = CHAN_STATIC, volume = 1, level = 82, pitch = 100, sound = ring.file })

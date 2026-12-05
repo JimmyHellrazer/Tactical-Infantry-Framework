@@ -191,6 +191,44 @@ local function root_move(npc, curPos, pos)
 	npc:SetPos(ROOT_POS)
 end
 
+Action.PLAYER_GAP = 36
+
+local function player_blocks(cur, pos)
+	local gap2 = Action.PLAYER_GAP * Action.PLAYER_GAP
+
+	for _, ply in player.Iterator() do
+		if ply:Alive() and ply:GetMoveType() ~= MOVETYPE_NOCLIP then
+			local pp = ply:GetPos()
+			local nx, ny = pos.x - pp.x, pos.y - pp.y
+			local near2 = nx * nx + ny * ny
+
+			if near2 < gap2 and math.abs(pp.z - pos.z) < 72 then
+				local cx, cy = cur.x - pp.x, cur.y - pp.y
+				if near2 < cx * cx + cy * cy then return true end
+			end
+		end
+	end
+
+	return false
+end
+
+local function hold_off_player(act, cur, pos)
+	local off = act.blockOff
+	if off then
+		pos.x, pos.y = pos.x + off.x, pos.y + off.y
+	end
+
+	if not player_blocks(cur, pos) then return end
+
+	if not off then
+		off = Vector()
+		act.blockOff = off
+	end
+
+	off.x, off.y = off.x + cur.x - pos.x, off.y + cur.y - pos.y
+	pos.x, pos.y = cur.x, cur.y
+end
+
 function Action.Tick(npc, now)
 	local act = npc.tifAct
 	if not act or act.loop or act.finished then return end
@@ -212,6 +250,10 @@ function Action.Tick(npc, now)
 		local blend = smoothstep(progress)
 		local pos = LerpVector(blend, act.startPos, act.to.pos)
 		pos.z = targetZ
+		if not act.noTrace and player_blocks(curPos, pos) then
+			pos.x, pos.y = curPos.x, curPos.y
+		end
+
 		npc:SetPos(pos)
 		SCRATCH_ANG.y = act.startYaw + math.AngleDifference(act.to.yaw, act.startYaw) * blend
 		npc:SetAngles(SCRATCH_ANG)
@@ -234,6 +276,7 @@ function Action.Tick(npc, now)
 		if act.noTrace then
 			npc:SetPos(pos)
 		else
+			hold_off_player(act, curPos, pos)
 			root_move(npc, curPos, pos)
 		end
 

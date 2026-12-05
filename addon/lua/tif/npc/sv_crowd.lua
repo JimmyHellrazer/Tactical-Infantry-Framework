@@ -50,6 +50,21 @@ end
 
 local bodyCount = 0
 
+Crowd.WISH_MIN = 60
+Crowd.WISH_SPEED = 150
+
+local function player_wish(ply)
+	local f = (ply:KeyDown(IN_FORWARD) and 1 or 0) - (ply:KeyDown(IN_BACK) and 1 or 0)
+	local s = (ply:KeyDown(IN_MOVERIGHT) and 1 or 0) - (ply:KeyDown(IN_MOVELEFT) and 1 or 0)
+	if f == 0 and s == 0 then return nil end
+
+	local yaw = math.rad(ply:EyeAngles().y)
+	local fx, fy = math.cos(yaw), math.sin(yaw)
+	local x, y = fx * f + fy * s, fy * f - fx * s
+	local len = math.sqrt(x * x + y * y)
+	return x / len, y / len
+end
+
 local function add_body(ent, isTif)
 	bodyCount = bodyCount + 1
 	local body = bodyPool[bodyCount]
@@ -65,6 +80,13 @@ local function add_body(ent, isTif)
 	body.e = ent
 	body.pos = pos
 	body.vel.x, body.vel.y, body.vel.z = vel.x, vel.y, 0
+
+	if ent:IsPlayer() and vel:Length2DSqr() < Crowd.WISH_MIN * Crowd.WISH_MIN then
+		local wx, wy = player_wish(ent)
+		if wx then
+			body.vel.x, body.vel.y = wx * Crowd.WISH_SPEED, wy * Crowd.WISH_SPEED
+		end
+	end
 	body.tif = isTif
 	bodyList[bodyCount] = body
 	bodyHash:Insert(body, pos.x, pos.y, pos.z)
@@ -161,7 +183,7 @@ Crowd.CHOKE_HALF = 46
 Crowd.CHOKE_LOOK = { 40, 80, 120 }
 Crowd.CHOKE_NEAR = 90
 Crowd.CHOKE_INSIDE = 30
-Crowd.CHOKE_QUERY = 210
+Crowd.CHOKE_QUERY = 260
 Crowd.YIELD_MAX = 2.5
 Crowd.YIELD_REST = 2
 
@@ -198,11 +220,57 @@ local function goes_first(body, ent, point, myDist)
 	return dist < myDist
 end
 
+Crowd.PLAYER_NEAR = 130
+Crowd.BACK_OFF = 80
+Crowd.BACK_SIDE = 44
+Crowd.BACK_T = 1.5
+
+local function player_wants(body, ent, point)
+	local ply = body.e
+	if body.tif or not ply:IsPlayer() or TIF.Relation(ent, ply) == TIF.REL_HOSTILE then return false end
+
+	local dx, dy = point.x - body.pos.x, point.y - body.pos.y
+	local dist = math.sqrt(dx * dx + dy * dy)
+	if dist > Crowd.PLAYER_NEAR or math.abs(body.pos.z - point.z) > 60 then return false end
+
+	return dist < Crowd.CHOKE_INSIDE or body.vel.x * dx + body.vel.y * dy > 10
+end
+
+local function back_off(ent, origin, forward, body, now)
+	local m = ent.tifMove
+	if not m or m.detour then return end
+
+	local rx, ry = forward.y, -forward.x
+	local lateral = (body.pos.x - origin.x) * rx + (body.pos.y - origin.y) * ry
+	local sign = lateral >= 0 and -1 or 1
+	local raw = Vector(origin.x - forward.x * Crowd.BACK_OFF + rx * Crowd.BACK_SIDE * sign,
+		origin.y - forward.y * Crowd.BACK_OFF + ry * Crowd.BACK_SIDE * sign, origin.z)
+	local pos = TIF.Move.Snap(raw)
+	if not pos or math.abs(pos.z - origin.z) > 40 then return end
+	if TIF.TraceWorld(origin + CHOKE_UP, pos + CHOKE_UP, ent, MASK_NPCSOLID_BRUSHONLY).Hit then return end
+
+	m.detour = { pos = pos, untilT = now + Crowd.BACK_T }
+end
+
+local function yield_to_player(ent, origin, forward, point, hitCount, now)
+	for i = 1, hitCount do
+		local body = queryBuf[i]
+		if player_wants(body, ent, point) then
+			back_off(ent, origin, forward, body, now)
+			return true
+		end
+	end
+
+	return false
+end
+
 local function must_yield(ent, state, origin, forward, hitCount, now)
-	if hitCount < 2 or ent.tifCQB or now < (state.noYieldUntil or 0) then return false end
+	if hitCount < 2 or ent.tifCQB then return false end
 
 	local point, dist = choke_ahead(ent, origin, forward)
-	if not point or dist <= Crowd.CHOKE_INSIDE then return false end
+	if not point then return false end
+	if yield_to_player(ent, origin, forward, point, hitCount, now) then return true end
+	if dist <= Crowd.CHOKE_INSIDE or now < (state.noYieldUntil or 0) then return false end
 
 	for i = 1, hitCount do
 		if goes_first(queryBuf[i], ent, point, dist) then
@@ -369,7 +437,19 @@ end
 Crowd.WAY_DIST, Crowd.WAY_T, Crowd.WAY_SPEED, Crowd.WAY_AGAIN = 40, 1.2, 70, 4
 Crowd.Way = Crowd.Way or {}
 
-function Crowd.MakeWay(blocker, mover, forward, now)
+Crowd.WAY_AHEAD, Crowd.WAY_AHEAD_T, Crowd.WAY_AHEAD_SPEED, Crowd.WAY_URGENT_AGAIN = 120, 2.2, 120, 0.8
+local WAY_UP = Vector(0, 0, 40)
+
+local function ahead_point(blocker, forward)
+	local from = blocker:GetPos()
+	local pos = TIF.Move.Snap(from + forward * Crowd.WAY_AHEAD)
+	if not pos or math.abs(pos.z - from.z) > 48 then return nil end
+	if TIF.TraceWorld(from + WAY_UP, pos + WAY_UP, blocker, MASK_NPCSOLID_BRUSHONLY).Hit then return nil end
+
+	return pos
+end
+
+function Crowd.MakeWay(blocker, mover, forward, now, urgent)
 	if not cvCrowd:GetBool() or not (IsValid(blocker) and blocker.TIFSoldier and blocker.tifMove and blocker.loco and IsValid(mover)) then
 		return false
 	end
@@ -384,10 +464,12 @@ function Crowd.MakeWay(blocker, mover, forward, now)
 	local right = Vector(forward.y, -forward.x, 0)
 	local lateral = (blocker:GetPos() - mover:GetPos()):Dot(right)
 	local sidePos = Crowd.SidePoint(blocker, forward, Crowd.WAY_DIST, lateral >= 0 and 1 or -1)
-	if not sidePos then return false end
+	local aheadPos = not sidePos and urgent and ahead_point(blocker, forward)
+	if not (sidePos or aheadPos) then return false end
 
-	blocker.tifWayNext = now + Crowd.WAY_AGAIN
-	Crowd.Way[blocker] = { pos = sidePos, untilT = now + Crowd.WAY_T }
+	blocker.tifWayNext = now + (urgent and Crowd.WAY_URGENT_AGAIN or Crowd.WAY_AGAIN)
+	Crowd.Way[blocker] = { pos = sidePos or aheadPos, untilT = now + (sidePos and Crowd.WAY_T or Crowd.WAY_AHEAD_T),
+		speed = sidePos and Crowd.WAY_SPEED or Crowd.WAY_AHEAD_SPEED }
 	return true
 end
 
@@ -400,7 +482,7 @@ hook.Add("Tick", "tif_crowd_way", function()
 			or now > way.untilT or soldier:GetPos():DistToSqr(way.pos) < 100 then
 			Crowd.Way[soldier] = nil
 		else
-			soldier.loco:SetDesiredSpeed(Crowd.WAY_SPEED)
+			soldier.loco:SetDesiredSpeed(way.speed or Crowd.WAY_SPEED)
 			soldier.loco:Approach(way.pos, 1)
 		end
 	end
@@ -564,6 +646,61 @@ function Crowd.Tick(now)
 
 	prof_end()
 end
+
+Crowd.PLAYER_WAY_SPEED = 60
+Crowd.PLAYER_WAY_LOOK = 150
+Crowd.PLAYER_WAY_LANE = 30
+
+local function clear_for_player(ply, now)
+	local vel = ply:GetVelocity()
+	vel.z = 0
+	if vel:LengthSqr() < Crowd.PLAYER_WAY_SPEED * Crowd.PLAYER_WAY_SPEED then
+		local wx, wy = player_wish(ply)
+		if not wx then return end
+
+		vel.x, vel.y = wx, wy
+	end
+
+	vel:Normalize()
+	local origin = ply:GetPos()
+	local _, hitCount = bodyHash:Query(origin.x, origin.y, origin.z, Crowd.PLAYER_WAY_LOOK + 20, queryBuf)
+
+	for i = 1, hitCount do
+		local body = queryBuf[i]
+		local e = body.e
+		if e.TIFSoldier and math.abs(body.pos.z - origin.z) < 60 then
+			local dx, dy = body.pos.x - origin.x, body.pos.y - origin.y
+			local ahead = dx * vel.x + dy * vel.y
+			local lateral = math.abs(dx * vel.y - dy * vel.x)
+			if ahead > 0 and ahead < Crowd.PLAYER_WAY_LOOK and lateral < Crowd.PLAYER_WAY_LANE
+				and TIF.Relation(e, ply) ~= TIF.REL_HOSTILE then
+				Crowd.MakeWay(e, ply, vel, now, true)
+			end
+		end
+	end
+
+	clear_query(hitCount)
+end
+
+function Crowd.PlayersThrough(now)
+	if not cvCrowd:GetBool() then return end
+
+	Crowd.Bodies(now)
+	for _, ply in player.Iterator() do
+		if ply:Alive() and ply:GetMoveType() ~= MOVETYPE_NOCLIP then
+			clear_for_player(ply, now)
+		end
+	end
+end
+
+timer.Create("tif_crowd_players", 0.2, 0, function()
+	if TIF.AIDisabled and TIF.AIDisabled() then return end
+
+	local ok, err = pcall(Crowd.PlayersThrough, CurTime())
+	if not ok then
+		TIF.Error("crowd players: ", tostring(err))
+	end
+end)
 
 timer.Create("tif_crowd_tick", 0.25, 0, function()
 	if TIF.AIDisabled and TIF.AIDisabled() then return end

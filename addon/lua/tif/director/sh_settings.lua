@@ -42,12 +42,12 @@ for _, spec in pairs(DS.Specs) do
 	for _, s in ipairs(spec) do
 		local def = s[3]
 		local str = s[4] == "bool" and (def and "1" or "0") or tostring(def)
-		DS.ConVars[s[2]] = CreateConVar(s[2], str, FLAGS, s.help, s[5], s[6])
+		DS.ConVars[s[2]] = TIF.ConVar(s[2], str, FLAGS, s.help, s[5], s[6])
 	end
 end
 
-CreateConVar("tif_surv_rewards", "1", FLAGS, "Soldier Survival wave rewards")
-CreateConVar("tif_dir_reachable", "1", FLAGS, "Directors only spawn soldiers in navmesh areas the players can walk to (and back from)")
+TIF.ConVar("tif_surv_rewards", "1", FLAGS, "Soldier Survival wave rewards")
+TIF.ConVar("tif_dir_reachable", "1", FLAGS, "Directors only spawn soldiers in navmesh areas the players can walk to (and back from)")
 
 local function value_of(s, raw)
 	if s[4] == "bool" then return tobool(raw) end

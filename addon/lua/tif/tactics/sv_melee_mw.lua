@@ -25,7 +25,7 @@ M.FIGHT_COOLDOWN = 20
 M.ATT_WIN = 0.65
 
 local function cvar(name, def, help)
-	return CreateConVar(name, def, FCVAR_ARCHIVE, help)
+	return TIF.ConVar(name, def, FCVAR_ARCHIVE, help)
 end
 
 local cvMelee = cvar("tif_melee", "1", "MW19 soldiers butt-stroke enemies up close (1/0)")

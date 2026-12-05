@@ -3,8 +3,8 @@ local C = TIF.FoleyCL
 TIF.Foley = TIF.Foley or {}
 local F = TIF.Foley
 
-local cvOn = CreateClientConVar("tif_foley", "1", true, false, "MW19 movement sounds on soldiers: footsteps, gear, body falls (1/0)")
-local cvVol = CreateClientConVar("tif_foley_volume", "1", true, false, "Volume of the soldiers' movement sounds (0-2)")
+local cvOn = TIF.ClientConVar("tif_foley", "1", true, false, "MW19 movement sounds on soldiers: footsteps, gear, body falls (1/0)")
+local cvVol = TIF.ClientConVar("tif_foley_volume", "1", true, false, "Volume of the soldiers' movement sounds (0-2)")
 C.RANGE = 2000
 C.SURF_EVERY = 0.25
 C.RATTLE_CHANCE = 0.3
@@ -340,7 +340,7 @@ hook.Add("Think", "tif_foley_civ", function()
 	end
 end)
 
-local cvPreload = CreateClientConVar("tif_foley_preload", "1", true, false,
+local cvPreload = TIF.ClientConVar("tif_foley_preload", "1", true, false,
 	"Load the soldiers' movement sounds in the background after joining, so a sound's first play doesn't stutter the game (1/0)")
 C.PRELOAD_MS = 1
 C.PRELOAD_DELAY = 5

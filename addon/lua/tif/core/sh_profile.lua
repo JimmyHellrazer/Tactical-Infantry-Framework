@@ -288,7 +288,7 @@ if CLIENT then
 		RunConsoleCommand("tif_profile_sv", tostring(n))
 	end, nil, "Profile TIF (hooks, TIF functions, soldier entities, net) on client and server; reports go to data/tif/profile_*.txt")
 
-	local cvHud = CreateClientConVar("tif_prof_hud", "0", false, false, "Live overlay of TIF's client timing scopes")
+	local cvHud = TIF.ClientConVar("tif_prof_hud", "0", false, false, "Live overlay of TIF's client timing scopes")
 
 	hook.Add("HUDPaint", "tif_prof_hud", function()
 		if cvHud:GetBool() and rtxlib and rtxlib.bench then

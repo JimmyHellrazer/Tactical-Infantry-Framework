@@ -2,7 +2,7 @@ local TIF = TIF
 TIF.Eyes = TIF.Eyes or {}
 local Eyes = TIF.Eyes
 
-local cvEyes = GetConVar("tif_eyes") or CreateClientConVar("tif_eyes", "1", true, false, "Soldiers' eyes look at what they're aiming at or facing")
+local cvEyes = GetConVar("tif_eyes") or TIF.ClientConVar("tif_eyes", "1", true, false, "Soldiers' eyes look at what they're aiming at or facing")
 
 Eyes.RANGE = 900
 Eyes.CONE = 40

@@ -19,9 +19,9 @@ T.GUN_RESTORE = 160
 T.ENDS = { loop = true, back = true, hold = true }
 T.PACES = { walk = true, careful = true, run = true }
 
-local cvAuto = CreateConVar("tif_auto_patrol", "1", FCVAR_ARCHIVE + FCVAR_NOTIFY,
+local cvAuto = TIF.ConVar("tif_auto_patrol", "1", FCVAR_ARCHIVE + FCVAR_NOTIFY,
 	"Calm squads without a task walk a patrol loop around where they spawned (1/0)")
-local cvAdmin = CreateConVar("tif_tasking_adminonly", "1", FCVAR_ARCHIVE + FCVAR_NOTIFY,
+local cvAdmin = TIF.ConVar("tif_tasking_adminonly", "1", FCVAR_ARCHIVE + FCVAR_NOTIFY,
 	"Only admins can use the TIF Tasking tool in multiplayer (1/0)")
 
 util.AddNetworkString("tif_task_view")

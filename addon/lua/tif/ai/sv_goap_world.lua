@@ -294,6 +294,25 @@ function G.TargetCover(ent, viewerPos, now, crouched)
 	return false, false, nil, false
 end
 
+local RANGED_CAPS = bit.bor(CAP_WEAPON_RANGE_ATTACK1, CAP_WEAPON_RANGE_ATTACK2, CAP_INNATE_RANGE_ATTACK1, CAP_INNATE_RANGE_ATTACK2)
+G.MELEE_RECHECK = 5
+
+function G.MeleeOnly(ent, now)
+	if not IsValid(ent) or ent:IsPlayer() or ent.TIFSoldier then return false end
+	if ent.tifMeleeAt and now < ent.tifMeleeAt then return ent.tifMeleeOnly end
+
+	local armed = ent.GetActiveWeapon and IsValid(ent:GetActiveWeapon())
+	local melee = false
+	if ent:IsNPC() then
+		melee = not armed and bit.band(ent:CapabilitiesGet(), RANGED_CAPS) == 0
+	elseif ent:IsNextBot() then
+		melee = not armed
+	end
+
+	ent.tifMeleeOnly, ent.tifMeleeAt = melee, now + G.MELEE_RECHECK
+	return melee
+end
+
 function G.ReadEnemy(ent, npc, c, now)
 	local info = {
 		inCover = false,
@@ -305,6 +324,7 @@ function G.ReadEnemy(ent, npc, c, now)
 		vulnerable = false,
 		aimingAtMe = false,
 		dwell = 0,
+		melee = G.MeleeOnly(ent, now),
 	}
 	if not G.PlayerReadEnabled() or not IsValid(ent) then return info end
 
@@ -1177,6 +1197,11 @@ function G.PlanSquad(sq, now)
 
 	if tactic_allowed(s, "withdraw") then consider_withdraw(s) end
 	if run_withdraw(s) or run_hold(s) then return end
+
+	if enemyInfo.melee then
+		board.tactic, sq.tactic = nil, nil
+		return run_engage(s)
+	end
 
 	local cas = sq.goapCasualty
 	if cas and now - cas.time > G.CASUALTY_WINDOW then

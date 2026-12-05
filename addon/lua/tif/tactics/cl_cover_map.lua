@@ -1,8 +1,8 @@
 local TIF = TIF
 
-local cvShow = CreateClientConVar("tif_debug_octree", "0", true, false,
+local cvShow = TIF.ClientConVar("tif_debug_octree", "0", true, false,
 	"Visualize the precomputed cover Octree cells and baked cover spots (0/1)", 0, 1)
-local cvRadius = CreateClientConVar("tif_debug_octree_radius", "1600", true, false,
+local cvRadius = TIF.ClientConVar("tif_debug_octree_radius", "1600", true, false,
 	"View radius for the Octree cover visualization (400-4000)", 400, 4000)
 
 local state = {

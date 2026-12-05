@@ -32,9 +32,9 @@ R.SPARES = 3
 R.POST_DIST = 600
 R.POST_SCAN = 1
 
-local cvOn = CreateConVar("tif_rvb", "1", FCVAR_ARCHIVE + FCVAR_NOTIFY,
+local cvOn = TIF.ConVar("tif_rvb", "1", FCVAR_ARCHIVE + FCVAR_NOTIFY,
 	"TIF soldiers man RVB emplacement guns (Realistic Animated Emplacement Weapons), 1/0")
-local cvAmmo = CreateConVar("tif_rvb_ammo", "1", FCVAR_ARCHIVE,
+local cvAmmo = TIF.ConVar("tif_rvb_ammo", "1", FCVAR_ARCHIVE,
 	"TIF gunners on RVB emplacements never run out of spare belts (1) or leave the gun when they do (0)")
 
 function R.On()

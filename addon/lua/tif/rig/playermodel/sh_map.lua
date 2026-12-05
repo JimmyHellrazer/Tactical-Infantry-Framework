@@ -366,7 +366,7 @@ function PMS.BuildMap(lsk, fsk, mode)
 	return map
 end
 
-local proportions = CreateConVar("tif_pm_proportions", "1", bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED),
+local proportions = TIF.ConVar("tif_pm_proportions", "1", bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED),
 	"Retargeted faction models' limbs: 0 = on the soldier body's joints (guns sit in the palm), 1 = automatic (models far from human proportions keep their own), 2 = always their own", 0, 2)
 
 PMS.ResetMaps()

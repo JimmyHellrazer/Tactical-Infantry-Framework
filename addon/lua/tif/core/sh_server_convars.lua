@@ -68,6 +68,6 @@ local LIST = {
 }
 
 for _, c in ipairs(LIST) do
-	CreateConVar(c[1], c[2], bit.bor(c[3], R), c[4], c[5], c[6])
+	TIF.ConVar(c[1], c[2], bit.bor(c[3], R), c[4], c[5], c[6])
 	SC[c[1]] = true
 end
